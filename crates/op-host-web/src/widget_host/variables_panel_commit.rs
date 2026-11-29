@@ -19,13 +19,6 @@ impl WidgetHost {
         }
     }
 
-    pub(in crate::widget_host) fn variable_axis_value_for_variant(
-        &self,
-        variant: usize,
-    ) -> Option<(String, String)> {
-        vars_commit::variable_axis_value_for_variant(&self.editor_state, variant)
-    }
-
     /// Commit any pending VariablesPanel row edit (Name / Number /
     /// String / inline Color hex).
     pub(in crate::widget_host) fn commit_variable_row_focus_if_any(&mut self) {

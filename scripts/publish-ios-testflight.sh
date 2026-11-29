@@ -112,25 +112,11 @@ required_env=(
     OP_AUTH_ARTIFACT_ROOT
     IOS_MARKETING_VERSION
     IOS_BUILD_NUMBER
-    SKIA_BINARIES_URL
     XCODEGEN_BIN
 )
 for name in "${required_env[@]}"; do
     require_env "$name"
 done
-[[ -z ${FORCE_SKIA_BINARIES_DOWNLOAD:-} && $SKIA_BINARIES_URL == file://* ]] || {
-    printf 'error: TestFlight builds require the verified local Skia binary cache\n' >&2
-    exit 2
-}
-skia_key=da8fc6731fc439bc3b6a-aarch64-apple-ios-jpegd-jpege-metal-pdf-textlayout
-skia_archive_url=${SKIA_BINARIES_URL/\{key\}/$skia_key}
-skia_archive=${skia_archive_url#file://}
-require_regular_file "$skia_archive"
-[[ "$(sha256_file "$skia_archive")" \
-    == 4abbaea5e4e8934a6f19c5de44eaba9bf9238af4abbe57dbac5f2dc03923b182 ]] || {
-    printf 'error: staged iOS Skia archive digest mismatch\n' >&2
-    exit 1
-}
 require_secret_value IOS_DISTRIBUTION_CERTIFICATE_BASE64 "$certificate_base64"
 require_secret_value IOS_DISTRIBUTION_CERTIFICATE_PASSWORD "$certificate_password"
 require_secret_value IOS_PROVISIONING_PROFILE_BASE64 "$profile_base64"
@@ -328,7 +314,6 @@ OP_AUTH_TARGET=$ios_target \
 
 cd "$repo_root"
 rustup target add --toolchain 1.94 aarch64-apple-ios
-cargo clean -p skia-bindings --target aarch64-apple-ios --release
 # The crate also emits a cdylib, and rustc's default iOS minimum (10.0)
 # predates ___chkstk_darwin, which QuickJS's stack probes reference — the
 # dylib link fails even though only the staticlib ships. Pin the app's
@@ -338,7 +323,7 @@ IPHONEOS_DEPLOYMENT_TARGET=15.0 \
 OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN=$relay_bootstrap_cn \
 OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL=$relay_bootstrap_global \
     cargo build --locked --release -p op-engine-ffi \
-        --target aarch64-apple-ios --features metal,editor,pinned-skia-binaries
+        --target aarch64-apple-ios --features editor
 OP_AUTH_CARGO_TARGET=aarch64-apple-ios \
     "$repo_root/tools/check-op-auth-cargo-build.sh"
 engine_archive=$repo_root/target/aarch64-apple-ios/release/libop_engine_ffi.a

@@ -14,8 +14,8 @@
 //! ```
 
 use op_editor_ui::widgets::home_surface::{model_chip_label, model_chip_width, HomeSurface};
-use op_host_native::backend::{NativeBackend, NativeFrameBackend};
 use op_host_native::widget_host::WidgetHostNative;
+use op_host_native::{encode_rgba8_to_png, DecodedImageStore, WgpuDesktopRenderer};
 
 /// `(width, height, name, compact, scroll_fraction)` — `compact` is the
 /// phone composition (touch chrome + Compact size class), the same
@@ -82,19 +82,13 @@ fn main() {
         );
         host.editor_state_mut().editor_ui.home.scroll_y = max_scroll * scroll_fraction;
         host.set_now_ms(1_000);
-        let mut backend = NativeBackend::with_dpi(2.0);
-        let mut surface = skia_safe::surfaces::raster_n32_premul((w as i32, h as i32))
-            .expect("raster surface allocated");
-        // A few frames: the first stamps the entrance clock and queues the
-        // template decodes; between frames the queued ids decode + install
-        // synchronously (the desktop frame loop's ImageDecodeHost thread
-        // does this in the app), and the next frame paints them resident.
+        let mut renderer =
+            WgpuDesktopRenderer::new_headless(w as u32, h as u32, 2.0).expect("wgpu renderer");
+        let mut store = DecodedImageStore::new();
+        let mut rgba = Vec::new();
         for frame in 0..6 {
             host.set_now_ms(1_000 + frame * 300);
-            {
-                let mut frame_backend = NativeFrameBackend::new(&mut backend, surface.canvas());
-                host.paint(&mut frame_backend, w, h);
-            }
+            rgba = renderer.paint_host_to_rgba8(&mut host).expect("paint home");
             for pending in
                 op_editor_ui::widgets::canvas_viewport_image::take_pending_decodes(usize::MAX)
             {
@@ -103,7 +97,7 @@ fn main() {
                         op_host_native::decode_raster_capped(&bytes, pending.max_edge_px)
                     }) {
                     Some((image, covers)) => {
-                        backend.install_raster_image(pending.id, image, covers);
+                        store.install_raster_image(pending.id, image, covers);
                         op_editor_ui::widgets::canvas_viewport_image::mark_decode_done(pending.id);
                     }
                     None => {
@@ -112,10 +106,9 @@ fn main() {
                 }
             }
         }
-        write_png(&surface.image_snapshot(), &out_dir, name);
+        let (pw, ph) = renderer.physical_size();
+        write_png(&rgba, pw, ph, &out_dir, name);
 
-        // The phone also documents the other half of the mode switch:
-        // press 专业 and capture the real canvas it hands over to.
         if compact {
             let professional = op_editor_ui::widgets::HomeSurface::for_editor(host.editor_state())
                 .expect("home visible")
@@ -128,8 +121,6 @@ fn main() {
                 h,
             ));
             assert!(!host.editor_state().editor_ui.home.visible);
-            // The app bar's 适应 (fit) target, pressed through the real
-            // touch chrome.
             let bar = op_editor_ui::widgets::host_canvas_geometry::touch_app_bar_rect(
                 host.editor_state(),
                 w,
@@ -143,11 +134,14 @@ fn main() {
             );
             for frame in 0..4 {
                 host.set_now_ms(4_000 + frame * 300);
-                let mut frame_backend = NativeFrameBackend::new(&mut backend, surface.canvas());
-                host.paint(&mut frame_backend, w, h);
+                rgba = renderer
+                    .paint_host_to_rgba8(&mut host)
+                    .expect("paint professional");
             }
             write_png(
-                &surface.image_snapshot(),
+                &rgba,
+                pw,
+                ph,
                 &out_dir,
                 &format!("home-390x844-professional-{theme_name}"),
             );
@@ -155,11 +149,9 @@ fn main() {
     }
 }
 
-fn write_png(image: &skia_safe::Image, out_dir: &str, name: &str) {
-    let data = image
-        .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-        .expect("encode png");
+fn write_png(rgba: &[u8], width: u32, height: u32, out_dir: &str, name: &str) {
+    let data = encode_rgba8_to_png(rgba, width, height).expect("encode png");
     let target = format!("{out_dir}/{name}.png");
-    std::fs::write(&target, data.as_bytes()).expect("write png");
+    std::fs::write(&target, &data).expect("write png");
     println!("home-shots: wrote {target}");
 }

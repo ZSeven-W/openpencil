@@ -45,8 +45,13 @@ const SCROLLBAR_MIN_LEN: f32 = 24.0;
 
 pub fn paint_color_variable_button(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, active: bool) {
     if active {
-        cx.backend
-            .fill_round_rect(rect, INPUT_RADIUS, theme.row_selected_primary);
+        crate::widgets::property_panel_inputs::paint_surface_pill(
+            cx,
+            theme,
+            rect,
+            INPUT_RADIUS,
+            theme.row_selected_primary,
+        );
     }
     draw_icon(
         cx.backend,

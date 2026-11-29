@@ -17,9 +17,13 @@
 use crate::theme::Theme;
 use crate::widgets::editor_state_ext::theme_for;
 use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::property_panel_inputs::{
+    kit_theme, paint_input_box, paint_popover_card, paint_surface_pill,
+};
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
+use jian_kit::{paint_element_into, Separator};
 use op_editor_core::editor_ui_state::Locale;
 use op_editor_core::variables_panel_state::PresetMenuButton;
 use op_editor_core::EditorState;
@@ -227,18 +231,16 @@ impl ThemePresetMenu {
 
     pub fn paint(&self, cx: &mut PaintCx<'_>, menu: Rect) {
         let theme = self.theme;
-        cx.backend.fill_round_rect(menu, RADIUS, theme.popover);
-        cx.backend
-            .stroke_round_rect(menu, RADIUS, theme.border, 1.0);
+        paint_popover_card(cx, &theme, menu, RADIUS);
 
         // Hovered-row wash (inset a few px so it reads as a padded highlight,
-        // not edge-to-edge) — drawn under the row content, jian-consistent.
+        // not edge-to-edge) — drawn under the row content via jian-kit.
         if let Some(hr) = self.hover_row_rect(menu) {
             let wash = Rect {
                 origin: Point2D::new(hr.origin.x + 4.0, hr.origin.y + 1.0),
                 size: Point2D::new(hr.size.x - 8.0, hr.size.y - 2.0),
             };
-            cx.backend.fill_round_rect(wash, 6.0, theme.button_hover);
+            paint_surface_pill(cx, &theme, wash, 6.0, theme.button_hover);
         }
 
         // Save row — button or inline name input.
@@ -321,8 +323,14 @@ impl ThemePresetMenu {
             origin: Point2D::new(save.origin.x + PAD_X, save.origin.y + 6.0),
             size: Point2D::new(save.size.x - PAD_X * 2.0, save.size.y - 12.0),
         };
-        cx.backend.fill_round_rect(input, 8.0, theme.muted);
-        cx.backend.stroke_round_rect(input, 8.0, theme.primary, 1.0);
+        paint_input_box(
+            cx,
+            &theme,
+            input,
+            8.0,
+            theme.muted,
+            Some((theme.primary, 1.0)),
+        );
         let text_x = input.origin.x + 8.0;
         let baseline = input.origin.y + input.size.y / 2.0 + 4.5;
         if self.name_draft.is_empty() {
@@ -387,13 +395,16 @@ fn action_row(cx: &mut PaintCx<'_>, theme: Theme, rect: Rect, icon: Icon, label:
 }
 
 fn separator(cx: &mut PaintCx<'_>, theme: Theme, menu: Rect, y: f32) {
-    cx.backend.fill_rect(
-        Rect {
-            origin: Point2D::new(menu.origin.x + 1.0, y),
-            size: Point2D::new(menu.size.x - 2.0, 1.0),
-        },
-        (theme.border).with_alpha(0.5),
-    );
+    let mut kit = kit_theme(&theme, false);
+    kit.border = (theme.border).with_alpha(0.5);
+    let rect = Rect {
+        origin: Point2D::new(menu.origin.x + 1.0, y),
+        size: Point2D::new((menu.size.x - 2.0).max(1.0), 1.0),
+    };
+    let sep = Separator::horizontal("op-preset-sep")
+        .length(rect.size.x)
+        .theme(kit);
+    let _ = paint_element_into(cx.backend, rect, &kit, sep);
 }
 
 fn draw_text(cx: &mut PaintCx<'_>, text: &str, size: f32, color: Color, x: f32, baseline_y: f32) {

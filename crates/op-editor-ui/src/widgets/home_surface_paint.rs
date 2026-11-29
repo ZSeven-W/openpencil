@@ -12,7 +12,9 @@ use super::{
 };
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect};
+use crate::{Color, Density, Point2D, Rect};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Button, ButtonSize, Separator};
 use op_editor_core::HomeHit;
 
 /// cubic-bezier(.22,1,.36,1) — the prototype's `--ease`, which is
@@ -213,15 +215,21 @@ fn paint_top_bar(
     palette: StudioPalette,
 ) {
     let locale = surface.ui.locale;
+    let mut kit_theme = surface
+        .theme
+        .to_jian_kit_theme(Density::from_editor_ui(surface.ui), false);
+    kit_theme.border = palette.topbar_line;
     // The bar and its hairline span the window, not the content column —
     // sized to the column they stopped short under the right-hand actions.
     cx.backend
         .fill_rect(Rect::xywh(0.0, 0.0, width, HOME_TOPBAR_H), palette.topbar);
-    cx.backend.stroke_line(
-        Point2D::new(0.0, HOME_TOPBAR_H),
-        Point2D::new(width, HOME_TOPBAR_H),
-        palette.topbar_line,
-        1.0,
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(0.0, HOME_TOPBAR_H, width, 1.0),
+        &kit_theme,
+        Separator::horizontal("home-topbar-sep")
+            .length(width.max(1.0))
+            .theme(kit_theme),
     );
     // Windows / Linux run a borderless window whose only window controls
     // are the ones the app paints. Home owns the whole top strip, so it
@@ -257,11 +265,14 @@ fn paint_top_bar(
     );
     let name_w = spaced_width(cx, "OpenPencil", 20.0, -0.7);
     let divider_x = name_x + name_w + 6.0;
-    cx.backend.stroke_line(
-        Point2D::new(divider_x, mark.origin.y + 8.5),
-        Point2D::new(divider_x, mark.origin.y + 25.5),
-        palette.divider,
-        1.0,
+    kit_theme.border = palette.divider;
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(divider_x, mark.origin.y + 8.5, 1.0, 17.0),
+        &kit_theme,
+        Separator::vertical("home-brand-sep")
+            .length(17.0)
+            .theme(kit_theme),
     );
     text(
         cx,
@@ -306,25 +317,37 @@ fn paint_top_bar(
     ] {
         let hovered = surface.state.hover == Some(hit);
         let pressed = surface.state.pressed == Some(hit);
-        cx.backend.fill_round_rect(
+        let mut btn_theme = kit_theme;
+        btn_theme.radius_md = 9.0;
+        btn_theme.surface = if pressed || hovered {
+            palette.button_hover
+        } else {
+            palette.raised
+        };
+        btn_theme.border_strong = if hovered {
+            palette.button_hover_line
+        } else {
+            palette.raised_line
+        };
+        let _ = paint_element_into(
+            cx.backend,
             button,
-            9.0,
-            if pressed || hovered {
-                palette.button_hover
-            } else {
-                palette.raised
-            },
+            &btn_theme,
+            Button::new(
+                if hit == HomeHit::OpenFile {
+                    "home-open-file-btn"
+                } else {
+                    "home-professional-btn"
+                },
+                "",
+            )
+            .outline()
+            .size(ButtonSize::Md)
+            .theme(btn_theme),
         );
-        cx.backend.stroke_round_rect(
-            button,
-            9.0,
-            if hovered {
-                palette.button_hover_line
-            } else {
-                palette.raised_line
-            },
-            1.0,
-        );
+        cx.backend.fill_round_rect(button, 9.0, btn_theme.surface);
+        cx.backend
+            .stroke_round_rect(button, 9.0, btn_theme.border_strong, 1.0);
         let label_w = cx.backend.measure_text_family(label, 15.0, SANS);
         let icon_x = button.origin.x + (button.size.x - label_w - 17.0 - 9.0) / 2.0;
         draw_icon(

@@ -14,8 +14,8 @@
   <h1>OpenPencil Web SDK — smoke</h1>
   <!--
     Canvas element: 800×600 logical pixels.
-    wasm-pack build command:
-      wasm-pack build crates/op-web-sdk --target web --features canvaskit --out-dir smoke/pkg
+    Build command (default pure-Rust wgpu-backend: WebGPU primary + WebGL2 fallback):
+      bash crates/op-web-sdk/tools/build-wasm.sh
     Then serve: python3 -m http.server 8080 from crates/op-web-sdk/
     Open: http://localhost:8080/smoke/index.html
   -->
@@ -67,7 +67,7 @@
 
       // 3. Attach the canvas and start the rAF render loop.
       await viewer.attach_canvas('c');
-      status.textContent = `Rendering page 1 of ${viewer.page_count()} via CanvasKit ✓`;
+      status.textContent = `Rendering page 1 of ${viewer.page_count()} via wgpu (WebGPU/WebGL2) ✓`;
     } catch (err) {
       status.textContent = `ERROR: ${err}`;
       console.error(err);

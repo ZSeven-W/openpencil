@@ -10,8 +10,23 @@
 //! Widgets that were ported off `Document` onto `EditorState` call
 //! these instead of the old `doc.theme()` / `doc.t(key)`.
 
+use crate::density::Density;
 use crate::theme::Theme;
 use op_editor_core::editor_ui_state::{EditorUiState, ThemeMode};
+
+/// Resolve the active adaptive [`Density`] tier from [`EditorUiState`].
+pub fn density_for(ui: &EditorUiState) -> Density {
+    Density::from_editor_ui(ui)
+}
+
+/// Resolve the active editor [`Theme`] with optional OS high-contrast mode.
+pub fn theme_for_with_contrast(ui: &EditorUiState, high_contrast: bool) -> Theme {
+    let mode = ui.effective_theme_mode();
+    if high_contrast {
+        return Theme::for_mode(mode, true);
+    }
+    theme_for(ui)
+}
 
 /// Resolve the active editor [`Theme`] from the UI theme mode.
 /// Mirrors the old `Document::theme()`.

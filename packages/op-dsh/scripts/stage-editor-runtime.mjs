@@ -35,15 +35,11 @@ async function main() {
     'binary',
   )
   const pkgSource = await resolveWebBundleSource(vendorRoot, argumentValue('--pkg'))
-  const canvasKitSource = await sourcePath('--canvaskit', [
-    join(vendorRoot, 'crates', 'op-host-web', 'assets', 'canvaskit'),
-  ], 'CanvasKit directory')
   const packageRoot = platformPackageRoot(platform)
 
   await assertRegularFile(binarySource, '--binary')
   await assertDirectory(pkgSource, '--pkg')
-  await assertDirectory(canvasKitSource, '--canvaskit')
-  for (const source of [binarySource, pkgSource, canvasKitSource]) {
+  for (const source of [binarySource, pkgSource]) {
     if (within(source, packageRoot)) {
       throw new Error(`staging source must not be inside generated package runtime: ${source}`)
     }
@@ -51,7 +47,6 @@ async function main() {
 
   const binaryDestination = join(packageRoot, 'bin', platform.binaryName)
   const pkgDestination = join(packageRoot, 'bin', 'web-bundle')
-  const canvasKitDestination = join(pkgDestination, 'canvaskit')
   await rm(join(packageRoot, 'bin'), { recursive: true, force: true })
   // Delete the legacy layout so generated packages never retain a second
   // copy of the web runtime beside the daemon-native deploy layout.
@@ -61,7 +56,6 @@ async function main() {
   await copyFile(binarySource, binaryDestination)
   if (platform.os !== 'win32') await chmod(binaryDestination, 0o755)
   await copyDirectory(pkgSource, pkgDestination, shouldOmitWebFile)
-  await copyDirectory(canvasKitSource, canvasKitDestination, shouldOmitWebFile)
 
   for (const sourceName of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) {
     await copyFile(join(projectRoot, sourceName), join(packageRoot, sourceName))

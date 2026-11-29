@@ -11,7 +11,9 @@
 use super::{copy, fade, HomeSurface, StudioPalette, HOME_TOPBAR_H};
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect};
+use crate::{Color, Density, Point2D, Rect};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Button, ButtonSize};
 use op_editor_core::{EditorState, HomeHit};
 
 const PAD_X: f32 = 17.0;
@@ -209,15 +211,24 @@ pub(super) fn paint_works_page(
     );
     let button = layout.open_file;
     let pressed = surface.state.pressed == Some(HomeHit::OpenFile);
-    cx.backend.fill_round_rect(
+    let mut btn_theme = surface.theme.to_jian_kit_theme(Density::Touch, false);
+    btn_theme.radius_md = 12.0;
+    btn_theme.surface = if pressed {
+        palette.button_hover
+    } else {
+        palette.panel
+    };
+    btn_theme.border_strong = palette.line;
+    let _ = paint_element_into(
+        cx.backend,
         button,
-        12.0,
-        if pressed {
-            palette.button_hover
-        } else {
-            palette.panel
-        },
+        &btn_theme,
+        Button::new("home-works-open-file-btn", "")
+            .outline()
+            .size(ButtonSize::Md)
+            .theme(btn_theme),
     );
+    cx.backend.fill_round_rect(button, 12.0, btn_theme.surface);
     cx.backend
         .stroke_round_rect(button, 12.0, palette.line, 1.0);
     draw_icon(

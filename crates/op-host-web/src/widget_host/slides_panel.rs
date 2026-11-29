@@ -8,15 +8,10 @@
 use super::WidgetHost;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use op_editor_ui::widgets::slides_panel_flow as flow;
-use op_editor_ui::widgets::{BoardChip, SlidesPanelLayout, SlidesPanelTabs};
+use op_editor_ui::widgets::SlidesPanelTabs;
 use op_editor_ui::{Point2D, Rect};
 
-/// Everything an event or a paint needs about the panel.
-pub(in crate::widget_host) struct SlidesFrame {
-    pub(in crate::widget_host) chips: Vec<BoardChip>,
-    pub(in crate::widget_host) active: Option<usize>,
-    pub(in crate::widget_host) layout: SlidesPanelLayout,
-}
+pub(in crate::widget_host) use flow::SlidesFrame;
 
 impl WidgetHost {
     fn slides_panel_rect(&self, viewport_h: f32) -> Rect {
@@ -54,21 +49,14 @@ impl WidgetHost {
             return None;
         }
         let panel = self.slides_panel_rect(viewport_h);
-        let chips = flow::slides(&self.editor_state);
         self.refresh_layout_scene();
-        let layout = flow::layout(&self.editor_state, &chips, &self.layout_scene, panel)?;
-        let canvas = canvas_geometry::canvas_rect(&self.editor_state, viewport_w, viewport_h);
-        let active = op_editor_ui::widgets::deck_boards::active_chip_index(
-            &chips,
-            &self.layout_scene,
+        flow::resolve_frame(
             &self.editor_state,
-            canvas,
-        );
-        Some(SlidesFrame {
-            chips,
-            active,
-            layout,
-        })
+            &self.layout_scene,
+            panel,
+            viewport_w,
+            viewport_h,
+        )
     }
 
     pub(in crate::widget_host) fn paint_slides_panel(
@@ -133,18 +121,9 @@ impl WidgetHost {
         backend: &mut dyn op_editor_ui::RenderBackend,
         tabs: &SlidesPanelTabs,
     ) {
-        use op_editor_ui::widgets::PaintCx;
-        let desc = flow::tab_row_desc(&self.editor_state);
-        let mut cx = PaintCx { backend };
-        tabs.paint(
-            &mut cx,
-            &self.theme,
-            self.editor_state.editor_ui.slides_panel.hover,
-            &desc,
-        );
+        flow::paint_tab_row(backend, &self.editor_state, &self.theme, tabs);
     }
 
-    /// Route a press. Returns whether the panel claimed it.
     pub(in crate::widget_host) fn slides_panel_press(
         &mut self,
         x: f32,
@@ -152,29 +131,23 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let point = Point2D::new(x, y);
-        if let Some(slides) = self.slides_panel_frame(viewport_w, viewport_h) {
-            return match flow::press(&mut self.editor_state, &slides.layout, point) {
-                flow::SlidesPress::Missed => false,
-                flow::SlidesPress::Claimed(_) => {
-                    self.mark_dirty();
-                    true
-                }
-            };
+        let slides = self.slides_panel_frame(viewport_w, viewport_h);
+        let tabs = slides
+            .is_none()
+            .then(|| self.slides_tab_row(viewport_h))
+            .flatten();
+        if !flow::press_panel_or_tabs(
+            &mut self.editor_state,
+            slides.as_ref(),
+            tabs.as_ref(),
+            Point2D::new(x, y),
+        ) {
+            return false;
         }
-        let Some(tabs) = self.slides_tab_row(viewport_h) else {
-            return false;
-        };
-        let Some(target) = tabs.hit(point) else {
-            return false;
-        };
-        self.editor_state.editor_ui.slides_panel.pressed = Some(target);
-        self.editor_state.editor_ui.slides_panel.hover = Some(target);
         self.mark_dirty();
         true
     }
 
-    /// Track the cursor: `(owns, changed)`, like native's twin.
     pub(in crate::widget_host) fn slides_panel_hover(
         &mut self,
         x: f32,
@@ -182,28 +155,21 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> (bool, bool) {
-        let point = Point2D::new(x, y);
-        if let Some(slides) = self.slides_panel_frame(viewport_w, viewport_h) {
-            let changed = flow::cursor_move(&mut self.editor_state, &slides.layout, point);
-            if changed {
-                self.mark_dirty();
-            }
-            let owns = slides.layout.contains_point(point)
-                || self.editor_state.editor_ui.slides_panel.drag.is_some();
-            return (owns, changed);
-        }
-        let Some(tabs) = self.slides_tab_row(viewport_h) else {
-            let changed = self.editor_state.editor_ui.slides_panel.clear_pointer();
-            if changed {
-                self.mark_dirty();
-            }
-            return (false, changed);
-        };
-        let changed = flow::tab_cursor_move(&mut self.editor_state, &tabs, point);
+        let slides = self.slides_panel_frame(viewport_w, viewport_h);
+        let tabs = slides
+            .is_none()
+            .then(|| self.slides_tab_row(viewport_h))
+            .flatten();
+        let (owns, changed) = flow::hover_panel_or_tabs(
+            &mut self.editor_state,
+            slides.as_ref(),
+            tabs.as_ref(),
+            Point2D::new(x, y),
+        );
         if changed {
             self.mark_dirty();
         }
-        (tabs.hit(point).is_some(), changed)
+        (owns, changed)
     }
 
     /// Cursor-move tier for the panel. `Some(dirty)` when it claimed the
@@ -279,12 +245,11 @@ impl WidgetHost {
                 true
             }
             flow::SlidesRelease::Present => {
-                #[cfg(feature = "canvaskit")]
+                #[cfg(feature = "web")]
                 {
-                    let op_ck = self.op_ck.clone();
-                    let _ = self.enter_preview_from_browser(viewport_w, viewport_h, op_ck.as_ref());
+                    let _ = self.enter_preview_from_browser(viewport_w, viewport_h);
                 }
-                #[cfg(not(feature = "canvaskit"))]
+                #[cfg(not(feature = "web"))]
                 {
                     self.editor_state.editor_ui.preview.mode = false;
                     self.editor_state.editor_ui.preview.warnings =

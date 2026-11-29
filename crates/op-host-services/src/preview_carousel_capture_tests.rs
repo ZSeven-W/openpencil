@@ -41,7 +41,7 @@ fn captured_carousel_pngs_show_first_and_last_course() {
         0,
         false,
         false,
-        std::rc::Rc::new(jian_skia::SkiaMeasure::new()),
+        std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
         0,
     )
     .unwrap();
@@ -97,7 +97,7 @@ fn captured_carousel_pngs_show_first_and_last_course() {
         0,
         false,
         false,
-        std::rc::Rc::new(jian_skia::SkiaMeasure::new()),
+        std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
         0,
     )
     .unwrap();

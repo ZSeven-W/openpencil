@@ -20,7 +20,7 @@ impl WidgetHost {
         viewport_width: f32,
         viewport_height: f32,
     ) {
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         {
             let Some(settled) = self.preview_device_frame.as_ref().map(|f| f.frame) else {
                 // No device frame on screen (Canvas-mode preview, or
@@ -65,7 +65,7 @@ impl WidgetHost {
         self.slideshow_cursor = None;
         self.slideshow_press_screen = None;
         self.editor_state.editor_ui.exit_preview();
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         {
             self.preview_mode_transition = None;
         }
@@ -78,7 +78,7 @@ impl WidgetHost {
     /// paint entry point, right at the start. A no-op while a transition
     /// is still active, or when none is playing.
     pub(in crate::widget_host) fn settle_mode_transition(&mut self) {
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         {
             let Some(transition) = self.preview_mode_transition.as_ref() else {
                 return;

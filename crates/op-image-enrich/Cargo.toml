@@ -21,12 +21,10 @@ op-editor-ui = { path = "../op-editor-ui" }
 op-pen-loader = { path = "../op-pen-loader" }
 
 # Networked resolution ladder (feature `net`): Openverse/Wikimedia fetch +
-# skia down-scale. Kept optional so slot detection / write-back consumers
-# stay transport-free.
+# pure-Rust image down-scale. Kept optional so slot detection / write-back
+# consumers stay transport-free.
 base64 = { version = "0.22", optional = true }
-# Pure-Rust decode fallback for containers the skia build ships no codec
-# for (WebP in practice — Openverse thumbnails), so a fetched WebP can be
-# transcoded to a renderer codec instead of being rejected outright.
+# Pure-Rust raster decode, down-scale, and transcode (PNG/JPEG/WebP).
 image = { version = "0.25", default-features = false, features = [
   "webp",
   "png",
@@ -39,9 +37,6 @@ reqwest = { version = "0.12", default-features = false, features = [
   "stream",
 ], optional = true }
 serde_json = { workspace = true }
-skia-safe = { version = "0.97.0", default-features = false, features = [
-  "textlayout",
-], optional = true }
 tokio = { version = "1", default-features = false, features = [
   "rt-multi-thread",
   "sync",
@@ -51,4 +46,4 @@ tokio = { version = "1", default-features = false, features = [
 [features]
 default = []
 pixels = ["dep:base64", "dep:image"]
-net = ["dep:base64", "dep:image", "dep:reqwest", "dep:skia-safe", "dep:tokio"]
+net = ["dep:base64", "dep:image", "dep:reqwest", "dep:tokio"]

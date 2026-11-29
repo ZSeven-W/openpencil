@@ -1,7 +1,8 @@
 //! Home surface input routing for the native widget host.
 
 use super::WidgetHostNative;
-use op_editor_core::{HomeDevice, HomeFamily, HomeHit, InfoKind, SlideRatio};
+#[cfg(test)]
+use op_editor_core::HomeFamily;
 use op_editor_ui::widgets::HomeSurface;
 use op_editor_ui::{Point2D, Rect};
 
@@ -83,284 +84,92 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> Option<bool> {
+        use op_editor_ui::widgets::studio_home_flow::{self as home_flow, HomeHitFollowup};
         if !self.home_visible() {
             return None;
         }
-        let point = Point2D::new(x, y);
-        // A pointer press ends keyboard navigation (keyboard activation
-        // restores the focus after its synthetic press).
-        self.editor_state.editor_ui.home.key_focus = None;
-        let home = HomeSurface::for_editor_at(&self.editor_state, self.now_ms)?;
-        let hit = home.hit_test(viewport_width, viewport_height, point);
-        let input_offset = matches!(hit, Some(HomeHit::Sheet)).then(|| {
-            self.home_input_geometry
-                .as_ref()
-                .and_then(|geometry| {
-                    geometry.byte_offset_at(&home, viewport_width, viewport_height, point)
-                })
-                .or_else(|| home.input_offset_at(viewport_width, viewport_height, point))
-                .unwrap_or(home.state.input.caret())
-        });
-        drop(home);
+        let (hit, input_offset) = home_flow::probe_home_press(
+            &mut self.editor_state,
+            self.home_input_geometry.as_ref(),
+            viewport_width,
+            viewport_height,
+            Point2D::new(x, y),
+            self.now_ms,
+            true,
+        )?;
         let Some(hit) = hit else {
-            // A press outside the 更多 popover closes it, like the
-            // prototype's document-level click handler.
-            self.editor_state.editor_ui.home.composer_focused = false;
-            if self.editor_state.editor_ui.home.more_open {
-                self.editor_state.editor_ui.home.more_open = false;
+            if home_flow::apply_home_miss(&mut self.editor_state) {
                 self.mark_dirty();
             }
             return Some(true);
         };
-        self.editor_state.editor_ui.home.pressed = Some(hit);
-        // The software keyboard follows the composer, not the surface: the
-        // input box owns the focus, every other target releases it (a
-        // touch tap replays through this same ladder on release, so both
-        // the immediate and the deferred path stay consistent).
-        self.editor_state.editor_ui.home.composer_focused = matches!(hit, HomeHit::Sheet);
-        if self.editor_state.editor_ui.home.more_open
-            && !matches!(hit, HomeHit::More | HomeHit::MoreItem(_))
-        {
-            self.editor_state.editor_ui.home.more_open = false;
-        }
-        match hit {
-            HomeHit::References | HomeHit::ReferenceRemove(_) | HomeHit::ReferencesClose => {
-                self.editor_state.apply_home_reference_action(hit);
-            }
-            HomeHit::Sheet => {
-                let caret = input_offset.unwrap_or(self.editor_state.editor_ui.home.input.caret());
-                self.editor_state
-                    .editor_ui
-                    .home
-                    .set_caret(caret, self.now_ms);
-                // Raise-with-focus ordering: when the software keyboard is
-                // already up (occlusion set before this tap landed), the
-                // composer must still be pulled above it.
+        match home_flow::apply_home_hit_shared(
+            &mut self.editor_state,
+            hit,
+            input_offset,
+            self.now_ms,
+            false,
+        ) {
+            HomeHitFollowup::Handled => {}
+            HomeHitFollowup::SheetFocused => {
                 self.ensure_home_composer_visible(viewport_width, viewport_height);
             }
-            HomeHit::Tab(family) | HomeHit::MoreItem(family) => {
-                self.editor_state
-                    .editor_ui
-                    .home
-                    .set_task(family, self.now_ms);
-            }
-            HomeHit::More => {
-                let open = !self.editor_state.editor_ui.home.more_open;
-                self.editor_state.editor_ui.home.more_open = open;
-            }
-            HomeHit::Segment(index) => {
-                let old_example = HomeSurface::for_editor(&self.editor_state)
-                    .map(|s| s.example_prompt().to_string());
-                let replace_example = old_example.as_deref().is_some_and(|s| {
-                    !self.editor_state.editor_ui.home.draft.is_empty()
-                        && self.editor_state.editor_ui.home.draft == s
-                });
-                let home = &mut self.editor_state.editor_ui.home;
-                match home.task {
-                    HomeFamily::AppUi if index >= 2 => home.set_app_pages(if index == 3 {
-                        op_editor_core::AppPages::Multiple
-                    } else {
-                        op_editor_core::AppPages::Single
-                    }),
-                    HomeFamily::AppUi => home.set_device(match index {
-                        1 => HomeDevice::Desktop,
-                        _ => HomeDevice::Mobile,
-                    }),
-                    HomeFamily::Presentation => home.set_ratio(match index {
-                        1 => SlideRatio::Classic43,
-                        _ => SlideRatio::Wide169,
-                    }),
-                    HomeFamily::Infographic => home.set_info_kind(match index {
-                        2 => InfoKind::Comparison,
-                        1 => InfoKind::Flow,
-                        _ => InfoKind::Data,
-                    }),
-                    _ => {}
-                }
-                home.art_switched_at_ms = self.now_ms.max(1);
-                if replace_example {
-                    let new_example = HomeSurface::for_editor(&self.editor_state)
-                        .map(|s| s.example_prompt().to_string());
-                    if let Some(example) = new_example {
-                        self.editor_state.editor_ui.home.set_draft(example);
-                    }
-                }
-            }
-            HomeHit::Attachment => {
-                // The existing chat attachment picker is the one M1-supported
-                // image-input path. It opens from the desktop event drain;
-                // the staged list it produces is the composer's source of truth.
-                self.editor_state.chat.pending_attachment_pick = true;
-            }
-            HomeHit::UseExample => {
-                let home = HomeSurface::for_editor_at(&self.editor_state, self.now_ms)?;
-                let example = home.example_prompt().to_string();
-                drop(home);
-                self.editor_state.editor_ui.home.use_example(&example);
-            }
-            HomeHit::BackToWorkspace => {
-                // The same footer rect, the workspace-active reading:
-                // drop the Home takeover and take the workspace back
-                // (state, view, and phase were all kept).
+            HomeHitFollowup::BackToWorkspace => {
                 self.editor_state.editor_ui.home.hide();
                 self.editor_state.editor_ui.workspace.reenter(self.now_ms);
-                // On a phone the workspace is the reader: land framed on
-                // the board it was showing, whatever the canvas did since.
                 if self.works_reader_visible() {
                     self.frame_reader_board(viewport_width, viewport_height);
                 }
             }
-            HomeHit::ReplaceKeep => {
-                self.editor_state.editor_ui.home.keep_draft();
-            }
-            HomeHit::ReplaceConfirm => {
-                let home = HomeSurface::for_editor_at(&self.editor_state, self.now_ms)?;
-                let example = home.example_prompt().to_string();
-                drop(home);
-                self.editor_state
-                    .editor_ui
-                    .home
-                    .confirm_replace_example(&example);
-            }
-            HomeHit::ExploreCard(family) => {
-                let home = HomeSurface::for_editor_at(&self.editor_state, self.now_ms)?;
-                let example = home.example_prompt_for(family).to_string();
-                drop(home);
-                let home = &mut self.editor_state.editor_ui.home;
-                home.set_task(family, self.now_ms);
-                home.use_example(&example);
-            }
-            HomeHit::Professional => {
-                self.clear_reader_open_intent();
-                self.enter_professional_canvas();
-            }
-            HomeHit::ModeNormal => {
-                // Home IS the normal mode: the 普通 half of the compact
-                // top bar switch only confirms the segment already
-                // selected. No surface change, no document change.
-            }
-            HomeHit::NavCreate => {
-                // Back to the 创作 page (from 作品), or — already there —
-                // reset the reading position.
-                let home = &mut self.editor_state.editor_ui.home;
-                home.works_open = false;
-                home.scroll_y = 0.0;
-            }
-            HomeHit::NavProjects => {
-                // The 作品 page: the live work and the recent documents.
-                let home = &mut self.editor_state.editor_ui.home;
-                home.works_open = true;
-                home.composer_focused = false;
-                home.more_open = false;
-            }
-            HomeHit::WorksCurrent => {
+            HomeHitFollowup::WorksCurrent => {
                 self.open_current_work_in_reader(viewport_width, viewport_height);
             }
-            HomeHit::WorksRecent(index) => {
-                // The shell performs the load (it owns the file system);
-                // the reader opens once the document is installed.
+            HomeHitFollowup::WorksRecent(index) => {
                 if index < self.editor_state.editor_ui.recent_files.len() {
                     self.editor_state.editor_ui.pending_file_action =
                         Some(op_editor_core::FileAction::OpenRecent(index));
                     self.arm_reader_on_next_open();
                 }
             }
-            HomeHit::NavSettings => {
-                // The settings destination the compact nav and the top
-                // bar's gear share: the existing agent-settings modal
-                // (Home already paints it above the takeover).
-                self.editor_state.editor_ui.agent_settings_open = true;
-                self.editor_state.editor_ui.agent_settings.tab =
-                    op_editor_core::AgentSettingsTab::Agents;
-            }
-            HomeHit::ModelChip => {
-                if !self.editor_state.has_usable_chat_agent() {
-                    // Nothing can answer yet — the chip becomes the
-                    // connect card instead of a picker over an empty
-                    // catalog.
-                    self.editor_state.editor_ui.home.connect_card_open = true;
-                } else {
-                    // Same open path the chat panel's model pill takes.
-                    let opening = self.editor_state.editor_ui.toggle_chat_model_picker();
-                    if opening {
-                        self.editor_state.rebuild_chat_models();
-                        self.editor_state.editor_ui.close_parallel_agents_picker();
-                        self.editor_state
-                            .editor_ui
-                            .chat_model_picker_input
-                            .touch(self.now_ms);
-                    }
-                }
-            }
-            HomeHit::ConnectFreeTier => {
-                self.editor_state.editor_ui.home.connect_card_open = false;
-                // TODO(hosted-quota): the free tier becomes its own
-                // hosted-quota sign-up later; for now it opens the plain
-                // sign-in modal.
-                if self.editor_state.editor_ui.account_ui_available {
-                    self.editor_state.editor_ui.login_modal_open = true;
-                    self.editor_state.editor_ui.login_modal_hover = None;
-                }
-            }
-            HomeHit::ConnectApiKey => {
-                op_editor_ui::widgets::agent_settings_press_focus::open_builtin_setup(
-                    &mut self.editor_state,
-                    self.now_ms,
-                );
-            }
-            HomeHit::ConnectCli => {
-                self.editor_state.editor_ui.home.connect_card_open = false;
-                self.editor_state.editor_ui.agent_settings_open = true;
-                self.editor_state.editor_ui.agent_settings.tab =
-                    op_editor_core::AgentSettingsTab::Agents;
-            }
-            HomeHit::ConnectClose => {
-                self.editor_state.editor_ui.home.connect_card_open = false;
-            }
-            HomeHit::Send => {
-                // One decision for the label and the press: a brief of the
-                // user's own generates, an empty box (or the unchanged
-                // example) opens the example's instant template draft, and
-                // nothing runnable opens the connect card.
-                self.home_send();
-            }
-            HomeHit::NewCanvas => {
-                self.clear_reader_open_intent();
-                self.editor_state.editor_ui.pending_file_action =
-                    Some(op_editor_core::FileAction::New);
-            }
-            HomeHit::ToggleLocale => {
-                op_editor_core::host_press_transitions::toggle_locale_picker(
-                    &mut self.editor_state.editor_ui,
-                );
-            }
-            HomeHit::Account => {
-                // Same two destinations the professional TopBar's avatar
-                // opens — signed in goes to the account menu, signed out
-                // to the login modal. Routed through one place so the two
-                // entry points cannot answer differently.
-                self.open_account_entry();
-            }
-            HomeHit::OpenFile => {
-                self.arm_reader_from_home_picker();
-                self.editor_state.editor_ui.pending_file_action =
-                    Some(op_editor_core::FileAction::Open);
-            }
-            HomeHit::Recent(index) => {
+            HomeHitFollowup::Recent(index) => {
                 if index < self.editor_state.editor_ui.recent_files.len() {
                     self.editor_state.editor_ui.pending_file_action =
                         Some(op_editor_core::FileAction::OpenRecent(index));
                 }
             }
-            HomeHit::Variants => {
-                let home = &mut self.editor_state.editor_ui.home;
-                home.variants_on = !home.variants_on;
+            HomeHitFollowup::Professional => {
+                self.clear_reader_open_intent();
+                self.enter_professional_canvas();
             }
-            HomeHit::ReferenceLink => self.home_brand_press(),
-            HomeHit::BrandClear => self.editor_state.editor_ui.home.brand.clear(),
-            HomeHit::Figma => {
-                // Visible but disabled in M1; the tooltip explains why.
+            HomeHitFollowup::ModelChip => {
+                if !self.editor_state.has_usable_chat_agent() {
+                    self.editor_state.editor_ui.home.connect_card_open = true;
+                } else if self.editor_state.editor_ui.toggle_chat_model_picker() {
+                    self.editor_state.rebuild_chat_models();
+                    self.editor_state.editor_ui.close_parallel_agents_picker();
+                    self.editor_state
+                        .editor_ui
+                        .chat_model_picker_input
+                        .touch(self.now_ms);
+                }
             }
+            HomeHitFollowup::Send => {
+                self.home_send();
+            }
+            HomeHitFollowup::NewCanvas => {
+                self.clear_reader_open_intent();
+                self.editor_state.editor_ui.pending_file_action =
+                    Some(op_editor_core::FileAction::New);
+            }
+            HomeHitFollowup::Account => {
+                self.open_account_entry();
+            }
+            HomeHitFollowup::OpenFile => {
+                self.arm_reader_from_home_picker();
+                self.editor_state.editor_ui.pending_file_action =
+                    Some(op_editor_core::FileAction::Open);
+            }
+            HomeHitFollowup::ReferenceLink => self.home_brand_press(),
         }
         self.mark_dirty();
         Some(true)
@@ -373,46 +182,22 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> Option<bool> {
-        if !self.home_visible() {
-            return None;
+        let changed = op_editor_ui::widgets::studio_home_flow::cursor_move_home(
+            &mut self.editor_state,
+            viewport_width,
+            viewport_height,
+            Point2D::new(x, y),
+            self.now_ms,
+        )?;
+        if changed {
+            self.mark_dirty();
         }
-        let home = HomeSurface::for_editor_at(&self.editor_state, self.now_ms)?;
-        let next = home.hit_test(viewport_width, viewport_height, Point2D::new(x, y));
-        if self.editor_state.editor_ui.home.hover == next {
-            return Some(true);
-        }
-        let previous = self.editor_state.editor_ui.home.hover;
-        let card_of = |hit: Option<HomeHit>| match hit {
-            Some(HomeHit::ExploreCard(family)) => Some(family),
-            _ => None,
-        };
-        let (from, to) = (card_of(previous), card_of(next));
-        if from.is_some() || to.is_some() {
-            self.editor_state
-                .editor_ui
-                .home
-                .stamp_card_hover(from, self.now_ms);
-        }
-        self.editor_state.editor_ui.home.hover = next;
-        self.mark_dirty();
         Some(true)
     }
 
-    /// Open the account entry: the menu when signed in, the login modal
-    /// when not. ONE answer for the two surfaces that offer it (the
-    /// professional TopBar's avatar and Home's), so a first-run user
-    /// cannot find a way in on one screen and a different one on the
-    /// other. Returns whether the host has an account gate at all.
     pub(in crate::widget_host) fn open_account_entry(&mut self) -> bool {
-        if !self.editor_state.editor_ui.account_ui_available {
+        if !op_editor_ui::widgets::studio_home_flow::open_account_entry(&mut self.editor_state) {
             return false;
-        }
-        if self.editor_state.editor_ui.account.is_signed_in() {
-            self.editor_state.editor_ui.account_menu_open = true;
-            self.editor_state.editor_ui.account_menu_hover = None;
-        } else {
-            self.editor_state.editor_ui.login_modal_open = true;
-            self.editor_state.editor_ui.login_modal_hover = None;
         }
         self.mark_dirty();
         true
@@ -589,11 +374,7 @@ mod tests {
     /// Paint one Home frame into a fresh raster surface (the same harness
     /// shape the pan-cache tests use) so the stamping in `paint` runs.
     fn paint_home_once(host: &mut WidgetHostNative) {
-        let mut backend = crate::backend::NativeBackend::with_dpi(1.0);
-        let mut surface =
-            skia_safe::surfaces::raster_n32_premul((320, 240)).expect("raster surface allocated");
-        surface.canvas().clear(skia_safe::Color::WHITE);
-        let mut frame = crate::backend::NativeFrameBackend::new(&mut backend, surface.canvas());
+        let mut frame = jian_render::PainterSceneAdapter::new(320, 240, 1.0);
         host.paint(&mut frame, 320.0, 240.0);
     }
 

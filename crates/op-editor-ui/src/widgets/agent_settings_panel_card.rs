@@ -8,6 +8,9 @@
 //! at-a-glance summary of the same probe state.
 
 use crate::theme::Theme;
+use crate::widgets::agent_settings_form_actions::{
+    paint_settings_kit_box, paint_settings_kit_button,
+};
 use crate::widgets::agent_settings_i18n::t as t_settings;
 use crate::widgets::agent_settings_panel::{
     AVATAR_ICON, AVATAR_SIZE, CARD_HEIGHT, NAME_FONT, STATUS_PILL_FONT, SUB_FONT,
@@ -22,10 +25,9 @@ use crate::widgets::agent_settings_rows::{
 use crate::widgets::brand_icons::{
     paint_brand_logo, paint_deepseek_harness_logo, paint_kimi_logo, paint_opencode_logo, BrandLogo,
 };
-use crate::widgets::button::tokens_from_theme;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
-use jian_widgets::components::button::{Button, ButtonVariant};
+use jian_kit::ButtonVariant;
 use op_editor_core::agent_settings::{AgentProvider, AgentSettings};
 use op_editor_core::editor_ui_state::EditorUiState;
 
@@ -190,42 +192,41 @@ pub(super) fn paint_agent_card(
     };
     paint_status_pill(cx, theme, card, pill_color, pill_label, connected);
     let hovered = settings.hover_provider == index;
-    let tokens = tokens_from_theme(theme);
     if connected {
         // Disconnect only surfaces on card hover — a non-primary destructive
-        // action, so jian's DestructiveOutline (red border + red label) owns
-        // the look + feedback instead of a hand-rolled fill+stroke+text.
+        // action painted through jian-kit's destructive outline button.
         if hovered {
-            Button {
-                label: t_settings(ui, "settings.agents.disconnect"),
-                icon_paths: None,
-                variant: ButtonVariant::DestructiveOutline,
-                enabled: true,
-                hovered: false,
-                pressed: false,
-                font_size: 12.0,
-            }
-            .paint(cx.backend, disconnect_btn_rect_at(card), &tokens);
+            paint_settings_kit_button(
+                cx,
+                theme,
+                disconnect_btn_rect_at(card),
+                t_settings(ui, "settings.agents.disconnect"),
+                ButtonVariant::Destructive,
+                true,
+                false,
+                false,
+                12.0,
+                true,
+            );
         }
     } else {
-        // While the probe runs the button reads "…" and is disabled — the TS
-        // card swaps the label for a spinner (the press handler ignores
-        // Connect while Probing). jian Button Primary owns the centered label.
         let label = if probing {
             "…"
         } else {
             t_settings(ui, "settings.agents.connect")
         };
-        Button {
+        paint_settings_kit_button(
+            cx,
+            theme,
+            connect_btn_rect_at(card),
             label,
-            icon_paths: None,
-            variant: ButtonVariant::Primary,
-            enabled: !probing,
-            hovered: false,
-            pressed: false,
-            font_size: 12.0,
-        }
-        .paint(cx.backend, connect_btn_rect_at(card), &tokens);
+            ButtonVariant::Primary,
+            !probing,
+            false,
+            false,
+            12.0,
+            false,
+        );
     }
 }
 
@@ -260,7 +261,7 @@ fn paint_status_pill(
     } else {
         theme.muted
     };
-    cx.backend.fill_round_rect(pill, pill.size.y / 2.0, fill);
+    paint_settings_kit_box(cx, theme, pill, pill.size.y / 2.0, Some(fill), None);
     let dot = Rect {
         origin: Point2D::new(
             pill.origin.x + PAD_LEFT,

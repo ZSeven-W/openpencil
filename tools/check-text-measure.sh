@@ -4,7 +4,7 @@
 #
 # `RenderBackend::measure_text` (jian's `Painter::measure_text`) is
 # family-BLIND: it resolves the backend's default typeface — the bundled
-# Roboto on native, the CanvasKit default in the browser — while every chrome
+# default font on native and web — while every chrome
 # string is DRAWN as a named run (`system-ui`, which macOS resolves to
 # `.AppleSystemUIFont`). SF Pro is wider than Roboto at the same point size,
 # so the blind call under-reports the painted width.

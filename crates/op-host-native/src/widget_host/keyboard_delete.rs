@@ -460,6 +460,7 @@ impl WidgetHostNative {
 
     /// Cmd-D — duplicate selection as a sibling at +10 doc px.
     pub fn apply_duplicate(&mut self) -> bool {
+        use op_editor_ui::widgets::keyboard_shortcut_flow as ks;
         if self.input_active() {
             return false;
         }
@@ -470,35 +471,20 @@ impl WidgetHostNative {
         ) {
             return true;
         }
-        let result = if let Some(allocator) = self.collab_id_allocator.as_mut() {
-            if self.editor_state.selection.is_empty() {
-                Ok(None)
-            } else {
-                let snapshot = self.editor_state.snapshot_for_history();
-                let result = self
-                    .editor_state
-                    .duplicate_selected_with_allocator(allocator, 10.0);
-                if result.as_ref().is_ok_and(Option::is_some) {
-                    self.editor_state.history_push_past(snapshot);
-                }
-                result
+        match ks::duplicate_selection_for_host(
+            &mut self.editor_state,
+            self.collab_id_allocator.as_mut(),
+            &mut self.next_node_id,
+        ) {
+            ks::AllocatorEditOutcome::Changed => {
+                self.mark_dirty();
+                true
             }
-        } else {
-            Ok(
-                shared::duplicate_selection(&mut self.editor_state, &mut self.next_node_id)
-                    .then_some(self.editor_state.selection.anchor.clone()),
-            )
-        };
-        let dup = match result {
-            Ok(id) => id.is_some(),
-            Err(error) => {
+            ks::AllocatorEditOutcome::Unchanged => false,
+            ks::AllocatorEditOutcome::CollabIdError(error) => {
                 self.show_collab_id_error(error);
-                return true;
+                true
             }
-        };
-        if dup {
-            self.mark_dirty();
         }
-        dup
     }
 }

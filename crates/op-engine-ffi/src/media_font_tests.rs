@@ -77,10 +77,7 @@ fn registering_mobile_font_resolves_prompt_and_survives_document_reopen() {
     ] {
         let font = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path))
             .expect("shipped mobile font asset");
-        assert_eq!(
-            jian_skia::parse_imported_font_meta(&font).unwrap().family,
-            family
-        );
+        assert_eq!(jian_text::parse_font_meta(&font).unwrap().family, family);
         register_and_reopen(family, &font);
     }
 }

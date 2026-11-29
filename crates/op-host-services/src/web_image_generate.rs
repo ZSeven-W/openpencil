@@ -250,9 +250,8 @@ async fn run_generate(request: &WebImageGenerateRequest) -> Result<String, Image
         }
     };
     if url.starts_with("data:") {
-        // Inline base64 (Gemini / OpenAI b64_json). Unlike the desktop, no
-        // down-scale pass here — image_downscale needs skia and this crate
-        // stays GL-free.
+        // Inline base64 (Gemini / OpenAI b64_json). Keep inline data URLs
+        // untouched in the headless daemon path.
         return Ok(url);
     }
     // Remote URL → embed as a data URL so the preview paints and the applied

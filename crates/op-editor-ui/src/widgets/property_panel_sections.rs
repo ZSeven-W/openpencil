@@ -366,7 +366,13 @@ pub fn paint_tab_strip(
         let is_active = tab == active;
         let is_hovered = hover == Some(tab) && !is_active;
         if is_active || is_hovered {
-            cx.backend.fill_round_rect(rect, 6.0, theme.muted);
+            crate::widgets::property_panel_inputs::paint_surface_pill(
+                cx,
+                theme,
+                rect,
+                6.0,
+                theme.muted,
+            );
         }
         let color = if is_active {
             theme.foreground
@@ -388,13 +394,7 @@ pub fn paint_tab_strip(
             ),
         );
     }
-    cx.backend.fill_rect(
-        Rect {
-            origin: Point2D::new(x, y + TAB_HEIGHT - 1.0),
-            size: Point2D::new(width, 1.0),
-        },
-        theme.border,
-    );
+    paint_section_divider(cx, theme, x, y + TAB_HEIGHT - 1.0, width);
     y + TAB_HEIGHT
 }
 
@@ -726,15 +726,29 @@ fn paint_check_row(
         origin: Point2D::new(x, y + (row_h - box_size) / 2.0),
         size: Point2D::new(box_size, box_size),
     };
-    jian_widgets::components::checkbox::Checkbox {
-        checked,
-        enabled: true,
-    }
-    .paint(
-        cx.backend,
+    let (bg, border) = if checked {
+        (theme.primary, theme.primary)
+    } else {
+        (theme.muted, theme.border)
+    };
+    crate::widgets::property_panel_inputs::paint_input_box(
+        cx,
+        theme,
         box_rect,
-        &crate::widgets::button::tokens_from_theme(theme),
+        3.0,
+        bg,
+        Some((border, 1.0)),
     );
+    if checked {
+        draw_icon(
+            cx.backend,
+            Icon::Check,
+            Point2D::new(box_rect.origin.x + 2.0, box_rect.origin.y + 2.0),
+            (box_size - 4.0).max(8.0),
+            theme.primary_foreground,
+            1.6,
+        );
+    }
     let label =
         crate::widgets::text_metrics::fit_chrome(cx.backend, label, (w - label_x).max(0.0), 12.0);
     let lbl = TextLayout::single_run(

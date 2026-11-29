@@ -548,11 +548,11 @@ impl WidgetHost {
 
     /// Check if preview is active. Used by keydown handler.
     pub fn is_preview_active(&self) -> bool {
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         {
             self.preview.is_some() && self.editor_state.editor_ui.preview.mode
         }
-        #[cfg(not(feature = "canvaskit"))]
+        #[cfg(not(feature = "web"))]
         {
             false
         }

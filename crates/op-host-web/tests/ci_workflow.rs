@@ -1,5 +1,5 @@
 #[test]
-fn rust_check_runs_canvaskit_widget_host_tests() {
+fn rust_check_runs_wgpu_widget_host_tests() {
     let workflow = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../.github/workflows/rust-check.yml"
@@ -7,16 +7,16 @@ fn rust_check_runs_canvaskit_widget_host_tests() {
     .expect("rust-check workflow is readable");
 
     assert!(
-        workflow.contains("Run CanvasKit web host tests"),
-        "rust-check should name the CanvasKit web host test step"
+        workflow.contains("Run pure-Rust wgpu web host tests"),
+        "rust-check should name the pure-Rust wgpu web host test step"
     );
     assert!(
         workflow.contains("cargo test -p op-host-web"),
         "rust-check should run op-host-web tests explicitly"
     );
     assert!(
-        workflow.contains("--features canvaskit"),
-        "rust-check must enable the production CanvasKit web host feature"
+        !workflow.contains("--features canvaskit"),
+        "rust-check must not pass the retired --features canvaskit flag"
     );
 }
 
@@ -490,29 +490,32 @@ fn release_workflow_downloads_only_openpencil_release_artifacts() {
 }
 
 #[test]
-fn web_smoke_page_uses_current_canvaskit_bundle_command() {
+fn web_smoke_page_uses_current_wgpu_bundle_command() {
     let smoke = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/smoke/step-1b.html"))
         .expect("web smoke page is readable");
-
     assert!(
-        smoke.contains("--features canvaskit"),
-        "web smoke page should show the current CanvasKit bundle build command"
+        smoke.contains("wgpu-backend"),
+        "smoke page must document wgpu-backend"
     );
     assert!(
-        smoke.contains("mod.mount_ck('op')"),
-        "web smoke page should mount the production CanvasKit shell"
+        smoke.contains("mod.mount_web('op')"),
+        "smoke page must call mount_web('op')"
+    );
+    assert!(
+        !smoke.contains("--features canvaskit"),
+        "smoke page must not reference canvaskit"
     );
     assert!(
         !smoke.contains("mod.mount('op')"),
-        "web smoke page must not mount the default wasm stub"
+        "smoke page must not mount stub"
     );
     assert!(
         !smoke.contains("--features skia"),
-        "web smoke page must not point users at the retired skia wasm build"
+        "smoke page must not reference skia"
     );
     assert!(
         !smoke.contains("EMSDK"),
-        "web smoke page must not require the retired EMSDK setup"
+        "smoke page must not require EMSDK"
     );
 }
 
@@ -749,12 +752,10 @@ fn ios_app_store_workflow_is_reusable_and_supports_exact_source_retries() {
 #[test]
 fn formal_release_calls_mobile_distribution_lanes_without_coupling_ios_failure() {
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let release = std::fs::read_to_string(repo.join(".github/workflows/rust-release.yml"))
-        .expect("Rust release workflow is readable");
-    let android = std::fs::read_to_string(repo.join(".github/workflows/android-release.yml"))
-        .expect("Android release workflow is readable");
-    let flattener = std::fs::read_to_string(repo.join("tools/flatten-release-artifacts.sh"))
-        .expect("release artifact flattener is readable");
+    let read = |rel| std::fs::read_to_string(repo.join(rel)).expect("workflow file is readable");
+    let release = read(".github/workflows/rust-release.yml");
+    let android = read(".github/workflows/android-release.yml");
+    let flattener = read("tools/flatten-release-artifacts.sh");
 
     assert!(
         release.contains("uses: ./.github/workflows/android-release.yml")
@@ -767,17 +768,16 @@ fn formal_release_calls_mobile_distribution_lanes_without_coupling_ios_failure()
             && !release.contains("tools/check-op-auth-artifact-commit.sh"),
         "the formal tag release should build Android assets and publish iOS from the protected environment"
     );
+    let needs_ok = "needs: [version, android-release, build, web-docker, sdk-packages, vsix]";
+    let needs_bad =
+        "needs: [version, android-release, ios-app-store, build, web-docker, sdk-packages, vsix]";
     assert!(
-        release.contains(
-            "needs: [version, android-release, build, web-docker, sdk-packages, vsix]",
-        ) && !release.contains(
-            "needs: [version, android-release, ios-app-store, build, web-docker, sdk-packages, vsix]",
-        ),
+        release.contains(needs_ok) && !release.contains(needs_bad),
         "signed Android assets must join the GitHub Release while App Store failure stays isolated"
     );
     assert!(
         release
-            .contains("run: tools/flatten-release-artifacts.sh dist release-files \"$OP_VERSION\"",)
+            .contains("run: tools/flatten-release-artifacts.sh dist release-files \"$OP_VERSION\"")
             && flattener.contains("expected_apk=\"OpenPencil-${version}-android.apk\"")
             && flattener.contains("expected_aab=\"OpenPencil-${version}-android.aab\"")
             && flattener.contains("sha256sum --check SHA256SUMS.android.txt"),

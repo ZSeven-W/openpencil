@@ -70,12 +70,12 @@ elif str(mode) == "version-sync-direct-ripgrep":
 elif str(mode) == "docker-direct-cargo-cli":
     old = "tools/pinned-release-tools.sh cargo-cli wasm-bindgen-cli " + "\\"
     new = 'cargo install wasm-bindgen-cli --version "$version" --locked #'
-elif str(mode) == "ios-skia-profile":
-    old = "tools/pinned-release-tools.sh skia ios aarch64-apple-ios"
-    new = "tools/pinned-release-tools.sh skia web aarch64-apple-ios"
-elif str(mode) == "ios-skia-digest":
-    old = "4abbaea5e4e8934a6f19c5de44eaba9bf9238af4abbe57dbac5f2dc03923b182"
-    new = "0" * 64
+elif str(mode) == "docker-pinned-skia":
+    old = "RUN cargo build -p op-host-web-server --release --locked"
+    new = "RUN cargo build -p op-host-web-server --features pinned-skia-binaries --release --locked"
+elif str(mode) == "docker-missing-lavapipe":
+    old = "      mesa-vulkan-drivers \\\n"
+    new = ""
 elif str(mode) == "ios-encryption-yes":
     old = '"INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO"'
     new = '"INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=YES"'
@@ -103,9 +103,6 @@ elif str(mode) == "ios-matrix-build-abi":
 elif str(mode) == "ios-matrix-untrusted-key":
     old = 'public_key=$repo_root/crates/op-auth-bridge/prebuilt/PROVENANCE_PUBKEY'
     new = 'public_key=$prebuilt_root/PROVENANCE_PUBKEY'
-elif str(mode) == "rust-skia-force":
-    old = "[[ -z ${FORCE_SKIA_BINARIES_DOWNLOAD:-} && ${SKIA_BINARIES_URL:-} == file://* ]]"
-    new = "[[ ${FORCE_SKIA_BINARIES_DOWNLOAD:-} == 1 && ${SKIA_BINARIES_URL:-} == file://* ]]"
 elif str(mode) in ("angle-bash-continuation", "angle-architecture-binding", "angle-target-binding"):
     old = "& tools/stage-pinned-angle.ps1 -Architecture '${{ matrix.arch }}' -Target '${{ matrix.target }}'"
     if str(mode) == "angle-bash-continuation":
@@ -235,10 +232,6 @@ case ${1-} in
             expect_rejected "$mutation" OPENPENCIL_RUST_RELEASE_WORKFLOW \
                 "$repo_root/tools/check-rust-release-auth-workflow.sh" "$fixture"
         done
-        fixture=$temporary/build-rust-release-host.sh
-        mutate "$repo_root/scripts/build-rust-release-host.sh" "$fixture" rust-skia-force
-        expect_rejected rust-skia-force OPENPENCIL_RUST_RELEASE_BUILDER \
-            "$repo_root/tools/check-rust-release-auth-workflow.sh" "$fixture"
         fixture=$temporary/pinned-release-tools.sh
         mutate "$repo_root/tools/pinned-release-tools.sh" "$fixture" cargo-cli-digest
         expect_rejected cargo-cli-digest OPENPENCIL_PINNED_RELEASE_TOOLS \
@@ -252,10 +245,12 @@ case ${1-} in
             version-sync-direct-ripgrep
         expect_rejected version-sync-direct-ripgrep OPENPENCIL_VERSION_SYNC_WORKFLOW \
             "$repo_root/tools/check-rust-release-auth-workflow.sh" "$fixture"
-        fixture=$temporary/Dockerfile.web-rust
-        mutate "$repo_root/Dockerfile.web-rust" "$fixture" docker-direct-cargo-cli
-        expect_rejected docker-direct-cargo-cli OPENPENCIL_WEB_DOCKERFILE \
-            "$repo_root/tools/check-rust-release-auth-workflow.sh" "$fixture"
+        for mutation in docker-direct-cargo-cli docker-pinned-skia docker-missing-lavapipe; do
+            fixture=$temporary/Dockerfile-$mutation.web-rust
+            mutate "$repo_root/Dockerfile.web-rust" "$fixture" "$mutation"
+            expect_rejected "$mutation" OPENPENCIL_WEB_DOCKERFILE \
+                "$repo_root/tools/check-rust-release-auth-workflow.sh" "$fixture"
+        done
         fixture=$temporary/stage-pinned-vcredist.ps1
         mutate "$repo_root/tools/stage-pinned-vcredist.ps1" "$fixture" \
             vcredist-stager-digest
@@ -278,14 +273,6 @@ case ${1-} in
             cat "$temporary/ios-baseline.log" >&2
             exit 1
         fi
-        fixture=$temporary/ios-skia-profile.yml
-        mutate "$repo_root/.github/workflows/ios-app-store.yml" "$fixture" ios-skia-profile
-        expect_rejected ios-skia-profile OPENPENCIL_IOS_APP_STORE_WORKFLOW \
-            "$repo_root/tools/check-ios-app-store-workflow.sh" "$fixture"
-        fixture=$temporary/publish-ios-testflight.sh
-        mutate "$repo_root/scripts/publish-ios-testflight.sh" "$fixture" ios-skia-digest
-        expect_rejected ios-skia-digest OPENPENCIL_IOS_TESTFLIGHT_PUBLISHER \
-            "$repo_root/tools/check-ios-app-store-workflow.sh" "$fixture"
         for mutation in ios-encryption-yes ios-encryption-code; do
             fixture=$temporary/$mutation-publisher.sh
             mutate "$repo_root/scripts/publish-ios-testflight.sh" "$fixture" "$mutation"

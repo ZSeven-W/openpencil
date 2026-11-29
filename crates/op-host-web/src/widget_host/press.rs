@@ -259,7 +259,7 @@ impl WidgetHost {
     /// Route a screen-space press into the live preview runtime as a
     /// pointer Down. Returns `true` (consumed) only when preview is active
     /// and the point is inside the canvas. No-op (false) when not in preview.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub(in crate::widget_host) fn preview_dispatch_press(
         &mut self,
         screen_x: f32,
@@ -323,7 +323,7 @@ impl WidgetHost {
     /// Route a cursor move into the live preview runtime.
     /// Returns `true` (consumed) when the point is on-canvas and a gesture
     /// is active or the preview handled the move event.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub(in crate::widget_host) fn preview_dispatch_move(
         &mut self,
         screen_x: f32,
@@ -413,7 +413,7 @@ impl WidgetHost {
 
     /// Complete a preview gesture: pointer Up.
     /// Returns `true` (consumed) when a preview press was in flight.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub(in crate::widget_host) fn preview_dispatch_release(&mut self) -> bool {
         use jian_core::gesture::pointer::PointerPhase;
 
@@ -483,7 +483,7 @@ impl WidgetHost {
 
     /// Convert screen-space point to preview scene-space.
     /// Returns `None` if the point is outside the canvas region.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     fn preview_screen_to_scene_point(
         &self,
         screen_x: f32,

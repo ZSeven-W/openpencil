@@ -194,16 +194,10 @@ gate_script = toolchain_gate.fetch("run")
 ].each { |literal| raise "missing Apple toolchain gate: #{literal}" unless gate_script.include?(literal) }
 
 steps = publish.fetch("steps")
-skia_index = steps.index { |step| step["name"] == "Stage digest-pinned iOS Skia binary cache" }
 config_index = steps.index { |step| step["name"] == "Validate protected production release configuration" }
 publish_index = steps.index { |step| step["name"] == "Publish the collaboration-enabled build to TestFlight" }
-raise "verified iOS Skia cache must be staged before protected configuration" unless
-  skia_index && config_index && publish_index && skia_index < config_index && config_index < publish_index
-skia_step = steps.fetch(skia_index)
-unless skia_step.fetch("run") ==
-    'tools/pinned-release-tools.sh skia ios aarch64-apple-ios "$RUNNER_TEMP/openpencil-skia-aarch64-apple-ios"'
-  raise "iOS Skia cache must use the reviewed repository downloader"
-end
+raise "protected configuration gate must precede TestFlight publication" unless
+  config_index && publish_index && config_index < publish_index
 
 sensitive = %w[
   APPLE_TEAM_ID
@@ -269,7 +263,7 @@ reject_literal 'OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN: ${{ vars.OPENPENCIL_BU
 reject_literal 'OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL: ${{ vars.OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL }}' "$workflow"
 require_literal 'XCODEGEN_SHA256: 090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef' "$workflow"
 require_literal "python3 tools/check-collab-bootstrap-urls.py" "$workflow"
-require_literal 'tools/pinned-release-tools.sh skia ios aarch64-apple-ios' "$workflow"
+reject_literal 'tools/pinned-release-tools.sh skia' "$workflow"
 reject_literal 'actions/upload-artifact' "$workflow"
 reject_literal 'mobile-auth-dev' "$workflow"
 
@@ -320,19 +314,16 @@ require_literal 'exempt build must not contain an export compliance code' "$publ
 reject_literal 'IOS_USES_NON_EXEMPT_ENCRYPTION' "$publisher"
 reject_literal 'IOS_ENCRYPTION_EXPORT_COMPLIANCE_CODE' "$publisher"
 reject_literal 'INFOPLIST_KEY_ITSEncryptionExportComplianceCode' "$publisher"
-reject_literal '--features metal,editor,mobile-auth-dev' "$publisher"
-require_literal 'SKIA_BINARIES_URL' "$publisher"
-require_literal '[[ -z ${FORCE_SKIA_BINARIES_DOWNLOAD:-}' "$publisher"
-require_literal 'skia_key=da8fc6731fc439bc3b6a-aarch64-apple-ios-jpegd-jpege-metal-pdf-textlayout' "$publisher"
-require_literal '4abbaea5e4e8934a6f19c5de44eaba9bf9238af4abbe57dbac5f2dc03923b182' "$publisher"
-require_literal 'cargo clean -p skia-bindings --target aarch64-apple-ios --release' "$publisher"
-require_literal '--features metal,editor,pinned-skia-binaries' "$publisher"
+reject_literal '--features editor,mobile-auth-dev' "$publisher"
+reject_literal 'pinned-skia-binaries' "$publisher"
+reject_literal 'skia-bindings' "$publisher"
+require_literal '--target aarch64-apple-ios --features editor' "$publisher"
 require_literal 'OP_AUTH_CARGO_TARGET=aarch64-apple-ios' "$publisher"
 require_literal 'tools/check-op-auth-cargo-build.sh' "$publisher"
 reject_literal 'OP_AUTH_RELEASE_EXPECTED_OPENPENCIL_REVISION' "$publisher"
 reject_literal 'OP_AUTH_RELEASE_WORKSPACE_VERSION' "$publisher"
-require_literal 'pinned-skia-binaries = ["skia-safe/no-compile"]' "$engine_manifest"
-require_literal '4abbaea5e4e8934a6f19c5de44eaba9bf9238af4abbe57dbac5f2dc03923b182' "$pinned_tools"
+reject_literal 'pinned-skia-binaries' "$engine_manifest"
+reject_literal 'skia-safe =' "$engine_manifest"
 
 require_literal 'public_key=$repo_root/crates/op-auth-bridge/prebuilt/PROVENANCE_PUBKEY' "$matrix_verifier"
 require_literal '( "$policy_abi" == '\''abi=3'\'' || "$policy_abi" == '\''abi=4'\'' )' "$matrix_verifier"

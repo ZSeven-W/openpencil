@@ -7,13 +7,11 @@
 //! author sends however they like. Two shapes were measured:
 //!
 //! - **Live viewer** — the `.op` plus `packages/op-web-sdk`'s wasm viewer
-//!   inlined as base64. Measured 2026-09-25: the viewer wasm is 15.9 MB raw
-//!   / 5.3 MB gzip and needs CanvasKit (7.1 MB raw / 2.8 MB gzip) beside
-//!   it — 31 MB of inline base64, or 10.9 MB gzip-then-base64 behind an
-//!   in-page `DecompressionStream`. Even the small form needs WebGL and a
-//!   multi-second decode, and — decisive — the desktop binary does not
-//!   have the viewer bundle: it is a separate wasm build the desktop
-//!   pipeline never runs.
+//!   inlined as base64. Even after moving to the pure-Rust `wgpu` viewer
+//!   (~2.3 MB gzip, zero CanvasKit), inlining it still produces a multi-MB
+//!   base64 payload requiring WebGPU/WebGL2 and a decode step, and — decisive —
+//!   the desktop binary does not embed the viewer bundle: it is a separate
+//!   wasm build the desktop pipeline never runs.
 //! - **Resolved-scene page** (this module) — every board emitted by the
 //!   same structured-markup exporter the slideshow uses: real, selectable
 //!   text pinned at jian's layout rects, `data:` rasters only for what

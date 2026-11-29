@@ -112,6 +112,7 @@ impl WidgetHostNative {
 
     /// Cmd-V — paste clipboard at +10 doc px; select clones.
     pub fn apply_paste(&mut self) -> bool {
+        use op_editor_ui::widgets::keyboard_shortcut_flow as ks;
         if self.input_active() {
             return false;
         }
@@ -122,41 +123,21 @@ impl WidgetHostNative {
         ) {
             return true;
         }
-        let result = if let Some(allocator) = self.collab_id_allocator.as_mut() {
-            if self.editor_state.clipboard.is_empty() {
-                Ok(Vec::new())
-            } else {
-                let snapshot = self.editor_state.snapshot_for_history();
-                let result = self
-                    .editor_state
-                    .paste_clipboard_with_allocator(allocator, 10.0);
-                if result.as_ref().is_ok_and(|ids| !ids.is_empty()) {
-                    self.editor_state.history_push_past(snapshot);
-                }
-                result
+        match ks::paste_clipboard_for_host(
+            &mut self.editor_state,
+            self.collab_id_allocator.as_mut(),
+            &mut self.next_node_id,
+        ) {
+            ks::AllocatorEditOutcome::Changed => {
+                self.mark_dirty();
+                true
             }
-        } else {
-            let pasted = shared::paste_clipboard_at_default_offset(
-                &mut self.editor_state,
-                &mut self.next_node_id,
-            );
-            Ok(if pasted {
-                vec![self.editor_state.selection.anchor.clone()]
-            } else {
-                Vec::new()
-            })
-        };
-        let pasted = match result {
-            Ok(ids) => !ids.is_empty(),
-            Err(error) => {
+            ks::AllocatorEditOutcome::Unchanged => false,
+            ks::AllocatorEditOutcome::CollabIdError(error) => {
                 self.show_collab_id_error(error);
-                return true;
+                true
             }
-        };
-        if pasted {
-            self.mark_dirty();
         }
-        pasted
     }
 
     /// Cmd-A — select every top-level node on the active page.

@@ -10,35 +10,46 @@
 
 use super::WidgetHostNative;
 use op_editor_core::host_image_panel_transitions as image_ops;
-use op_editor_ui::widgets::PropertyPanel;
+use op_editor_ui::widgets::image_panel_flow::{
+    self as panel_flow, ImagePanelKeyOp, ImagePopoverPressOutcome,
+};
 use op_editor_ui::Point2D;
 
 impl WidgetHostNative {
     pub(in crate::widget_host) fn toggle_image_search_popover(&mut self) {
-        let opening = !self.editor_state.editor_ui.image_panel.search_open;
-        // Seed from the pre-blur selection.
-        let seed = image_ops::selected_image_seed(&self.editor_state, false);
-        self.clear_image_input_selection_drag();
-        if opening {
-            self.blur_text_inputs_on_blank_press();
-        }
-        image_ops::apply_image_search_toggle(&mut self.editor_state, opening, seed, self.now_ms);
-        self.close_other_property_popovers_for_image();
+        self.toggle_image_popover_kind(false);
     }
 
     pub(in crate::widget_host) fn toggle_image_generate_popover(&mut self) {
-        let opening = !self.editor_state.editor_ui.image_panel.generate_open;
-        let seed = image_ops::selected_image_seed(&self.editor_state, true);
+        self.toggle_image_popover_kind(true);
+    }
+
+    fn toggle_image_popover_kind(&mut self, generate: bool) {
+        let opening = if generate {
+            !self.editor_state.editor_ui.image_panel.generate_open
+        } else {
+            !self.editor_state.editor_ui.image_panel.search_open
+        };
+        let seed = image_ops::selected_image_seed(&self.editor_state, generate);
         self.clear_image_input_selection_drag();
         if opening {
             self.blur_text_inputs_on_blank_press();
         }
-        image_ops::apply_image_generate_toggle(&mut self.editor_state, opening, seed, self.now_ms);
-        self.close_other_property_popovers_for_image();
-    }
-
-    /// Close the property pickers that would overlap the popovers.
-    fn close_other_property_popovers_for_image(&mut self) {
+        if generate {
+            image_ops::apply_image_generate_toggle(
+                &mut self.editor_state,
+                opening,
+                seed,
+                self.now_ms,
+            );
+        } else {
+            image_ops::apply_image_search_toggle(
+                &mut self.editor_state,
+                opening,
+                seed,
+                self.now_ms,
+            );
+        }
         self.commit_image_tile_scale_focus_if_any();
         image_ops::close_other_property_popovers_for_image(&mut self.editor_state.editor_ui);
     }
@@ -47,15 +58,10 @@ impl WidgetHostNative {
         image_ops::run_image_search(&mut self.editor_state);
     }
 
-    /// Write the clicked result's thumbnail into the node's `src`
-    /// (TS `onSelect(result.thumbUrl)`) and close the popover.
     pub(in crate::widget_host) fn select_image_search_result(&mut self, index: usize) {
-        let Some(url) = image_ops::image_search_result_url(&self.editor_state, index) else {
-            return;
-        };
-        self.write_selected_image_src(&url);
-        self.clear_image_input_selection_drag();
-        self.editor_state.editor_ui.image_panel.close_popovers();
+        if let Some(url) = image_ops::image_search_result_url(&self.editor_state, index) {
+            self.commit_popover_image_src(&url);
+        }
     }
 
     pub(in crate::widget_host) fn run_image_generate(&mut self) {
@@ -63,10 +69,13 @@ impl WidgetHostNative {
     }
 
     pub(in crate::widget_host) fn apply_generated_image(&mut self) {
-        let Some(url) = image_ops::generated_preview_url(&self.editor_state) else {
-            return;
-        };
-        self.write_selected_image_src(&url);
+        if let Some(url) = image_ops::generated_preview_url(&self.editor_state) {
+            self.commit_popover_image_src(&url);
+        }
+    }
+
+    fn commit_popover_image_src(&mut self, url: &str) {
+        self.write_selected_image_src(url);
         self.clear_image_input_selection_drag();
         self.editor_state.editor_ui.image_panel.close_popovers();
     }
@@ -75,14 +84,11 @@ impl WidgetHostNative {
         image_ops::retry_image_generate(&mut self.editor_state);
     }
 
-    /// Open the settings modal on the Images tab (TS
-    /// `setDialogOpen(true)` from the not-configured view).
     pub(in crate::widget_host) fn open_image_gen_settings(&mut self) {
         self.clear_image_input_selection_drag();
         image_ops::open_image_gen_settings(&mut self.editor_state);
     }
 
-    /// Commit `src` onto the selected image node (with history).
     pub(in crate::widget_host) fn write_selected_image_src(&mut self, src: &str) {
         if !self.collab_allows_document_mutation(
             op_editor_core::CollabDocumentMutation::Unsupported(
@@ -96,77 +102,48 @@ impl WidgetHostNative {
         }
     }
 
-    /// Route a printable char into whichever popover input is open.
-    pub(in crate::widget_host) fn apply_image_panel_text(&mut self, c: char) -> bool {
-        let effect = image_ops::image_panel_text(&mut self.editor_state, c, self.now_ms);
-        self.finish_image_panel_input(effect)
-    }
-
-    /// Backspace in the open popover's input. Swallows the key even
-    /// on an empty draft so it can't fall through to node deletion.
-    pub(in crate::widget_host) fn apply_image_panel_backspace(&mut self) -> bool {
-        let effect = image_ops::image_panel_backspace(&mut self.editor_state, self.now_ms);
-        self.finish_image_panel_input(effect)
-    }
-
-    /// Forward Delete in the visible image-popover input. The popover still
-    /// consumes Delete when no glyph changes so the selected image node behind
-    /// it can never be removed accidentally.
-    pub(in crate::widget_host) fn apply_image_panel_delete(&mut self) -> bool {
-        let effect = image_ops::image_panel_delete(&mut self.editor_state, self.now_ms);
-        self.finish_image_panel_input(effect)
-    }
-
-    /// Move the persistent image-popover caret. Consumes the arrow at text
-    /// boundaries so it never falls through to canvas nudge.
-    pub fn apply_image_panel_caret(&mut self, forward: bool, extend: bool) -> bool {
-        let effect =
-            image_ops::image_panel_caret(&mut self.editor_state, forward, extend, self.now_ms);
-        self.finish_image_panel_input(effect)
-    }
-
-    /// Move the visible image-popover input to its start or end. The key is
-    /// still consumed when the generate view has no editable field.
-    pub fn apply_image_panel_edge(&mut self, end: bool, extend: bool) -> bool {
-        let effect = image_ops::image_panel_edge(&mut self.editor_state, end, extend, self.now_ms);
-        self.finish_image_panel_input(effect)
-    }
-
-    pub(in crate::widget_host) fn apply_image_panel_select_all(&mut self) -> bool {
-        let effect = image_ops::image_panel_select_all(&mut self.editor_state, self.now_ms);
-        self.finish_image_panel_input(effect)
-    }
-
-    /// Repaint when the shared routing changed a draft, and report
-    /// whether the popover consumed the key.
-    fn finish_image_panel_input(&mut self, effect: image_ops::ImageInputEffect) -> bool {
+    fn run_image_key_op(&mut self, op: ImagePanelKeyOp) -> bool {
+        let effect = panel_flow::apply_key_op(&mut self.editor_state, op, self.now_ms);
         if effect.changed {
             self.mark_dirty();
         }
         effect.consumed
     }
 
-    /// Enter while the search popover is open submits the query (TS
-    /// input onKeyDown Enter → handleSearch).
-    pub(in crate::widget_host) fn apply_image_panel_send(&mut self) -> bool {
-        if self.editor_state.editor_ui.image_panel.search_open {
-            self.run_image_search();
-            self.mark_dirty();
-            return true;
-        }
-        // Generate popover: Enter is swallowed (TS textarea would
-        // insert a newline; the popup submits via the button only).
-        self.editor_state.editor_ui.image_panel.generate_open
+    pub(in crate::widget_host) fn apply_image_panel_text(&mut self, c: char) -> bool {
+        self.run_image_key_op(ImagePanelKeyOp::Text(c))
     }
 
-    /// Close property-owned floating popovers before a higher-z overlay or
-    /// selection-changing secondary click takes focus so keyboard / pointer
-    /// ownership cannot remain hidden underneath it.
+    pub(in crate::widget_host) fn apply_image_panel_backspace(&mut self) -> bool {
+        self.run_image_key_op(ImagePanelKeyOp::Backspace)
+    }
+
+    pub(in crate::widget_host) fn apply_image_panel_delete(&mut self) -> bool {
+        self.run_image_key_op(ImagePanelKeyOp::Delete)
+    }
+
+    pub fn apply_image_panel_caret(&mut self, forward: bool, extend: bool) -> bool {
+        self.run_image_key_op(ImagePanelKeyOp::Caret { forward, extend })
+    }
+
+    pub fn apply_image_panel_edge(&mut self, end: bool, extend: bool) -> bool {
+        self.run_image_key_op(ImagePanelKeyOp::Edge { end, extend })
+    }
+
+    pub(in crate::widget_host) fn apply_image_panel_select_all(&mut self) -> bool {
+        self.run_image_key_op(ImagePanelKeyOp::SelectAll)
+    }
+
+    pub(in crate::widget_host) fn apply_image_panel_send(&mut self) -> bool {
+        let (consumed, dirty) = panel_flow::apply_send(&mut self.editor_state);
+        if dirty {
+            self.mark_dirty();
+        }
+        consumed
+    }
+
     pub(in crate::widget_host) fn close_image_popovers_for_higher_overlay(&mut self) -> bool {
         self.clear_image_input_selection_drag();
-        // Hoisted ahead of the shared close: the tile-scale commit runs
-        // through host-owned variable/effect commits, and it touches
-        // state disjoint from the popover flags below.
         if self.editor_state.editor_ui.image_fill_popover_open {
             self.commit_image_tile_scale_focus_if_any();
         }
@@ -177,8 +154,6 @@ impl WidgetHostNative {
         changed
     }
 
-    /// Outside-click dismiss for the Search / Generate popovers.
-    /// Returns `true` when the press was consumed.
     pub(in crate::widget_host) fn dismiss_image_popovers_on_press(
         &mut self,
         x: f32,
@@ -186,44 +161,27 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        use op_editor_ui::widgets::PropertyPanelAction as A;
-        let panel_state = &self.editor_state.editor_ui.image_panel;
-        if !panel_state.search_open && !panel_state.generate_open {
+        if !panel_flow::popovers_open(&self.editor_state) {
             return false;
         }
         self.refresh_layout_scene();
-        if let Some(panel) = PropertyPanel::for_selection(&self.editor_state) {
-            let rect = self.property_rect(viewport_width, viewport_height);
-            let point = Point2D::new(x, y);
-            if let Some(action) = panel.hit_test_action(rect, point) {
-                if matches!(
-                    action,
-                    A::RunImageSearch
-                        | A::SelectImageSearchResult(_)
-                        | A::RunImageGenerate
-                        | A::ApplyGeneratedImage
-                        | A::RetryImageGenerate
-                        | A::OpenImageGenSettings
-                        | A::ToggleImageSearchPopover
-                        | A::ToggleImageGeneratePopover
-                ) {
-                    self.apply_property_action(action);
-                    return true;
-                }
-            }
-            if let Some((kind, offset)) = self.image_popover_input_at(&panel, rect, point) {
+        let rect = self.property_rect(viewport_width, viewport_height);
+        match panel_flow::press_open_popovers(
+            &mut self.editor_state,
+            self.image_input_geometry.as_ref(),
+            rect,
+            Point2D::new(x, y),
+        ) {
+            ImagePopoverPressOutcome::PropertyAction(action) => self.apply_property_action(action),
+            ImagePopoverPressOutcome::BeginInputDrag { kind, offset } => {
                 self.begin_image_input_selection_drag(kind, offset);
-                return true;
             }
-            if panel.image_popovers_contain(rect, point) {
-                // Inside the popup body (input / textarea / empty
-                // state) — swallow, keep open.
-                return true;
+            ImagePopoverPressOutcome::Swallow => {}
+            ImagePopoverPressOutcome::Dismissed => {
+                self.clear_image_input_selection_drag();
+                self.mark_dirty();
             }
         }
-        self.clear_image_input_selection_drag();
-        self.editor_state.editor_ui.image_panel.close_popovers();
-        self.mark_dirty();
         true
     }
 }

@@ -38,7 +38,7 @@ fn numeric_string_font_weights_resolve() {
     // for headlines, `"600"` for navigation chrome, `"500"` etc. The
     // canonical schema picks `FontWeight::Keyword(String)` for every
     // JSON string, so the resolver has to parse numeric keywords back
-    // into u16. Otherwise SkiaMeasure picks 400-px glyph advances and
+    // into u16. Otherwise `JianTextMeasure` picks 400-weight glyph advances and
     // "Focus Protocol" (700) measures as regular-weight, mis-sizing
     // every fit_content parent.
     for (encoded, expected) in [

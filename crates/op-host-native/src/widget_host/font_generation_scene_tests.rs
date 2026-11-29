@@ -40,7 +40,7 @@ fn font_import_forces_layout_scene_rebuild_without_editor_dirty() {
 
     // Import a font: bumps the global generation but does NOT dirty
     // editor_state — exactly the case the gate must catch.
-    let blob = jian_skia::register_imported_font(SPACE_GROTESK.to_vec())
+    let blob = jian_text::register_imported_font(SPACE_GROTESK.to_vec())
         .expect("SpaceGrotesk-VF.ttf must parse as a font");
     assert!(
         !host.editor_state_dirty,
@@ -58,7 +58,7 @@ fn font_import_forces_layout_scene_rebuild_without_editor_dirty() {
     );
     assert_eq!(
         host.layout_scene_font_generation,
-        jian_skia::font_generation(),
+        jian_text::font_generation(),
         "recorded scene generation must match the current global generation"
     );
     assert!(
@@ -67,5 +67,5 @@ fn font_import_forces_layout_scene_rebuild_without_editor_dirty() {
     );
 
     // Clean up so the family doesn't leak into sibling tests in this binary.
-    jian_skia::remove_imported_font(&blob.family);
+    let _ = jian_text::remove_imported_font(&blob.family);
 }

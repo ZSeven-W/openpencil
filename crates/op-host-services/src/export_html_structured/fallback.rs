@@ -17,7 +17,7 @@ use op_editor_ui::layout_scene::{Effect, SceneNode};
 use op_editor_ui::{Point2D, Rect};
 use std::fmt::Write as _;
 
-use crate::export::{paint_node, render_raster_bytes, ExportError, RasterFormat};
+use crate::export::{render_nodes_raster_bytes, ExportError, RasterFormat};
 
 use super::css;
 
@@ -45,9 +45,13 @@ pub fn emit(out: &mut String, node: &SceneNode, origin: Point2D) -> Result<bool,
     let Some(doc_rect) = raster_rect(node) else {
         return Ok(false);
     };
-    let png = render_raster_bytes(doc_rect, RasterFormat::Png, FALLBACK_SCALE, 0.0, |canvas| {
-        paint_node(canvas, node);
-    })?;
+    let png = render_nodes_raster_bytes(
+        doc_rect,
+        std::slice::from_ref(node),
+        RasterFormat::Png,
+        FALLBACK_SCALE,
+        0.0,
+    )?;
 
     let mut style = String::new();
     css::place(

@@ -62,20 +62,21 @@ impl WidgetHost {
         // step the zoom. The bar paints above the canvas / toolbar but below
         // the late PropertyPanel overlay pass.
         if let Some(r) = self.status_bar_rect(viewport_width, viewport_height) {
-            use op_editor_core::StatusBarButton;
-            let bar = op_editor_ui::widgets::StatusBar::for_editor(&self.editor_state);
-            if let Some(btn) = bar.control_at(r, Point2D::new(x, y)) {
-                self.editor_state.editor_ui.pressed_button =
-                    Some(op_editor_core::ButtonPressTarget::StatusBar(btn));
-                match btn {
-                    StatusBarButton::Search => self.zoom_to_fit(viewport_width, viewport_height),
-                    StatusBarButton::ZoomOut => {
+            use op_editor_ui::widgets::floating_panel_hover_flow::{
+                press_status_bar, StatusBarPressOutcome,
+            };
+            if let Some(outcome) = press_status_bar(&mut self.editor_state, r, Point2D::new(x, y)) {
+                match outcome {
+                    StatusBarPressOutcome::ZoomToFit => {
+                        self.zoom_to_fit(viewport_width, viewport_height)
+                    }
+                    StatusBarPressOutcome::ZoomOut => {
                         self.status_bar_zoom(false, viewport_width, viewport_height)
                     }
-                    StatusBarButton::ZoomIn => {
+                    StatusBarPressOutcome::ZoomIn => {
                         self.status_bar_zoom(true, viewport_width, viewport_height)
                     }
-                    StatusBarButton::Timeline => self.editor_state.toggle_motion_timeline(),
+                    StatusBarPressOutcome::Handled => {}
                 }
                 self.mark_dirty();
                 return Some(true);
@@ -207,16 +208,12 @@ impl WidgetHost {
                         // only close the runtime if there is no device frame.
                         self.exit_preview(viewport_width, viewport_height);
                     } else {
-                        #[cfg(feature = "canvaskit")]
+                        #[cfg(feature = "web")]
                         {
-                            let op_ck = self.op_ck.clone();
-                            let _ = self.enter_preview_from_browser(
-                                viewport_width,
-                                viewport_height,
-                                op_ck.as_ref(),
-                            );
+                            let _ =
+                                self.enter_preview_from_browser(viewport_width, viewport_height);
                         }
-                        #[cfg(not(feature = "canvaskit"))]
+                        #[cfg(not(feature = "web"))]
                         {
                             self.editor_state.editor_ui.preview.mode = false;
                             self.editor_state.editor_ui.preview.warnings =

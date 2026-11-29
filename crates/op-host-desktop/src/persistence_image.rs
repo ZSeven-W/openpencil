@@ -310,15 +310,11 @@ mod relink_tests {
 
     #[test]
     fn picked_fill_persists_final_bitmap_dimensions_and_exits_crop_edit() {
-        let mut surface = skia_safe::surfaces::raster_n32_premul((7, 5)).expect("surface");
-        surface.canvas().clear(skia_safe::Color::BLUE);
-        let png = surface
-            .image_snapshot()
-            .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-            .expect("encode png");
+        let rgba: Vec<u8> = [0u8, 0, 255, 255].repeat(7 * 5);
+        let png = op_host_native::encode_rgba8_to_png(&rgba, 7, 5).expect("encode png");
         let path =
             std::env::temp_dir().join(format!("op-fill-upload-test-{}.png", std::process::id()));
-        std::fs::write(&path, png.as_bytes()).expect("write png");
+        std::fs::write(&path, &png).expect("write png");
 
         let mut host = WidgetHostNative::new();
         *host.editor_state_mut() = EditorState::sample();

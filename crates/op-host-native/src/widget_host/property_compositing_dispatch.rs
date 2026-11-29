@@ -7,6 +7,7 @@
 use super::super::WidgetHostNative;
 
 impl WidgetHostNative {
+    #[allow(dead_code)]
     pub(in crate::widget_host) fn close_compositing_picker(&mut self) {
         self.editor_state.editor_ui.close_compositing_picker();
     }

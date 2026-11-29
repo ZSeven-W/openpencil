@@ -14,19 +14,22 @@ description  = "Stable C ABI for embedding the OpenPencil engine in iOS / Androi
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [features]
-default = []
-# Production mobile release lane: require the verified prebuilt Skia archive.
-pinned-skia-binaries = ["skia-safe/no-compile"]
-# Metal rendering on iOS / macOS — enables jian-skia's `surface/metal`
-# (skia-safe Metal backend over a shell-owned CAMetalLayer).
-metal = ["jian-skia/metal"]
-# GL rendering on Android — enables jian-skia's `surface/egl_android`
-# (EGL/GLES backend over a shell-owned ANativeWindow).
-gl = ["jian-skia/gl"]
+default = ["wgpu-backend"]
+# Pure-Rust wgpu + jian-render + jian-text + jian-platform + jian-a11y backend
+# (zero C++ Skia / zero skia-safe / zero jian-skia).
+wgpu-backend = [
+  "dep:jian-gpu",
+  "dep:jian-render",
+  "dep:jian-text",
+  "dep:jian-platform",
+  "dep:jian-a11y",
+]
 # Full editor mode: drives op-host-native's widget host (the complete
 # desktop chrome — top bar, layers, toolbar, property panel, chat,
-# settings, canvas editing) on iOS / Android.
+# settings, canvas editing) on iOS / Android / HarmonyOS.
 editor = [
+  "wgpu-backend",
+  "dep:op-host-native",
   "op-host-native/widget-host",
   "op-host-native/collab-host",
   "dep:op-ai",
@@ -60,18 +63,20 @@ debug-hooks = []
 
 [dependencies]
 # The canonical editor model (`EditorState`) the player loads a `.op`
-# document into.
-op-editor-core = { path = "../op-editor-core" }
+# document into. `default-features = false` keeps the mobile engine free of
+# unnecessary compile-time template embedding when built standalone.
+op-editor-core = { path = "../op-editor-core", default-features = false }
 # The shared canvas painter (`canvas_viewport_paint`) + widget facade —
 # the player renders documents with the exact painter the desktop
 # editor canvas uses, so a phone shows the same pixels as the desktop.
-op-editor-ui = { path = "../op-editor-ui" }
+# `default-features = false` keeps mobile free of embedded preview JPEGs when
+# built standalone (and `target_env = "ohos"` omits them unconditionally).
+op-editor-ui = { path = "../op-editor-ui", default-features = false }
 # `.op` → `EditorState` canonical load + `LayoutScene` builder.
-op-pen-loader = { path = "../op-pen-loader" }
-# `NativeBackend` / `NativeFrameBackend` — the OP `RenderBackend`
-# adapter that paints OP widget calls onto a skia canvas. Raster-only
-# by default (no `gl-host`), so the crate stays mobile-safe.
-op-host-native = { path = "../op-host-native" }
+# Pure-Rust text measurement is installed by `wgpu_engine` via `jian-text`.
+op-pen-loader = { path = "../op-pen-loader", default-features = false }
+# Full editor widget host (`WidgetHostNative`) — only pulled by `editor`.
+op-host-native = { path = "../op-host-native", optional = true }
 # Mobile editor model discovery is split from op-host-services so iOS and
 # Android do not pull the daemon's rquickjs / process / export dependency
 # closure. The service host reuses this exact provider/auth/parser crate.
@@ -131,15 +136,13 @@ jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema" }
 # `TextInputState` (IME composition/selection model) + UTF-16 ↔ UTF-8
 # offset conversion helpers used by the text-edit ABI.
 jian-core = { path = "../../vendor/jian/crates/jian-core" }
-# The GPU/raster surfaces the player paints onto (metal / egl_android /
-# raster), same crate the desktop host renders through.
-jian-skia = { path = "../../vendor/jian/crates/jian-skia" }
-# The frame adapters expose skia canvases; pinned to the same 0.97 the
-# native host links (no `gl` feature — the viewer never owns a GL
-# context, the platform surfaces do).
-skia-safe = { version = "0.97.0", default-features = false, features = [
-  "textlayout",
-] }
+# Pure-Rust wgpu stack (synced in vendor/jian) enabled by default `wgpu-backend`.
+jian-gpu = { path = "../../vendor/jian/crates/jian-gpu", optional = true }
+jian-render = { path = "../../vendor/jian/crates/jian-render", optional = true }
+jian-text = { path = "../../vendor/jian/crates/jian-text", optional = true }
+jian-platform = { path = "../../vendor/jian/crates/jian-platform", optional = true }
+jian-a11y = { path = "../../vendor/jian/crates/jian-a11y", optional = true }
+thiserror = { workspace = true }
 serde_json = { workspace = true }
 tokio = { version = "1", default-features = false, features = [
   "rt-multi-thread",

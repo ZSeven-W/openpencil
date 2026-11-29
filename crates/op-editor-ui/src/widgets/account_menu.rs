@@ -139,9 +139,14 @@ impl<'a> Widget for AccountMenu<'a> {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
-        cx.backend.fill_round_rect(rect, 10.0, self.theme.card);
-        cx.backend
-            .stroke_round_rect(rect, 10.0, self.theme.border, 1.0);
+        crate::kit_panels::overlays_chrome_panels::paint_kit_surface(
+            cx.backend,
+            &self.theme,
+            rect,
+            10.0,
+            self.theme.card,
+            self.theme.border,
+        );
 
         // Header: display name + @username.
         let name_layout = TextLayout::single_run(

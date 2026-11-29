@@ -9,8 +9,7 @@ use op_editor_ui::widgets::canvas_viewport_image::{
     cached_bytes_for, mark_decode_done, mark_decode_failed, pending_decode_count,
     take_pending_decodes,
 };
-use op_host_native::{decode_raster_capped, NativeBackend};
-use skia_safe::{ConditionallySend, Sendable};
+use op_host_native::{decode_raster_capped, DecodedImageStore, DecodedRaster};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -34,7 +33,7 @@ struct DecodeJob {
 
 struct DecodeResult {
     id: u64,
-    image: Option<Sendable<skia_safe::Image>>,
+    image: Option<DecodedRaster>,
     /// Edge the produced raster serves sharply.
     covers_edge_px: u32,
 }
@@ -119,8 +118,8 @@ impl ImageDecodeHost {
     /// run of byte-less ids at its head consumed the whole budget, the pump
     /// reported no change, and a decodable image waited a further frame for
     /// every four dead entries ahead of it.
-    pub fn pump(&mut self, backend: &mut NativeBackend) -> bool {
-        let mut changed = self.poll_results(backend);
+    pub fn pump(&mut self, store: &mut DecodedImageStore) -> bool {
+        let mut changed = self.poll_results(store);
         let mut budget = MAX_QUEUED_DECODES.saturating_sub(self.in_flight);
         let mut discarded = 0_usize;
         while budget > 0 && discarded < MAX_DISCARDS_PER_PUMP {
@@ -165,12 +164,12 @@ impl ImageDecodeHost {
         changed
     }
 
-    fn poll_results(&mut self, backend: &mut NativeBackend) -> bool {
+    fn poll_results(&mut self, store: &mut DecodedImageStore) -> bool {
         let mut changed = false;
         while let Ok(result) = self.result_rx.try_recv() {
             self.in_flight = self.in_flight.saturating_sub(1);
             if let Some(image) = result.image {
-                backend.install_raster_image(result.id, image.into_inner(), result.covers_edge_px);
+                store.install_raster_image(result.id, image, result.covers_edge_px);
                 if let Some(stats) = self.stats.as_mut() {
                     stats.record_install(result.id);
                 }
@@ -208,15 +207,18 @@ fn decode_worker(
         };
         let decoded = decode_raster_capped(&job.bytes, job.max_edge_px);
         let covers_edge_px = decoded.as_ref().map(|(_, covers)| *covers).unwrap_or(0);
-        let decoded = decoded.map(|(image, _)| image);
-        let thumbnail = decoded.as_ref().and_then(|image| {
+        let image = decoded.map(|(raster, _)| raster);
+        let thumbnail = image.as_ref().and_then(|raster| {
             if jian_ops_schema::image_thumbs::thumb_for(job.id).is_none() {
-                crate::image_downscale::make_blur_thumbnail_from_image(image)
+                crate::image_downscale::make_blur_thumbnail_from_rgba(
+                    &raster.rgba8,
+                    raster.width,
+                    raster.height,
+                )
             } else {
                 None
             }
         });
-        let image = decoded.and_then(|image| image.wrap_send().ok());
         if let (Some(_), Some(thumbnail)) = (&image, thumbnail) {
             if jian_ops_schema::image_thumbs::thumb_for(job.id).is_none() {
                 jian_ops_schema::image_thumbs::store_thumb(job.id, thumbnail);
@@ -269,52 +271,27 @@ mod tests {
         cached_bytes_for, mark_decode_done, note_pending_decode, store_remote_image_bytes,
         take_pending_decodes,
     };
-    use op_host_native::NativeBackend;
+    use op_host_native::DecodedImageStore;
+    use std::io::Cursor;
     use std::time::{Duration, Instant};
 
     fn encode_test_png() -> Vec<u8> {
-        let mut surface = skia_safe::surfaces::raster_n32_premul((3, 2)).unwrap();
-        surface.canvas().clear(skia_safe::Color::BLUE);
-        surface
-            .image_snapshot()
-            .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-            .unwrap()
-            .as_bytes()
-            .to_vec()
+        let rgba: Vec<u8> = [0u8, 0, 255, 255].repeat(3 * 2);
+        op_host_native::encode_rgba8_to_png(&rgba, 3, 2).expect("encode test png")
     }
 
-    fn encode_test_jpeg(width: i32, height: i32) -> Vec<u8> {
-        let mut surface = skia_safe::surfaces::raster_n32_premul((width, height)).unwrap();
-        surface.canvas().clear(skia_safe::Color::BLUE);
-        surface
-            .image_snapshot()
-            .encode(None, skia_safe::EncodedImageFormat::JPEG, 60)
-            .unwrap()
-            .as_bytes()
-            .to_vec()
+    fn encode_test_jpeg(width: u32, height: u32) -> Vec<u8> {
+        let img = image::RgbImage::from_pixel(width, height, image::Rgb([0, 0, 255]));
+        let mut out = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 60);
+        encoder
+            .encode_image(&image::DynamicImage::ImageRgb8(img))
+            .expect("encode test jpeg");
+        let _ = Cursor::new(&out);
+        out
     }
 
     /// Start every decode test from an empty registry.
-    ///
-    /// The pending-decode registry is process-global and `pump` submits at
-    /// most [`MAX_QUEUED_DECODES`] per call, taking from the FRONT. Entries
-    /// another test left queued therefore crowd this test's own out of the
-    /// first pump's budget — and each of them is dropped as byte-less
-    /// (`mark_decode_done` + `continue`) without reporting a change, so
-    /// `pump` returns false and a test that queued exactly one decode sees
-    /// "nothing was submitted". Reproduced deterministically by queueing four
-    /// byte-less ids ahead of a valid one: the failure goes from intermittent
-    /// to 100%.
-    ///
-    /// The leftovers do not come from these tests — they come from any test
-    /// in this binary that paints chrome, because op-editor-ui's paint paths
-    /// queue decodes for the images they draw and hold no decode lock.
-    /// Serializing every painting test behind [`super::lock_decode_test_registry`]
-    /// would trade this flake for a suite that runs single-file, so each
-    /// decode test instead starts from a known-empty registry. That is what
-    /// the other three tests here already did by hand; making it one function
-    /// is what stops the next one from forgetting. Tests that DRAIN the
-    /// registry are a different story — see the lock's doc.
     fn reset_decode_registry() {
         for stale in take_pending_decodes(usize::MAX) {
             mark_decode_done(stale.id);
@@ -332,18 +309,18 @@ mod tests {
         note_pending_decode(id, 256);
 
         let mut host = ImageDecodeHost::new();
-        let mut backend = NativeBackend::with_dpi(1.0);
-        assert!(!backend.image_decoded(id, &[], 64));
-        assert!(host.pump(&mut backend), "first pump submits queued decode");
+        let mut store = DecodedImageStore::new();
+        assert!(!store.image_decoded(id, &[], 64));
+        assert!(host.pump(&mut store), "first pump submits queued decode");
 
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !backend.image_decoded(id, &[], 64) {
-            host.pump(&mut backend);
+        while !store.image_decoded(id, &[], 64) {
+            host.pump(&mut store);
             assert!(Instant::now() < deadline, "decode worker never landed");
             std::thread::yield_now();
         }
-        let image = backend.raster_image(id).expect("installed raster");
-        assert_eq!(image.dimensions(), (3, 2).into());
+        let image = store.raster_image(id).expect("installed raster");
+        assert_eq!(image.dimensions(), (3, 2));
     }
 
     #[test]
@@ -370,20 +347,20 @@ mod tests {
         note_pending_decode(image.image_id, 64);
 
         let mut host = ImageDecodeHost::new();
-        let mut backend = NativeBackend::with_dpi(1.0);
-        assert!(host.pump(&mut backend), "first pump submits avatar decode");
+        let mut store = DecodedImageStore::new();
+        assert!(host.pump(&mut store), "first pump submits avatar decode");
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !backend.image_decoded(image.image_id, &[], 64) {
-            host.pump(&mut backend);
+        while !store.image_decoded(image.image_id, &[], 64) {
+            host.pump(&mut store);
             assert!(Instant::now() < deadline, "avatar decode never landed");
             std::thread::yield_now();
         }
         assert_eq!(
-            backend
+            store
                 .raster_image(image.image_id)
                 .expect("installed avatar raster")
                 .dimensions(),
-            (3, 2).into()
+            (3, 2)
         );
     }
 
@@ -396,12 +373,12 @@ mod tests {
         note_pending_decode(id, 256);
 
         let mut host = ImageDecodeHost::new();
-        let mut backend = NativeBackend::with_dpi(1.0);
-        assert!(host.pump(&mut backend), "first pump submits queued decode");
+        let mut store = DecodedImageStore::new();
+        assert!(host.pump(&mut store), "first pump submits queued decode");
 
         let deadline = Instant::now() + Duration::from_secs(5);
         while host.is_pending() {
-            host.pump(&mut backend);
+            host.pump(&mut store);
             assert!(Instant::now() < deadline, "decode worker never landed");
             std::thread::yield_now();
         }
@@ -425,17 +402,17 @@ mod tests {
         note_pending_decode(id, 256);
 
         let mut host = ImageDecodeHost::new();
-        let mut backend = NativeBackend::with_dpi(1.0);
-        assert!(host.pump(&mut backend), "first pump submits queued decode");
+        let mut store = DecodedImageStore::new();
+        assert!(host.pump(&mut store), "first pump submits queued decode");
 
         let deadline = Instant::now() + Duration::from_secs(5);
         while host.is_pending() {
-            host.pump(&mut backend);
+            host.pump(&mut store);
             assert!(Instant::now() < deadline, "failed decode never completed");
             std::thread::yield_now();
         }
 
-        assert!(!backend.image_decoded(id, &[], 64));
+        assert!(!store.image_decoded(id, &[], 64));
         note_pending_decode(id, 256);
         assert!(
             take_pending_decodes(1).is_empty(),
@@ -445,30 +422,26 @@ mod tests {
 
     #[test]
     fn paint_thread_rejects_oversized_thumbnail_dimensions_before_rasterizing() {
-        let mut backend = NativeBackend::with_dpi(1.0);
-        let mut surface = skia_safe::surfaces::raster_n32_premul((20, 20)).unwrap();
+        let mut store = DecodedImageStore::new();
         let oversized = encode_test_jpeg(64, 64);
         assert!(oversized.len() <= 4 * 1024);
 
-        op_host_native::begin_image_paint_diagnostics();
-        backend.draw_image_thumb(
-            surface.canvas(),
-            op_editor_ui::Rect::xywh(0.0, 0.0, 20.0, 20.0),
-            0xDEC0_0032,
-            &oversized,
+        assert!(
+            store
+                .validate_thumbnail_dimensions(0xDEC0_0032, &oversized)
+                .is_none(),
+            "oversized thumbnail dimensions must be rejected"
         );
-        backend.draw_image_thumb(
-            surface.canvas(),
-            op_editor_ui::Rect::xywh(0.0, 0.0, 20.0, 20.0),
-            0xDEC0_0032,
-            &encode_test_jpeg(16, 16),
+        assert!(
+            store
+                .validate_thumbnail_dimensions(0xDEC0_0032, &encode_test_jpeg(16, 16))
+                .is_none(),
+            "rejected thumbnail id must remain negatively cached"
         );
-        let diagnostics = op_host_native::end_image_paint_diagnostics();
-
         assert_eq!(
-            diagnostics.successful_thumbnail_draws, 0,
-            "oversized dimensions are rejected and the id stays negatively cached"
+            store.validate_thumbnail_dimensions(0xDEC0_0033, &encode_test_jpeg(16, 16)),
+            Some((16, 16)),
+            "in-bounds thumbnail dimensions pass header check"
         );
-        assert_eq!(diagnostics.paint_thread_full_decodes, 0);
     }
 }

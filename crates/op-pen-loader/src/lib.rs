@@ -8,16 +8,15 @@
 //!
 //! - [`adapter`] bridges `jian_ops_schema::PenDocument` → the
 //!   layout-resolved [`payload::DocPayload`], running
-//!   `jian-core::LayoutEngine` + `jian_skia::SkiaMeasure` to bake
+//!   `jian-core::LayoutEngine` + `jian_text::JianMeasure` to bake
 //!   flex layout into AABB rects.
 //! - [`payload`] holds the `DocPayload` serde DTOs + the strict /
 //!   best-effort `load_canonical` parser.
 //! - [`layout_scene`] re-shapes a resolved `DocPayload` into the
 //!   paint-only `jian_scene::layout_scene::LayoutScene`.
 //!
-//! This crate is desktop-side and may depend on skia; it does NOT
-//! need to be wasm-clean. The `rfd` Save/Open dialogs + error
-//! dialogs stay in `openpencil-desktop/src/persistence.rs`.
+//! Pure-Rust and wasm32-clean (`jian-text` without rasterization). The `rfd`
+//! Save/Open dialogs + error dialogs stay in `openpencil-desktop/src/persistence.rs`.
 
 mod adapter;
 mod authored_geometry;
@@ -35,9 +34,8 @@ mod layout_scene;
 mod legacy_payload_repair;
 mod library;
 mod table_default_snapshot;
-// Only the real-shaper (`skia-measure`) build benefits from caching; the
-// estimate backend is already cheap, so the module is gated to avoid dead code
-// under the CanvasKit (no-skia-measure) web build.
+// Memoization cache for the active text measurement backend (`jian-text-measure`
+// or an injected host `MeasureBackendFactory`).
 #[cfg(test)]
 mod active_page_scene_tests;
 #[cfg(test)]
@@ -46,7 +44,11 @@ mod geometry_mode_scene_tests;
 mod html_import_scene_tests;
 #[cfg(test)]
 mod image_drop_scene_tests;
-#[cfg(feature = "skia-measure")]
+#[cfg(feature = "jian-text-measure")]
+mod jian_text_measure;
+#[cfg(all(test, feature = "jian-text-measure"))]
+mod jian_text_parity_tests;
+mod measure_backend;
 mod measure_cache;
 mod path_bounds;
 #[cfg(test)]
@@ -57,19 +59,7 @@ mod shader_preset;
 #[cfg(test)]
 mod snapshot_scene_tests;
 
-/// Process-global font-registry generation. Advances on every runtime font
-/// import/removal so measure/scene caches know to drop stale layout. Only
-/// meaningful when the real skia shaper is linked; the estimate backend has no
-/// fonts, so it stays a constant `0` and those caches never clear on this axis.
-#[cfg(feature = "skia-measure")]
-pub(crate) fn current_font_generation() -> u64 {
-    jian_skia::font_generation()
-}
-
-#[cfg(not(feature = "skia-measure"))]
-pub(crate) fn current_font_generation() -> u64 {
-    0
-}
+pub(crate) use measure_backend::current_font_generation;
 mod style_payload;
 mod text_style;
 mod widget_payload;
@@ -83,8 +73,8 @@ pub mod payload;
 pub mod variables;
 
 /// Build a paint-only, layout-resolved `LayoutScene` from an
-/// `EditorState`. Reuses the same jian `LayoutEngine` + `SkiaMeasure`
-/// flex pass as the canonical `.op` loader (via
+/// `EditorState`. Reuses the same jian `LayoutEngine` + `jian-text`
+/// (`JianTextMeasure`) flex pass as the canonical `.op` loader (via
 /// [`pen_document_to_payload`]) and resolves variable `$ref` fills
 /// against the editor's variables + active theme. Builds the scene
 /// directly from the layout-resolved `DocPayload` — no intermediate
@@ -105,6 +95,15 @@ pub use layout_scene::{
 pub use scene_cache::SceneBuildCache;
 
 pub use adapter::pages::layout_measure_backend;
+#[cfg(feature = "jian-text-measure")]
+pub use jian_text_measure::{
+    install_jian_text_measure_backend, register_bundled_fonts, use_jian_text_measure_backend,
+    JianTextMeasure, JianTextMeasureFactory,
+};
+pub use measure_backend::{
+    active_measure_backend_kind, clear_measure_backend_factory, install_measure_backend_factory,
+    replace_measure_backend_factory, MeasureBackendFactory, MeasureBackendKind, MeasureSeamError,
+};
 
 // Re-exports so `openpencil-desktop`'s existing call sites change
 // minimally.

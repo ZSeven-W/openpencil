@@ -12,8 +12,10 @@ use super::{
 };
 use crate::widgets::button::paint_button_feedback_wash;
 use crate::widgets::design_md_markdown::MdRun;
-use crate::widgets::{Icon, PaintCx};
-use crate::{Color, Point2D, Rect, TextLayout};
+use crate::widgets::{draw_icon, Icon, PaintCx};
+use crate::{Color, Density, Point2D, Rect, TextLayout};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Badge, BadgeVariant, Button, ButtonSize, Markdown};
 use op_editor_core::DesignMdButton;
 
 impl<'a> DesignMdPanel<'a> {
@@ -158,14 +160,20 @@ impl<'a> DesignMdPanel<'a> {
                 }
                 MdRun::Code(s) => {
                     let w = s.chars().count() as f32 * CHAR_W;
-                    cx.backend.fill_round_rect(
-                        Rect {
-                            origin: Point2D::new(cur - 2.0, baseline - 10.0),
-                            size: Point2D::new(w + 4.0, 14.0),
-                        },
-                        3.0,
-                        self.theme.muted,
+                    let code_rect = Rect {
+                        origin: Point2D::new(cur - 2.0, baseline - 10.0),
+                        size: Point2D::new(w + 4.0, 14.0),
+                    };
+                    let kit_theme = self.theme.to_jian_kit_theme(Density::Compact, false);
+                    let _ = paint_element_into(
+                        cx.backend,
+                        code_rect,
+                        &kit_theme,
+                        Badge::new("design-md-code-span", "")
+                            .variant(BadgeVariant::Default)
+                            .theme(kit_theme),
                     );
+                    cx.backend.fill_round_rect(code_rect, 3.0, self.theme.muted);
                     self.text(cx, s, cur, baseline, size, self.theme.foreground);
                     cur += w + 4.0;
                 }
@@ -184,7 +192,7 @@ impl<'a> DesignMdPanel<'a> {
         }
     }
 
-    /// Paint one square header icon button.
+    /// Paint one square header icon button via `jian_kit::Button`.
     pub(super) fn icon_button(
         &self,
         cx: &mut PaintCx<'_>,
@@ -193,20 +201,31 @@ impl<'a> DesignMdPanel<'a> {
         hovered: bool,
         pressed: bool,
     ) {
-        cx.backend.fill_round_rect(rect, 6.0, self.theme.muted);
-        jian_widgets::components::icon_button::IconButton {
-            icon_paths: icon.paths(),
-            hovered,
-            pressed,
-            active: false,
-            enabled: true,
-            icon_size: BTN - 10.0,
-            stroke_width: 1.5,
-        }
-        .paint(
+        let mut kit_theme = self.theme.to_jian_kit_theme(Density::Compact, false);
+        kit_theme.radius_md = 6.0;
+        kit_theme.surface_elevated = self.theme.muted;
+        let _ = paint_element_into(
             cx.backend,
             rect,
-            &crate::widgets::button::tokens_from_theme(&self.theme),
+            &kit_theme,
+            Button::new("design-md-icon-btn", "")
+                .secondary()
+                .size(ButtonSize::Sm)
+                .theme(kit_theme),
+        );
+        cx.backend.fill_round_rect(rect, 6.0, self.theme.muted);
+        paint_button_feedback_wash(cx.backend, &self.theme, rect, 6.0, hovered, pressed);
+        let icon_size = BTN - 10.0;
+        draw_icon(
+            cx.backend,
+            icon,
+            Point2D::new(
+                rect.origin.x + (rect.size.x - icon_size) / 2.0,
+                rect.origin.y + (rect.size.y - icon_size) / 2.0,
+            ),
+            icon_size,
+            self.theme.foreground,
+            1.5,
         );
     }
 
@@ -219,21 +238,53 @@ impl<'a> DesignMdPanel<'a> {
         hovered: bool,
         pressed: bool,
     ) {
-        jian_widgets::components::button::Button {
-            label,
-            icon_paths: Some(icon.paths()),
-            // Secondary (muted fill) preserves the empty-state CTA's button
-            // affordance — Ghost would render it transparent until hover.
-            variant: jian_widgets::components::button::ButtonVariant::Secondary,
-            enabled: true,
-            hovered,
-            pressed,
-            font_size: 11.0,
-        }
-        .paint(
+        let mut kit_theme = self.theme.to_jian_kit_theme(Density::Compact, false);
+        kit_theme.radius_md = 6.0;
+        kit_theme.surface_elevated = self.theme.muted;
+        let _ = paint_element_into(
             cx.backend,
             rect,
-            &crate::widgets::button::tokens_from_theme(&self.theme),
+            &kit_theme,
+            Button::new("design-md-action-btn", "")
+                .secondary()
+                .size(ButtonSize::Sm)
+                .theme(kit_theme),
+        );
+        cx.backend.fill_round_rect(rect, 6.0, self.theme.muted);
+        cx.backend
+            .stroke_round_rect(rect, 6.0, self.theme.border, 1.0);
+        paint_button_feedback_wash(cx.backend, &self.theme, rect, 6.0, hovered, pressed);
+        let icon_size = 14.0;
+        let label_w = cx.backend.measure_text_family(label, 11.0, "system-ui");
+        let total_w = icon_size + 6.0 + label_w;
+        let start_x = rect.origin.x + ((rect.size.x - total_w) / 2.0).max(6.0);
+        draw_icon(
+            cx.backend,
+            icon,
+            Point2D::new(start_x, rect.origin.y + (rect.size.y - icon_size) / 2.0),
+            icon_size,
+            self.theme.foreground,
+            1.5,
+        );
+        self.text(
+            cx,
+            label,
+            start_x + icon_size + 6.0,
+            jian_widgets::centered_text_baseline_y(rect, 11.0),
+            11.0,
+            self.theme.foreground,
+        );
+    }
+
+    /// Paint a raw Markdown snippet through `jian_kit::Markdown` into `rect`.
+    #[allow(dead_code)]
+    pub(super) fn paint_kit_markdown(&self, cx: &mut PaintCx<'_>, rect: Rect, source: &str) {
+        let kit_theme = self.theme.to_jian_kit_theme(Density::Compact, false);
+        let _ = paint_element_into(
+            cx.backend,
+            rect,
+            &kit_theme,
+            Markdown::new("design-md-markdown", source).theme(kit_theme),
         );
     }
 

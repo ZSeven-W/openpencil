@@ -399,16 +399,31 @@ impl GitPanel<'_> {
         hovered: bool,
         pressed: bool,
     ) {
-        let tokens = &crate::widgets::button::tokens_from_theme(&self.theme);
-        jian_widgets::components::button::Button {
-            label: glyph,
-            icon_paths: None,
-            variant: jian_widgets::components::button::ButtonVariant::Outline,
-            enabled: true,
-            hovered,
-            pressed,
-            font_size: 11.0,
+        self.paint_git_kit_box(
+            cx,
+            rect,
+            6.0,
+            hovered.then_some(self.theme.button_hover),
+            Some(self.theme.border),
+            Some(jian_ui::accesskit::Role::Button),
+        );
+        if pressed {
+            crate::widgets::button::paint_ghost_button_feedback(
+                cx.backend,
+                &self.theme,
+                rect,
+                false,
+                true,
+            );
         }
-        .paint(cx.backend, rect, tokens);
+        let glyph_w = crate::widgets::text_metrics::measure_chrome(cx.backend, glyph, 11.0);
+        self.text(
+            cx,
+            glyph,
+            rect.origin.x + (rect.size.x - glyph_w) / 2.0,
+            jian_widgets::centered_text_baseline_y(rect, 11.0),
+            11.0,
+            self.theme.foreground,
+        );
     }
 }

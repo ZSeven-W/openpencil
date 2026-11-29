@@ -6,15 +6,16 @@
 //! the System tab's card-based layout (`agent_settings_system.rs`).
 
 use crate::theme::Theme;
+use crate::widgets::agent_settings_form_actions::{
+    paint_settings_kit_box, paint_settings_kit_button,
+};
 use crate::widgets::agent_settings_i18n::t as t_settings;
-use crate::widgets::button::tokens_from_theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::settings_form::ellipsize;
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
-use jian_widgets::components::button::{Button, ButtonVariant};
-use jian_widgets::components::card::Card;
+use jian_kit::ButtonVariant;
 use op_editor_core::editor_ui_state::{EditorUiState, Locale};
 use op_editor_core::AccountState;
 
@@ -113,7 +114,8 @@ pub(super) fn paint_account_tab(
     );
 
     let card = card_rect(content);
-    account_card_style(theme).paint(cx.backend, card, &tokens_from_theme(theme));
+    let style = account_card_style(theme);
+    paint_settings_kit_box(cx, theme, card, style.radius, style.fill, style.border);
 
     match &ui.account {
         AccountState::Anonymous => paint_signed_out(cx, theme, ui, card),
@@ -267,8 +269,14 @@ fn signed_out_hint(locale: Locale) -> &'static str {
     op_i18n::translate(locale, "account.signedOutHint")
 }
 
-fn account_card_style(theme: &Theme) -> Card {
-    Card {
+struct AccountCardStyle {
+    fill: Option<Color>,
+    border: Option<Color>,
+    radius: f32,
+}
+
+fn account_card_style(theme: &Theme) -> AccountCardStyle {
+    AccountCardStyle {
         fill: Some(theme.muted),
         border: Some(theme.border),
         radius: 10.0,
@@ -337,16 +345,18 @@ fn paint_primary_action(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, label: 
 }
 
 fn paint_action_button(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, label: &str) {
-    Button {
+    paint_settings_kit_button(
+        cx,
+        theme,
+        rect,
         label,
-        icon_paths: None,
-        variant: ButtonVariant::DestructiveOutline,
-        enabled: true,
-        hovered: false,
-        pressed: false,
-        font_size: 12.0,
-    }
-    .paint(cx.backend, rect, &tokens_from_theme(theme));
+        ButtonVariant::Destructive,
+        true,
+        false,
+        false,
+        12.0,
+        true,
+    );
 }
 
 #[cfg(test)]

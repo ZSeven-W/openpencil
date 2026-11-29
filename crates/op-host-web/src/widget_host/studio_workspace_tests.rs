@@ -13,7 +13,7 @@ use op_editor_ui::{Color, Point2D, Rect, RenderBackend, TextLayout};
 const W: f32 = 1440.0;
 const H: f32 = 900.0;
 
-#[cfg(feature = "canvaskit")]
+#[cfg(feature = "web")]
 #[test]
 fn professional_from_preview_releases_runtime_on_workspace_and_home() {
     use op_editor_core::{EntrySurface, Tool};

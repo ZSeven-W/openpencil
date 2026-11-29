@@ -10,11 +10,37 @@ use super::workspace_enter;
 use super::{StudioPalette, WorkspaceLayout, WorkspaceSurface};
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect};
+use crate::{Color, Density, Point2D, Rect, Theme};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Button, ButtonSize, Separator};
 use op_editor_core::{
     HomeDevice, HomeFamily, InfoKind, WorkspaceHit, WorkspacePhase, WorkspaceView,
     WORKSPACE_TOOLBAR_H,
 };
+
+pub(super) fn workspace_kit_theme(surface: &WorkspaceSurface<'_>) -> jian_kit::Theme {
+    Theme::for_mode(surface.ui.effective_theme_mode(), false)
+        .to_jian_kit_theme(Density::from_editor_ui(surface.ui), false)
+}
+
+fn paint_h_sep(
+    cx: &mut PaintCx<'_>,
+    id: &'static str,
+    x: f32,
+    y: f32,
+    w: f32,
+    color: Color,
+    base: jian_kit::Theme,
+) {
+    let mut t = base;
+    t.border = color;
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(x, y, w.max(1.0), 1.0),
+        &t,
+        Separator::horizontal(id).length(w.max(1.0)).theme(t),
+    );
+}
 
 pub(super) const SANS: &str = "system-ui";
 
@@ -198,12 +224,16 @@ fn paint_header(
     palette: StudioPalette,
 ) {
     let locale = surface.ui.locale;
+    let kit_theme = workspace_kit_theme(surface);
     cx.backend.fill_rect(layout.header, palette.topbar);
-    cx.backend.stroke_line(
-        Point2D::new(0.0, layout.header.size.y),
-        Point2D::new(layout.header.size.x, layout.header.size.y),
+    paint_h_sep(
+        cx,
+        "ws-header-sep",
+        0.0,
+        layout.header.size.y,
+        layout.header.size.x,
         palette.topbar_line,
-        1.0,
+        kit_theme,
     );
 
     // ← back circle.
@@ -333,25 +363,30 @@ fn paint_header(
     ]) {
         let hovered = surface.state.hover == Some(hit);
         let pressed = surface.state.pressed == Some(hit);
-        cx.backend.fill_round_rect(
+        let mut bt = kit_theme;
+        bt.radius_md = 8.0;
+        bt.surface = if pressed || hovered {
+            palette.button_hover
+        } else {
+            palette.raised
+        };
+        bt.border_strong = if hovered {
+            palette.button_hover_line
+        } else {
+            palette.raised_line
+        };
+        let _ = paint_element_into(
+            cx.backend,
             button,
-            8.0,
-            if pressed || hovered {
-                palette.button_hover
-            } else {
-                palette.raised
-            },
+            &bt,
+            Button::new("ws-hdr-btn", "")
+                .outline()
+                .size(ButtonSize::Sm)
+                .theme(bt),
         );
-        cx.backend.stroke_round_rect(
-            button,
-            8.0,
-            if hovered {
-                palette.button_hover_line
-            } else {
-                palette.raised_line
-            },
-            1.0,
-        );
+        cx.backend.fill_round_rect(button, 8.0, bt.surface);
+        cx.backend
+            .stroke_round_rect(button, 8.0, bt.border_strong, 1.0);
         let label_w = cx.backend.measure_text_family(label, 13.0, SANS);
         let icon_x = button.origin.x + (button.size.x - label_w - 15.0 - 8.0) / 2.0;
         draw_icon(
@@ -382,18 +417,16 @@ fn paint_toolbar(
     palette: StudioPalette,
 ) {
     let locale = surface.ui.locale;
+    let kit_theme = workspace_kit_theme(surface);
     cx.backend.fill_rect(layout.toolbar, palette.panel);
-    cx.backend.stroke_line(
-        Point2D::new(
-            layout.toolbar.origin.x,
-            layout.toolbar.origin.y + WORKSPACE_TOOLBAR_H,
-        ),
-        Point2D::new(
-            layout.toolbar.origin.x + layout.toolbar.size.x,
-            layout.toolbar.origin.y + WORKSPACE_TOOLBAR_H,
-        ),
+    paint_h_sep(
+        cx,
+        "ws-toolbar-sep",
+        layout.toolbar.origin.x,
+        layout.toolbar.origin.y + WORKSPACE_TOOLBAR_H,
+        layout.toolbar.size.x,
         palette.line,
-        1.0,
+        kit_theme,
     );
 
     // Chat toggle (the only remaining control when the dock collapses).
@@ -607,12 +640,16 @@ fn paint_strip(
         return;
     };
     let locale = surface.ui.locale;
+    let kit_theme = workspace_kit_theme(surface);
     cx.backend.fill_rect(strip, palette.topbar);
-    cx.backend.stroke_line(
-        Point2D::new(strip.origin.x, strip.origin.y),
-        Point2D::new(strip.origin.x + strip.size.x, strip.origin.y),
+    paint_h_sep(
+        cx,
+        "ws-strip-sep",
+        strip.origin.x,
+        strip.origin.y,
+        strip.size.x,
         palette.line,
-        1.0,
+        kit_theme,
     );
 
     // 总览 / 放映 read as two more cells of the thumbnail row: a plate
@@ -722,47 +759,29 @@ fn paint_strip_tile(
     } else {
         palette.muted
     };
-    cx.backend.fill_round_rect(
-        plate,
-        6.0,
-        if state.selected {
-            palette.blue_soft
-        } else if state.hovered && state.enabled {
-            palette.button_hover
-        } else {
-            palette.panel
-        },
+    let fill = if state.selected {
+        palette.blue_soft
+    } else if state.hovered && state.enabled {
+        palette.button_hover
+    } else {
+        palette.panel
+    };
+    let (border, width) = if state.selected {
+        (palette.blue, 2.0)
+    } else {
+        (palette.segment_line, 1.0)
+    };
+    cx.backend.fill_round_rect(plate, 6.0, fill);
+    cx.backend.stroke_round_rect(plate, 6.0, border, width);
+    let icon_pt = Point2D::new(
+        plate.origin.x + (plate.size.x - ICON) / 2.0,
+        plate.origin.y + (plate.size.y - ICON) / 2.0,
     );
-    cx.backend.stroke_round_rect(
-        plate,
-        6.0,
-        if state.selected {
-            palette.blue
-        } else {
-            palette.segment_line
-        },
-        if state.selected { 2.0 } else { 1.0 },
-    );
-    draw_icon(
-        cx.backend,
-        icon,
-        Point2D::new(
-            plate.origin.x + (plate.size.x - ICON) / 2.0,
-            plate.origin.y + (plate.size.y - ICON) / 2.0,
-        ),
-        ICON,
-        ink,
-        1.6,
-    );
+    draw_icon(cx.backend, icon, icon_pt, ICON, ink, 1.6);
     let caption_w = cx.backend.measure_text_family(caption, CAPTION, SANS);
-    text(
-        cx,
-        caption,
-        Point2D::new(
-            rect.origin.x + (rect.size.x - caption_w) / 2.0,
-            rect.origin.y + rect.size.y - 3.0,
-        ),
-        CAPTION,
-        ink,
+    let cap_pt = Point2D::new(
+        rect.origin.x + (rect.size.x - caption_w) / 2.0,
+        rect.origin.y + rect.size.y - 3.0,
     );
+    text(cx, caption, cap_pt, CAPTION, ink);
 }

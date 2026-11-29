@@ -8,12 +8,15 @@
 //! and assistant text, tool-call identity, and non-image tool results are left
 //! untouched.
 
+use std::io::Cursor;
+
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
+use image::imageops::FilterType;
+use image::ImageFormat;
 use op_ai::chat_provider::ChatToolResult;
 use op_orchestrator::{resolve_model_profile, ModelTier};
 use serde_json::{json, Value};
-use skia_safe::{surfaces, CubicResampler, Data, EncodedImageFormat, Image, Paint, Rect};
 
 pub const ELIDED_SCREENSHOT_TEXT: &str =
     "[Earlier design screenshot elided from context; a newer render supersedes it.]";
@@ -119,10 +122,10 @@ pub fn fit_screenshot_to_context(
     }
 
     let bytes = B64.decode(base64_png).ok()?;
-    let src = Image::from_encoded(Data::new_copy(&bytes))?;
+    let src = image::load_from_memory(&bytes).ok()?;
     let (width, height) = (src.width(), src.height());
     let longest = width.max(height);
-    if width <= 0 || height <= 0 || longest <= 1 {
+    if width == 0 || height == 0 || longest <= 1 {
         return None;
     }
 
@@ -130,35 +133,27 @@ pub fn fit_screenshot_to_context(
     // below 2048 but compresses poorly, begin at 80% so the first attempt
     // actually shrinks it. Subsequent attempts reduce the long edge by 25%.
     let mut target_longest = if longest > 2048 {
-        2048
+        2048_u32
     } else {
-        ((longest as f32 * 0.8).round() as i32).max(1)
+        ((longest as f32 * 0.8).round() as u32).max(1)
     };
     for _ in 0..6 {
         let scale = target_longest as f32 / longest as f32;
-        let scaled_width = ((width as f32 * scale).round() as i32).max(1);
-        let scaled_height = ((height as f32 * scale).round() as i32).max(1);
-        let mut surface = surfaces::raster_n32_premul((scaled_width, scaled_height))?;
-        let mut paint = Paint::default();
-        paint.set_anti_alias(true);
-        surface.canvas().draw_image_rect_with_sampling_options(
-            &src,
-            None,
-            Rect::from_xywh(0.0, 0.0, scaled_width as f32, scaled_height as f32),
-            CubicResampler::mitchell(),
-            &paint,
-        );
-        let encoded = surface
-            .image_snapshot()
-            .encode(None, EncodedImageFormat::PNG, 100)?;
-        let candidate = B64.encode(encoded.as_bytes());
+        let scaled_width = ((width as f32 * scale).round() as u32).max(1);
+        let scaled_height = ((height as f32 * scale).round() as u32).max(1);
+        let scaled = src.resize_exact(scaled_width, scaled_height, FilterType::CatmullRom);
+        let mut encoded = Vec::new();
+        scaled
+            .write_to(&mut Cursor::new(&mut encoded), ImageFormat::Png)
+            .ok()?;
+        let candidate = B64.encode(&encoded);
         if candidate.len() <= budget {
             return Some(candidate);
         }
         if target_longest <= 256 {
             break;
         }
-        target_longest = ((target_longest as f32 * 0.75).round() as i32).max(256);
+        target_longest = ((target_longest as f32 * 0.75).round() as u32).max(256);
     }
     None
 }
@@ -360,26 +355,19 @@ mod tests {
 
     #[test]
     fn oversized_real_png_is_downscaled_to_the_profile_budget() {
-        let (width, height) = (512_i32, 1200_i32);
+        let (width, height) = (512_u32, 1200_u32);
         let mut seed = 0x1234_5678_u32;
         let mut rgba = vec![0_u8; width as usize * height as usize * 4];
         for pixel in rgba.chunks_exact_mut(4) {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             pixel.copy_from_slice(&[seed as u8, (seed >> 8) as u8, (seed >> 16) as u8, 255]);
         }
-        let info = skia_safe::ImageInfo::new(
-            (width, height),
-            skia_safe::ColorType::RGBA8888,
-            skia_safe::AlphaType::Unpremul,
-            None,
-        );
-        let image =
-            skia_safe::images::raster_from_data(&info, Data::new_copy(&rgba), width as usize * 4)
-                .expect("raster image");
-        let source = image
-            .encode(None, EncodedImageFormat::PNG, 100)
+        let image = image::RgbaImage::from_raw(width, height, rgba).expect("raster image");
+        let mut source = Vec::new();
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut Cursor::new(&mut source), ImageFormat::Png)
             .expect("source PNG");
-        let source_b64 = B64.encode(source.as_bytes());
+        let source_b64 = B64.encode(&source);
         let budget = inline_screenshot_char_budget("minimax-m3", 6_144);
         assert!(source_b64.len() > budget, "fixture must exceed budget");
 
@@ -387,7 +375,7 @@ mod tests {
             .expect("valid PNG downscales");
         assert!(fitted.len() <= budget, "{}/{}", fitted.len(), budget);
         let decoded = B64.decode(fitted).expect("fitted base64");
-        let fitted_image = Image::from_encoded(Data::new_copy(&decoded)).expect("fitted PNG");
+        let fitted_image = image::load_from_memory(&decoded).expect("fitted PNG");
         assert!(fitted_image.height() < height);
         assert!(fitted_image.width() < width);
     }

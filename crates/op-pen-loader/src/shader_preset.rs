@@ -24,7 +24,13 @@ pub(crate) fn declares_size(source: &str) -> bool {
         .any(|w| w[0] == "uniform" && matches!(w[1], "float2" | "half2") && w[2] == "size")
 }
 
+/// Detects whether a canonical WGSL shader references a `size` uniform field.
+pub(crate) fn declares_size_wgsl(source: &str) -> bool {
+    source.contains("size: vec2<f32>") || source.contains("u.size")
+}
+
 pub(crate) struct ExpandedShaderPreset {
+    pub(crate) wgsl: Option<String>,
     pub(crate) sksl: String,
     pub(crate) uniforms: Vec<ShaderUniformPayload>,
 }
@@ -59,6 +65,7 @@ fn expand_turbulence(body: &ShaderFillBody) -> ExpandedShaderPreset {
     };
 
     ExpandedShaderPreset {
+        wgsl: Some(turbulence_wgsl(num_octaves)),
         sksl: turbulence_sksl(num_octaves),
         uniforms: vec![
             ShaderUniformPayload {
@@ -143,6 +150,67 @@ half4 main(float2 fragCoord) {
     source
 }
 
+/// Generate loop-free FBM value-noise WGSL (Program I canonical shader track).
+fn turbulence_wgsl(num_octaves: usize) -> String {
+    let mut source = String::with_capacity(1_800);
+    source.push_str(
+        r#"struct TurbulenceUniforms {
+    baseFrequency: vec2<f32>,
+    seed: f32,
+    size: vec2<f32>,
+};
+@group(0) @binding(0) var<uniform> u: TurbulenceUniforms;
+
+fn hash_value(point: vec2<f32>) -> f32 {
+    let angle = dot(point, vec2<f32>(127.1, 311.7)) + u.seed * 74.7;
+    return fract(sin(angle) * 43758.5453);
+}
+
+fn value_noise(point: vec2<f32>) -> f32 {
+    let cell = floor(point);
+    let local = fract(point);
+    let smooth_local = local * local * (vec2<f32>(3.0) - 2.0 * local);
+    let bottom_left = hash_value(cell);
+    let bottom_right = hash_value(cell + vec2<f32>(1.0, 0.0));
+    let top_left = hash_value(cell + vec2<f32>(0.0, 1.0));
+    let top_right = hash_value(cell + vec2<f32>(1.0, 1.0));
+    let bottom = mix(bottom_left, bottom_right, smooth_local.x);
+    let top = mix(top_left, top_right, smooth_local.x);
+    return mix(bottom, top, smooth_local.y);
+}
+
+@fragment
+fn fs_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+    let safe_size = max(u.size, vec2<f32>(1.0));
+    var point = uv * safe_size * u.baseFrequency;
+    var amplitude = 0.5;
+    var total = 0.0;
+    var weight = 0.0;
+"#,
+    );
+
+    for octave in 0..num_octaves {
+        if octave != 0 {
+            source.push_str(
+                "    point = point * 2.0 + vec2<f32>(17.0, 29.0);\n\
+                 amplitude = amplitude * 0.5;\n",
+            );
+        }
+        source.push_str(
+            "    total = total + value_noise(point) * amplitude;\n\
+             weight = weight + amplitude;\n",
+        );
+    }
+
+    source.push_str(
+        r#"    let noise = total / max(weight, 0.0001);
+    return vec4<f32>(noise, noise, noise, 1.0);
+}
+"#,
+    );
+    source
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +220,7 @@ mod tests {
         ShaderFillBody {
             preset: Some("turbulence".to_string()),
             sksl: None,
+            wgsl: None,
             uniforms: Some(uniforms),
             explain: None,
             opacity: None,
@@ -175,6 +244,13 @@ mod tests {
             );
             assert!(!source.contains("for ("));
             assert!(!source.contains("for("));
+
+            let wgsl = turbulence_wgsl(octaves);
+            assert_eq!(octave_call_count(&wgsl), octaves);
+            assert!(wgsl.contains("@fragment"));
+            assert!(declares_size_wgsl(&wgsl));
+            assert!(!wgsl.contains("for ("));
+            assert!(!wgsl.contains("while ("));
         }
     }
 

@@ -1,11 +1,15 @@
 use super::*;
 use crate::widgets::button::paint_button_feedback_wash;
+use crate::widgets::property_panel_inputs::{
+    kit_theme, paint_color_swatch, paint_input_box, paint_surface_pill,
+};
 use crate::widgets::property_panel_text_input::{
     paint_text_input_view, paint_text_input_view_value,
 };
 use crate::widgets::text_metrics;
 use crate::widgets::{draw_icon, Icon, PaintCx};
 use crate::{Color, Point2D, Rect};
+use jian_kit::{paint_element_into, Separator};
 
 const VARIABLE_NAME_PREFIX_STEP: f32 = 8.0;
 const VARIABLE_NAME_PREFIX_TEXT_GAP: f32 = 2.0;
@@ -40,16 +44,21 @@ fn paint_feedback(
 pub(super) fn paint_panel(panel: &VariablesPanel, cx: &mut PaintCx<'_>, rect: Rect) {
     let theme = panel.theme;
     let labels = panel.labels();
-    cx.backend.fill_round_rect(rect, PANEL_RADIUS, theme.card);
-    cx.backend
-        .stroke_round_rect(rect, PANEL_RADIUS, theme.border, 1.0);
+    paint_input_box(
+        cx,
+        &theme,
+        rect,
+        PANEL_RADIUS,
+        theme.card,
+        Some((theme.border, 1.0)),
+    );
 
     let header_bottom = rect.origin.y + HEADER_HEIGHT;
     let column_bottom = header_bottom + COLUMN_HEADER_HEIGHT;
     let footer_top = rect.origin.y + rect.size.y - FOOTER_HEIGHT;
-    paint_hairline(cx, rect.origin.x, header_bottom, rect.size.x, theme.border);
-    paint_hairline(cx, rect.origin.x, column_bottom, rect.size.x, theme.border);
-    paint_hairline(cx, rect.origin.x, footer_top, rect.size.x, theme.border);
+    paint_hairline(cx, &theme, rect.origin.x, header_bottom, rect.size.x);
+    paint_hairline(cx, &theme, rect.origin.x, column_bottom, rect.size.x);
+    paint_hairline(cx, &theme, rect.origin.x, footer_top, rect.size.x);
 
     paint_theme_header(panel, cx, rect);
     paint_variant_header(panel, cx, rect, &labels);
@@ -73,11 +82,16 @@ fn paint_search_row(
     }
     let theme = panel.theme;
     let input = panel.search_input_rect(rect);
-    cx.backend.fill_round_rect(input, INPUT_RADIUS, theme.muted);
-    if panel.search_focus {
-        cx.backend
-            .stroke_round_rect(input, INPUT_RADIUS, theme.primary, INPUT_BORDER_WIDTH);
-    }
+    paint_input_box(
+        cx,
+        &theme,
+        input,
+        INPUT_RADIUS,
+        theme.muted,
+        panel
+            .search_focus
+            .then_some((theme.primary, INPUT_BORDER_WIDTH)),
+    );
     let icon_size = 13.0;
     draw_icon(
         cx.backend,
@@ -110,10 +124,10 @@ fn paint_search_row(
     );
     paint_hairline(
         cx,
+        &theme,
         rect.origin.x,
         input.origin.y + input.size.y + 7.0,
         rect.size.x,
-        theme.border,
     );
 }
 
@@ -149,20 +163,7 @@ fn paint_theme_header(panel: &VariablesPanel, cx: &mut PaintCx<'_>, rect: Rect) 
         panel.hover == Some(VariablesPanelButton::ThemeTab(i))
             || panel.pressed == Some(VariablesPanelButton::ThemeTab(i))
     });
-    jian_widgets::components::tabs::Tabs {
-        labels: &labels,
-        active: active_idx,
-        hover,
-    }
-    .paint_content(
-        cx.backend,
-        &tab_rects,
-        jian_widgets::components::tabs::ActiveStyle::Text,
-        true,
-        4.0,
-        13.0,
-        &crate::widgets::button::tokens_from_theme(&theme),
-    );
+    header::paint_theme_tabs(cx, &theme, rect, &labels, &tab_rects, active_idx, hover);
     // Inline-rename overlay — an opaque input that covers the renaming tab's
     // label + chevron that jian painted underneath.
     if let Some(renaming) = panel.renaming_theme.as_deref() {
@@ -412,7 +413,7 @@ fn paint_rows(
                     Some(VariablesPanelButton::RowMenuButton(i)) if i == source
                 )
             {
-                cx.backend.fill_round_rect(button, 8.0, theme.muted);
+                paint_surface_pill(cx, &theme, button, 8.0, theme.muted);
             }
             draw_icon(
                 cx.backend,
@@ -450,7 +451,7 @@ fn paint_variable_name_cell(
         1.6,
     );
     let pill = panel.name_cell_rect_at(rect, display_idx);
-    cx.backend.fill_round_rect(pill, 8.0, theme.muted);
+    paint_surface_pill(cx, &theme, pill, 8.0, theme.muted);
     // Focus indices are UNFILTERED positions.
     let is_editing = panel.editing_name_row == Some(var.source_idx);
     let input_state = panel.name_input_for_row(var.source_idx);
@@ -508,8 +509,7 @@ fn paint_value_cell(
                 origin,
                 size: Point2D::new(SWATCH_SIZE, SWATCH_SIZE),
             };
-            cx.backend.fill_round_rect(swatch, 3.0, rgba);
-            cx.backend.stroke_round_rect(swatch, 3.0, theme.border, 1.0);
+            paint_color_swatch(cx, &theme, swatch, 3.0, rgba, Some(theme.border));
             // Inline hex editing (TS ColorCell's text `<input>`) — the
             // swatch stays painted, the hex label swaps for an input.
             if panel.editing_value_cell == Some(cell) {
@@ -667,19 +667,16 @@ fn paint_footer(
     );
 }
 
-pub(super) fn paint_hairline(cx: &mut PaintCx<'_>, x: f32, y: f32, w: f32, color: Color) {
-    jian_widgets::components::separator::Separator {
-        orientation: jian_widgets::components::separator::Orientation::Horizontal,
-        thickness: 1.0,
-    }
-    .paint(
-        cx.backend,
-        Rect {
-            origin: Point2D::new(x, y),
-            size: Point2D::new(w, 1.0),
-        },
-        color,
-    );
+pub(super) fn paint_hairline(cx: &mut PaintCx<'_>, theme: &Theme, x: f32, y: f32, w: f32) {
+    let kit = kit_theme(theme, false);
+    let rect = Rect {
+        origin: Point2D::new(x, y),
+        size: Point2D::new(w.max(1.0), 1.0),
+    };
+    let sep = Separator::horizontal("op-var-hairline")
+        .length(rect.size.x)
+        .theme(kit);
+    let _ = paint_element_into(cx.backend, rect, &kit, sep);
 }
 
 fn paint_text_input(
@@ -691,9 +688,14 @@ fn paint_text_input(
     padding_x: f32,
     now_ms: u64,
 ) {
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
-    cx.backend
-        .stroke_round_rect(rect, INPUT_RADIUS, theme.primary, INPUT_BORDER_WIDTH);
+    paint_input_box(
+        cx,
+        &theme,
+        rect,
+        INPUT_RADIUS,
+        theme.muted,
+        Some((theme.primary, INPUT_BORDER_WIDTH)),
+    );
     let baseline_y = rect.origin.y + rect.size.y / 2.0 + 4.0;
     if let Some(input) = input {
         paint_text_input_view_value(

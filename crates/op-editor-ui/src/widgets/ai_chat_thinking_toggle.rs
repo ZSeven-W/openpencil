@@ -71,8 +71,14 @@ pub(crate) fn paint_thinking_toggle(
         return;
     }
     if hovered || pressed {
-        cx.backend
-            .fill_round_rect(rect, 6.0, chat_neutral_feedback_color(theme, pressed));
+        crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+            cx,
+            theme,
+            rect,
+            6.0,
+            Some(chat_neutral_feedback_color(theme, pressed)),
+            None,
+        );
     }
     let color = thinking_icon_color(theme, mode);
     let origin = Point2D::new(

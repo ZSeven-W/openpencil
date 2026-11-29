@@ -20,50 +20,18 @@ impl WidgetHost {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        if self.editor_state.chat.messages.is_empty() {
-            return false;
-        }
-        let point = Point2D::new(x, y);
-        let Some(chat_rect) = self.ai_chat_rect(viewport_width, viewport_height) else {
+        let chat_rect = self.ai_chat_rect(viewport_width, viewport_height);
+        let Some(dirty) = op_editor_ui::widgets::scroll_flow::scroll_chat_transcript(
+            &mut self.editor_state,
+            chat_rect,
+            self.chat_panel_owner,
+            self.now_ms,
+            Point2D::new(x, y),
+            delta,
+        ) else {
             return false;
         };
-        let (body, max) = {
-            // `transcript_scroll_max` resolves the cache; owner-stamp so a rebuild
-            // here tags the slot with this host's panel rather than UNOWNED.
-            let panel = op_editor_ui::widgets::AIChatPlaceholder::from_editor_at(
-                &self.editor_state,
-                self.now_ms,
-            )
-            .owned_by(self.chat_panel_owner);
-            (
-                panel.body_rect(chat_rect),
-                panel.transcript_scroll_max(chat_rect),
-            )
-        };
-        if !(body).contains(point) {
-            return false;
-        }
-        let chat = &mut self.editor_state.chat;
-        if max <= 0.0 {
-            if !chat.transcript_pinned || chat.transcript_scroll.offset != 0.0 {
-                chat.transcript_pinned = true;
-                chat.transcript_scroll.offset = 0.0;
-                self.mark_dirty();
-            }
-            return true;
-        }
-        let cur = if chat.transcript_pinned {
-            max
-        } else {
-            chat.transcript_scroll.offset.clamp(0.0, max)
-        };
-        let next = (cur - delta).clamp(0.0, max);
-        let pinned = next >= max - 0.5;
-        if (next - chat.transcript_scroll.offset).abs() > f32::EPSILON
-            || chat.transcript_pinned != pinned
-        {
-            chat.transcript_scroll.offset = next;
-            chat.transcript_pinned = pinned;
+        if dirty {
             self.mark_dirty();
         }
         true
@@ -184,7 +152,7 @@ impl WidgetHost {
         // Preview owns the wheel while it is presenting: in a device frame
         // the gesture scrolls the framed content (the design's own scroll
         // surface), NOT the editor's canvas pan/zoom underneath it.
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
             self.last_viewport_h = viewport_height;
             if self.device_mode_active() {

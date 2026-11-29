@@ -264,9 +264,14 @@ pub(crate) fn paint_parallel_agents_picker(
     let picker = parallel_agents_picker_rect(footer);
 
     // Card background + border.
-    cx.backend.fill_round_rect(picker, 8.0, theme.card);
-    cx.backend
-        .stroke_round_rect(picker, 8.0, (theme.border).with_alpha(0.8), 1.0);
+    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+        cx,
+        theme,
+        picker,
+        8.0,
+        Some(theme.card),
+        Some((theme.border).with_alpha(0.8)),
+    );
 
     // Title row — "PARALLEL AGENTS" in muted small caps.
     let title_x = picker.origin.x + 10.0;
@@ -363,24 +368,27 @@ pub(crate) fn paint_bottom_toolbar(
     use op_editor_core::ChatFooterButton;
 
     // --- Model picker pill (left anchor) ---
-    cx.backend
-        .fill_round_rect(footer.model, 8.0, (widget.theme.muted).with_alpha(0.3));
-    cx.backend.stroke_round_rect(
+    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+        cx,
+        &widget.theme,
         footer.model,
         8.0,
-        (widget.theme.border).with_alpha(0.75),
-        1.0,
+        Some((widget.theme.muted).with_alpha(0.3)),
+        Some((widget.theme.border).with_alpha(0.75)),
     );
     if widget.footer_hover == Some(ChatFooterButton::ModelPicker)
         || widget.footer_pressed == Some(ChatFooterButton::ModelPicker)
     {
-        cx.backend.fill_round_rect(
+        crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+            cx,
+            &widget.theme,
             footer.model,
             8.0,
-            chat_neutral_feedback_color(
+            Some(chat_neutral_feedback_color(
                 &widget.theme,
                 widget.footer_pressed == Some(ChatFooterButton::ModelPicker),
-            ),
+            )),
+            None,
         );
     }
     cx.backend.save();

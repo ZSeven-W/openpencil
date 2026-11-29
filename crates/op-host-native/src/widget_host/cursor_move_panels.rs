@@ -12,10 +12,37 @@
 
 use super::cursor_move_ctx::CursorMoveCtx;
 use super::WidgetHostNative;
+use op_editor_ui::widgets::floating_panel_hover_flow::{self as panel_hover, FloatingHoverOutcome};
 use op_editor_ui::widgets::{CollabPanel, PropertyPanel};
 use op_editor_ui::{Point2D, Rect};
 
 impl WidgetHostNative {
+    fn fold_floating_hover(
+        &mut self,
+        outcome: FloatingHoverOutcome,
+        chat_or_picker_owns_point: bool,
+        higher_overlay_hover_changed: &mut bool,
+    ) -> Option<bool> {
+        match outcome {
+            FloatingHoverOutcome::Claimed { dirty } => {
+                if dirty {
+                    self.mark_dirty();
+                }
+                self.clear_lower_overlay_hover();
+                Some(true)
+            }
+            FloatingHoverOutcome::OutsideChanged => {
+                self.mark_dirty();
+                if !chat_or_picker_owns_point {
+                    return Some(true);
+                }
+                *higher_overlay_hover_changed = true;
+                None
+            }
+            FloatingHoverOutcome::OutsideUnchanged => None,
+        }
+    }
+
     /// `None` — no floating panel consumed the move.
     pub(in crate::widget_host) fn cursor_move_floating_panel_tiers(
         &mut self,
@@ -24,92 +51,47 @@ impl WidgetHostNative {
         chat_or_picker_owns_point: bool,
         higher_overlay_hover_changed: &mut bool,
     ) -> Option<bool> {
+        let point = Point2D::new(x, y);
+        let (vw, vh) = (self.last_viewport_w, self.last_viewport_h);
         if let Some(d) = self.design_md_drag {
             self.editor_state.editor_ui.design_md_panel.pos = Some((x - d.grab_dx, y - d.grab_dy));
             self.mark_dirty();
             return Some(true);
         }
-        // Design-MD panel hover (close / import / export / remove /
-        // section headers).
         if self.editor_state.editor_ui.design_md_panel.open {
-            use op_editor_ui::widgets::design_md_panel::DesignMdPanel;
-            if let Some(panel_rect) =
-                self.design_md_panel_rect(self.last_viewport_w, self.last_viewport_h)
-            {
-                let point = Point2D::new(x, y);
-                let new_hover = DesignMdPanel::for_editor(&self.editor_state)
-                    .and_then(|p| p.hover_at(panel_rect, point));
-                let changed = new_hover != self.editor_state.editor_ui.design_md_panel.hover;
-                if changed {
-                    self.editor_state.editor_ui.design_md_panel.hover = new_hover;
-                    self.mark_dirty();
+            if let Some(rect) = self.design_md_panel_rect(vw, vh) {
+                let outcome = panel_hover::hover_design_md(&mut self.editor_state, rect, point);
+                if let Some(r) = self.fold_floating_hover(
+                    outcome,
+                    chat_or_picker_owns_point,
+                    higher_overlay_hover_changed,
+                ) {
+                    return Some(r);
                 }
-                if panel_rect.contains(point) {
-                    if self
-                        .editor_state
-                        .editor_ui
-                        .prompt_center
-                        .hover
-                        .take()
-                        .is_some()
-                    {
+            }
+        }
+        if let Some(rect) = self.scene_template_panel_rect(vw, vh) {
+            match panel_hover::hover_scene_template(&mut self.editor_state, rect, point) {
+                FloatingHoverOutcome::Claimed { dirty } => {
+                    if dirty {
                         self.mark_dirty();
                     }
                     self.clear_lower_overlay_hover();
                     return Some(true);
                 }
-                if changed && !chat_or_picker_owns_point {
-                    return Some(true);
-                }
-                *higher_overlay_hover_changed |= changed;
+                FloatingHoverOutcome::OutsideChanged => self.mark_dirty(),
+                FloatingHoverOutcome::OutsideUnchanged => {}
             }
         }
-        if let Some(panel_rect) =
-            self.scene_template_panel_rect(self.last_viewport_w, self.last_viewport_h)
-        {
-            let (owns_point, changed) =
-                op_editor_ui::widgets::press_flow::hover_scene_template_center(
-                    &mut self.editor_state,
-                    panel_rect,
-                    Point2D::new(x, y),
-                );
-            if changed {
-                self.mark_dirty();
+        if let Some(rect) = self.prompt_center_panel_rect(vw, vh) {
+            let outcome = panel_hover::hover_prompt_center(&mut self.editor_state, rect, point);
+            if let Some(r) = self.fold_floating_hover(
+                outcome,
+                chat_or_picker_owns_point,
+                higher_overlay_hover_changed,
+            ) {
+                return Some(r);
             }
-            if owns_point {
-                self.clear_lower_overlay_hover();
-                return Some(true);
-            }
-        }
-        if let Some(panel_rect) =
-            self.prompt_center_panel_rect(self.last_viewport_w, self.last_viewport_h)
-        {
-            let (owns_point, changed) =
-                op_editor_ui::widgets::cursor_hover_flow::prompt_center_hover(
-                    &mut self.editor_state,
-                    panel_rect,
-                    Point2D::new(x, y),
-                );
-            if changed {
-                self.mark_dirty();
-            }
-            if owns_point {
-                if self
-                    .editor_state
-                    .editor_ui
-                    .component_browser_hover
-                    .take()
-                    .is_some()
-                {
-                    self.mark_dirty();
-                }
-                self.clear_lower_overlay_hover();
-                return Some(true);
-            }
-            if changed && !chat_or_picker_owns_point {
-                return Some(true);
-            }
-            *higher_overlay_hover_changed |= changed;
         }
         if let Some(d) = self.component_browser_drag {
             self.editor_state.editor_ui.component_browser_pos =
@@ -117,28 +99,17 @@ impl WidgetHostNative {
             self.mark_dirty();
             return Some(true);
         }
-        // Component-browser panel hover (close / category pills / cards).
         if self.editor_state.editor_ui.component_browser_open {
-            use op_editor_ui::widgets::component_browser_panel::ComponentBrowserPanel;
-            if let Some(panel_rect) =
-                self.component_browser_panel_rect(self.last_viewport_w, self.last_viewport_h)
-            {
-                let point = Point2D::new(x, y);
-                let new_hover = ComponentBrowserPanel::for_editor(&self.editor_state)
-                    .and_then(|p| p.hover_at(panel_rect, point));
-                let changed = new_hover != self.editor_state.editor_ui.component_browser_hover;
-                if changed {
-                    self.editor_state.editor_ui.component_browser_hover = new_hover;
-                    self.mark_dirty();
+            if let Some(rect) = self.component_browser_panel_rect(vw, vh) {
+                let outcome =
+                    panel_hover::hover_component_browser(&mut self.editor_state, rect, point);
+                if let Some(r) = self.fold_floating_hover(
+                    outcome,
+                    chat_or_picker_owns_point,
+                    higher_overlay_hover_changed,
+                ) {
+                    return Some(r);
                 }
-                if panel_rect.contains(point) {
-                    self.clear_lower_overlay_hover();
-                    return Some(true);
-                }
-                if changed && !chat_or_picker_owns_point {
-                    return Some(true);
-                }
-                *higher_overlay_hover_changed |= changed;
             }
         }
         if let Some(d) = self.icon_picker_drag {
@@ -147,93 +118,61 @@ impl WidgetHostNative {
             self.mark_dirty();
             return Some(true);
         }
-        // Icon-picker panel hover (close / icon rows / load-more).
         if self.editor_state.editor_ui.icon_picker.open {
-            use op_editor_ui::widgets::icon_picker_panel::IconPickerPanel;
-            if let Some(panel_rect) =
-                self.icon_picker_panel_rect(self.last_viewport_w, self.last_viewport_h)
-            {
-                let point = Point2D::new(x, y);
-                let new_hover = IconPickerPanel::for_editor(&self.editor_state)
-                    .and_then(|p| p.hover_at(panel_rect, point));
-                let changed = new_hover != self.editor_state.editor_ui.icon_picker.hover;
-                if changed {
-                    self.editor_state.editor_ui.icon_picker.hover = new_hover;
-                    self.mark_dirty();
+            if let Some(rect) = self.icon_picker_panel_rect(vw, vh) {
+                let outcome = panel_hover::hover_icon_picker(&mut self.editor_state, rect, point);
+                if let Some(r) = self.fold_floating_hover(
+                    outcome,
+                    chat_or_picker_owns_point,
+                    higher_overlay_hover_changed,
+                ) {
+                    return Some(r);
                 }
-                if panel_rect.contains(point) {
-                    self.clear_lower_overlay_hover();
-                    return Some(true);
-                }
-                if changed && !chat_or_picker_owns_point {
-                    return Some(true);
-                }
-                *higher_overlay_hover_changed |= changed;
             }
         }
-        // Collaboration is painted above the remaining dropdown/variables
-        // surfaces. Defer its point to the context-menu tier so the still
-        // higher path/layer menus can win first.
         if self
-            .collab_panel_probe_at(Point2D::new(x, y))
-            .is_some_and(|(rect, _)| rect.contains(Point2D::new(x, y)))
+            .collab_panel_probe_at(point)
+            .is_some_and(|(rect, _)| rect.contains(point))
         {
             return None;
         }
-        if self.over_dropdown_overlay(x, y, self.last_viewport_w, self.last_viewport_h) {
+        if self.over_dropdown_overlay(x, y, vw, vh) {
             self.update_dropdown_hover(x, y, false);
             self.clear_chat_and_lower_hover();
             return Some(true);
         }
-        // Preset dropdown is a top-most overlay over the variables panel — track
-        // its per-row hover and swallow moves over it first.
         if !chat_or_picker_owns_point
             && self.editor_state.editor_ui.variables_preset_menu_open
-            && self.update_variables_preset_menu_hover(
-                x,
-                self.last_viewport_w,
-                self.last_viewport_h,
-                y,
-            )
+            && self.update_variables_preset_menu_hover(x, vw, vh, y)
         {
             self.clear_lower_overlay_hover();
             return Some(true);
         }
         if !chat_or_picker_owns_point && self.editor_state.editor_ui.variables_panel_open {
-            let point = Point2D::new(x, y);
-            if let Some(panel_rect) =
-                self.variables_panel_rect(self.last_viewport_w, self.last_viewport_h)
-            {
-                if (panel_rect).contains(point) {
-                    use op_editor_ui::widgets::variables_panel::VariablesPanel;
-                    let new_hover = VariablesPanel::for_editor_at(&self.editor_state, self.now_ms)
-                        .hover_at(panel_rect, point);
-                    let changed = new_hover != self.editor_state.editor_ui.variables_panel_hover;
-                    if changed {
-                        self.editor_state.editor_ui.variables_panel_hover = new_hover;
+            let rect = self.variables_panel_rect(vw, vh);
+            match panel_hover::hover_variables_panel(
+                &mut self.editor_state,
+                rect,
+                point,
+                self.now_ms,
+            ) {
+                FloatingHoverOutcome::Claimed { dirty } => {
+                    if dirty {
                         self.mark_dirty();
                     }
                     self.clear_lower_overlay_hover();
                     return Some(true);
                 }
-            }
-            if self
-                .editor_state
-                .editor_ui
-                .variables_panel_hover
-                .take()
-                .is_some()
-            {
-                self.mark_dirty();
-                return Some(true);
+                FloatingHoverOutcome::OutsideChanged => {
+                    self.mark_dirty();
+                    return Some(true);
+                }
+                FloatingHoverOutcome::OutsideUnchanged => {}
             }
         }
         None
     }
 
-    /// Collaboration is above Git/dropdown/chrome/property overlays but below
-    /// path/layer menus and the draggable panels. The caller invokes this
-    /// after those higher tiers have had first refusal.
     pub(in crate::widget_host) fn cursor_move_collab_panel(
         &mut self,
         ctx: &mut CursorMoveCtx,
@@ -241,26 +180,26 @@ impl WidgetHostNative {
         if !self.editor_state.editor_ui.collab.panel.open {
             return None;
         }
-        let point = ctx.point;
-        let probe = self.collab_panel_probe_at(point);
-        let (panel_rect, new_hover) = probe?;
-        let changed = new_hover != self.editor_state.editor_ui.collab.panel.hover;
-        if changed {
-            self.editor_state.editor_ui.collab.panel.hover = new_hover;
-            self.mark_dirty();
-        }
-        if panel_rect.contains(point) {
-            self.clear_hover_below_collab_panel();
-            return Some(true);
-        }
-        if changed {
-            if ctx.chat_or_picker_owns_point {
-                ctx.upper_hover_changed = true;
-            } else {
-                return Some(true);
+        let (panel_rect, _) = self.collab_panel_probe_at(ctx.point)?;
+        match panel_hover::hover_collab_panel(&mut self.editor_state, panel_rect, ctx.point)? {
+            FloatingHoverOutcome::Claimed { dirty } => {
+                if dirty {
+                    self.mark_dirty();
+                }
+                self.clear_hover_below_collab_panel();
+                Some(true)
             }
+            FloatingHoverOutcome::OutsideChanged => {
+                self.mark_dirty();
+                if ctx.chat_or_picker_owns_point {
+                    ctx.upper_hover_changed = true;
+                    None
+                } else {
+                    Some(true)
+                }
+            }
+            FloatingHoverOutcome::OutsideUnchanged => None,
         }
-        None
     }
 
     fn collab_panel_probe_at(

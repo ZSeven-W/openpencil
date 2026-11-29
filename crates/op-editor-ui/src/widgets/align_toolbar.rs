@@ -12,8 +12,10 @@
 //! below the canvas top edge.
 
 use crate::theme::Theme;
-use crate::widgets::icons::Icon;
+use crate::widgets::button::{kit_theme, paint_ghost_button_feedback, paint_kit_surface};
+use crate::widgets::icons::{draw_icon, Icon};
 use crate::{Color, Point2D, Rect, RenderBackend};
+use jian_kit::{paint_element_into, Separator};
 use jian_ops_schema::node::PenNode;
 use op_editor_core::walkers::find_node;
 use op_editor_core::{AlignAction, BooleanOp, EditorState};
@@ -114,31 +116,56 @@ impl AlignToolbar {
         self.rect
     }
 
-    /// Paint the toolbar background + 8 buttons. `hovered` tints the
-    /// matching button with `theme.muted`.
+    /// Paint the toolbar background + 8 buttons via `jian-kit`'s
+    /// `paint_element_into` bridge. `hovered` tints the matching button.
     pub fn paint(
         &self,
         backend: &mut dyn RenderBackend,
         theme: &Theme,
         hovered: Option<AlignAction>,
     ) {
-        backend.fill_round_rect(self.rect, CORNER_RADIUS, theme.popover);
-        backend.stroke_round_rect(self.rect, CORNER_RADIUS, theme.border, 1.0);
+        paint_kit_surface(
+            backend,
+            theme,
+            self.rect,
+            CORNER_RADIUS,
+            Some(theme.popover),
+            Some((theme.border, 1.0)),
+        );
+        let kt = kit_theme(theme);
         for (i, (action, icon)) in ITEMS.iter().enumerate() {
-            jian_widgets::components::icon_button::IconButton {
-                icon_paths: icon.paths(),
-                hovered: hovered == Some(*action),
-                pressed: false,
-                active: false,
-                enabled: true,
-                icon_size: ICON_SIZE,
-                stroke_width: 1.5,
-            }
-            .paint(
+            let r = self.button_rect(i);
+            let color =
+                paint_ghost_button_feedback(backend, theme, r, hovered == Some(*action), false);
+            draw_icon(
                 backend,
-                self.button_rect(i),
-                &crate::widgets::button::tokens_from_theme(theme),
+                *icon,
+                Point2D::new(
+                    r.origin.x + (r.size.x - ICON_SIZE) / 2.0,
+                    r.origin.y + (r.size.y - ICON_SIZE) / 2.0,
+                ),
+                ICON_SIZE,
+                color,
+                1.5,
             );
+            if is_group_break_after(i, self.boolean_ops) {
+                let sep_x = r.origin.x + r.size.x + GROUP_GAP / 2.0;
+                let sep_h = 16.0;
+                let sep_rect = Rect::xywh(
+                    sep_x,
+                    self.rect.origin.y + (self.rect.size.y - sep_h) / 2.0,
+                    1.0,
+                    sep_h,
+                );
+                let _ = paint_element_into(
+                    backend,
+                    sep_rect,
+                    &kt,
+                    Separator::vertical("align-toolbar-sep")
+                        .length(sep_h)
+                        .theme(kt),
+                );
+            }
         }
         if self.boolean_ops {
             for (i, op) in BOOLEAN_ITEMS.iter().enumerate() {

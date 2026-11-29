@@ -359,6 +359,7 @@ pub unsafe extern "C" fn op_text_caret_rect(
 
 /// Build the painter's inline-edit descriptor for the active session
 /// (draft text + composition + caret), or `None` when not editing.
+#[cfg_attr(not(feature = "wgpu-backend"), allow(dead_code))]
 pub(crate) fn paint_edit_caret(session: &Session) -> Option<EditCaret> {
     let editing = session.state.ui.text_editing.as_ref()?;
     Some(EditCaret {
@@ -373,13 +374,14 @@ pub(crate) fn paint_edit_caret(session: &Session) -> Option<EditCaret> {
 /// [`op_text_caret_rect`]). `None` when no edit session is active or the
 /// edited node vanished from the scene.
 pub(crate) fn caret_rect(session: &mut Session) -> Option<(f32, f32, f32, f32)> {
-    // Split borrows: `state`/`scene`/viewport read-only, `backend` mutable
-    // (the measure facade).
+    // Split borrows: `state`/`scene`/viewport read-only, measurement backend
+    // disjoint.
     let (safe_left, safe_top) = (session.insets.left, session.insets.top);
     let Session {
         state,
         scene,
-        backend,
+        #[cfg(feature = "wgpu-backend")]
+        wgpu_engine,
         viewport_origin,
         zoom,
         ..
@@ -398,7 +400,14 @@ pub(crate) fn caret_rect(session: &mut Session) -> Option<(f32, f32, f32, f32)> 
     } else {
         input.caret().min(base.len())
     };
-    let mut measure = crate::measure::MeasureOnly { inner: backend };
+    #[cfg(feature = "wgpu-backend")]
+    let mut measure = crate::measure::MeasureOnly {
+        inner: wgpu_engine.text_engine().as_ref(),
+    };
+    #[cfg(not(feature = "wgpu-backend"))]
+    let mut measure = crate::measure::MeasureOnly {
+        _marker: std::marker::PhantomData,
+    };
     let layout = text_edit_layout(&mut measure, node);
     let (doc_x, doc_y) = layout.caret_position(&mut measure, caret_byte);
     let zoom = *zoom;

@@ -32,10 +32,10 @@
     <pre><!--BUNDLE_CANDIDATES--></pre>
     <p>How to build the bundle (from the repository root):</p>
     <pre>
-EMSDK=&lt;path-to-emsdk&gt; tools/check-wasm-bundle.sh
-# runs: cargo build -p op-host-web --target wasm32-unknown-unknown --features skia --release
+bash tools/check-wasm-bundle.sh
+# runs: cargo build -p op-host-web --target wasm32-unknown-unknown --release
 #       wasm-bindgen --target web --out-dir crates/op-host-web/pkg
-#       wasm-opt -Oz  (size gate)</pre
+#       wasm-opt -Oz  (size + 0 env.* import gate)</pre
     >
     <p>
       Or point the daemon at an existing bundle directory via

@@ -255,6 +255,7 @@ impl WidgetHostNative {
     /// counts, not just the scrollable rows viewport: the header is
     /// opaque chrome and a wheel / press over it must not reach the
     /// canvas underneath.
+    #[cfg(test)]
     pub(in crate::widget_host) fn html_import_diagnostics_rect(
         &self,
         viewport_w: f32,
@@ -284,55 +285,28 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let p = Point2D::new(x, y);
-        self.html_import_diagnostics_rect(viewport_w, viewport_h)
-            .is_some_and(|r| (r).contains(p))
-            || self
-                .design_md_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
-            || self
-                .variables_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
-            || self
-                .icon_picker_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
-            || self
-                .prompt_center_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
-            || self
-                .component_browser_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
+        overlay_geometry::over_topmost_panel(
+            &self.editor_state,
+            Point2D::new(x, y),
+            viewport_w,
+            viewport_h,
+        )
     }
 
-    /// The open File-menu dropdown rect, or `None` when closed. The
-    /// rect depends only on the menu's row count (recent-file list),
-    /// not on time, so a `0` clock is fine here.
+    /// The open File-menu dropdown rect, or `None` when closed.
+    #[cfg(test)]
     pub(in crate::widget_host) fn file_menu_rect(&self, viewport_w: f32) -> Option<Rect> {
-        use op_editor_ui::widgets::file_menu::FileMenu;
-        if !self.editor_state.editor_ui.file_menu_open {
-            return None;
-        }
-        let top_bar_rect = Rect {
-            origin: Point2D::new(0.0, 0.0),
-            size: Point2D::new(viewport_w, TOP_BAR_HEIGHT),
-        };
-        let anchor =
-            TopBar::file_menu_rect(top_bar_rect, self.editor_state.editor_ui.window_fullscreen);
-        let menu = FileMenu::from_editor_ui(&self.editor_state.editor_ui, 0);
-        Some(menu.rect_at(anchor))
+        overlay_geometry::file_menu_rect(&self.editor_state, viewport_w, true, 0)
     }
 
     /// The export quick-menu dropdown rect — anchored under the TopBar
-    /// download button. Shared with paint + hit-test through
-    /// `host_overlay_geometry` so the three can never drift.
+    /// download button.
     pub(in crate::widget_host) fn export_quick_menu_rect(&self, viewport_w: f32) -> Rect {
         overlay_geometry::export_quick_menu_rect(&self.editor_state, viewport_w)
     }
 
     /// Whether `point` is inside an open chrome dropdown that paints
-    /// above floating panels. These dropdowns are visually topmost, so
-    /// their hover/click handling must win over the Variables panel
-    /// when their rects overlap.
+    /// above floating panels.
     pub(in crate::widget_host) fn over_dropdown_overlay(
         &self,
         x: f32,
@@ -340,27 +314,13 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let p = Point2D::new(x, y);
-        let ui = &self.editor_state.editor_ui;
-        (ui.shape_picker.open && (self.shape_picker_rect(viewport_w, viewport_h)).contains(p))
-            || (ui.locale_picker.open && (self.locale_picker_rect(viewport_w)).contains(p))
-            || (ui.import_menu_open && (self.import_menu_rect(viewport_w, viewport_h)).contains(p))
-            || self
-                .file_menu_rect(viewport_w)
-                .is_some_and(|r| (r).contains(p))
-            || (ui.export_quick_menu_open && (self.export_quick_menu_rect(viewport_w)).contains(p))
-    }
-
-    /// Painted bounds of the import dropdown — the overlay predicates
-    /// need the popup rect, not just its anchor, or the part of the
-    /// menu hanging over the layer panel is treated as panel chrome
-    /// (which swallowed hover on the menu's left edge).
-    pub(in crate::widget_host) fn import_menu_rect(
-        &self,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> Rect {
-        overlay_geometry::import_menu_rect(&self.editor_state, viewport_w, viewport_h)
+        overlay_geometry::over_dropdown_overlay(
+            &self.editor_state,
+            Point2D::new(x, y),
+            viewport_w,
+            viewport_h,
+            true,
+        )
     }
 
     /// The chat model dropdown extends above the chat panel, so the chat

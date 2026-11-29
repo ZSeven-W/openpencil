@@ -11,23 +11,15 @@
 #  the editor-UI composition already lives in op-editor-ui. Reinstate an
 #  equivalent facade check if a real app crate is reintroduced.)
 #
-# Invariant 2 (§11.1, §12.3 — REVISED 2026-07-20): mobile targets
+# Invariant 2 (§11.1, §12.3 — pure-Rust wgpu stack): mobile targets
 #   (both CI architectures for Android and iOS) must NOT pull
-#   `jian-host-desktop` (desktop GUI host glue — winit / glutin /
-#   GLContextProvider impl that has no mobile equivalent) or `rquickjs*`
-#   (desktop script generation; upstream has no mobile bindings). Per the
-#   2026-05-10 user directive (jian will eventually need iOS and
-#   Android), `jian-skia` is now ALLOWED on mobile targets — the
-#   widget render stack (skia-safe + jian-skia + NativeBackend +
-#   widget_host) compiles for iOS / Android cargo check, leaving
-#   only the host-specific (Metal / Vulkan / event) integration to
-#   Step 1f via the existing `EaglProvider` / `AndroidEglProvider`
-#   plugin point.
+#   `jian-host-desktop` (desktop GUI host glue), `rquickjs*` (desktop script
+#   generation), or retired C++ Skia/GL crates (`jian-skia`, `skia-safe`,
+#   `skia-bindings`).
 #
 # Invariant 3 (§11.1, §1.2): wasm32 builds of `op-host-web`
-#   must NOT pull `jian-host-desktop` or `jian-skia` (skia-safe build.rs
-#   fails on wasm32; Jian-core is wasm32-clean per P0.5 and is the only
-#   Jian crate allowed in the bundle).
+#   must NOT pull `jian-host-desktop` or any retired Skia crates (`jian-skia`,
+#   `skia-safe`, `skia-bindings`).
 #
 # Invariant 4 (§1.2): `op-host-web` must NOT depend on
 #   `jian-host-desktop` at all — even as a non-default optional dep.
@@ -47,15 +39,10 @@ if ! command -v jq >/dev/null 2>&1; then
     exit 2
 fi
 
-# ── Invariant 2: mobile targets don't pull desktop-only backends. ────
-# `cargo tree` honours `--target` cfg-gates so only the deps that
-# actually compile under the mobile target are listed. `jian-skia` IS
-# allowed on mobile (2026-05-10 user directive — widget render stack
-# extends to iOS / Android); we still forbid `jian-host-desktop`
-# because it pulls winit / glutin / desktop GLContextProvider impls
-# that have no mobile equivalent. QuickJS is also forbidden: its
-# rquickjs-sys package has no generated bindings for these targets and
-# script generation is only used by the desktop `gl-host` Preview path.
+# ── Invariant 2: mobile targets don't pull desktop-only or retired Skia crates.
+# `cargo tree` honours `--target` cfg-gates so only the deps that actually
+# compile under the mobile target are listed. Forbid `jian-host-desktop`,
+# `rquickjs*`, and retired Skia crates (`jian-skia`, `skia-safe`, `skia-bindings`).
 for target in \
     aarch64-linux-android \
     x86_64-linux-android \
@@ -66,26 +53,26 @@ for target in \
         --prefix none \
         --edges normal,build 2>/dev/null || true)"
     forbidden_mobile="$(echo "$tree_mobile" \
-        | grep -oE '\b(jian-host-desktop|rquickjs(-core|-sys)?)\b' \
+        | grep -oE '\b(jian-host-desktop|jian-skia|skia-safe|skia-bindings|rquickjs(-core|-sys)?)\b' \
         | sort -u || true)"
     if [ -n "$forbidden_mobile" ]; then
-        echo "INVARIANT 2 FAILED ($target): forbidden desktop-only crates in closure:" >&2
+        echo "INVARIANT 2 FAILED ($target): forbidden desktop/Skia crates in closure:" >&2
         echo "$forbidden_mobile" >&2
         exit 1
     fi
 done
 
-# ── Invariant 3: wasm32 has no jian-host-desktop / jian-skia. ──────────
-# `jian-core` IS allowed (P0.5 wasm32-clean).
+# ── Invariant 3: wasm32 has no jian-host-desktop or retired Skia crates. ─
+# Pure-Rust `jian-core`/`jian-gpu`/`jian-render`/`jian-text`/`jian-a11y` ARE allowed.
 tree_wasm="$(cargo tree -p op-host-web \
     --target wasm32-unknown-unknown \
     --prefix none \
     --edges normal,build 2>/dev/null || true)"
 forbidden_wasm="$(echo "$tree_wasm" \
-    | grep -oE '\bjian-(host-desktop|skia)\b' \
+    | grep -oE '\b(jian-host-desktop|jian-skia|skia-safe|skia-bindings)\b' \
     | sort -u || true)"
 if [ -n "$forbidden_wasm" ]; then
-    echo "INVARIANT 3 FAILED: wasm32 op-host-web pulls forbidden Jian crates:" >&2
+    echo "INVARIANT 3 FAILED: wasm32 op-host-web pulls forbidden Jian/Skia crates:" >&2
     echo "$forbidden_wasm" >&2
     exit 1
 fi

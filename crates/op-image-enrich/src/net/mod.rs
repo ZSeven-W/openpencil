@@ -1,6 +1,6 @@
 //! Networked image resolution (feature `net`): the provider ladder
 //! (Openverse → two-keyword retry → Wikimedia), the first-usable-image
-//! fetch with skia down-scaling, and the shared blocking bridge.
+//! fetch with pure-Rust image down-scaling, and the shared blocking bridge.
 //!
 //! Moved here (pure code motion) from `op-host-services/src/web_image_search.rs`
 //! (providers) and `op-host-desktop/src/{image_search_session/fetch.rs,

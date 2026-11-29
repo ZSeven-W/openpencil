@@ -3,7 +3,7 @@
 //!
 //! Hosts use these when the real implementations are not yet wired —
 //! `op-design-lint` integration is pending host wiring, screenshot
-//! capture is awaiting `jian-skia::captureRegion` exposure, and the
+//! capture can be backed by `op-render-export`'s pure-Rust `wgpu` rasterizer, and the
 //! multimodal vision LLM client has no Rust crate yet. With these
 //! stubs `run_post_generation_validation` becomes a guaranteed
 //! short-circuit:

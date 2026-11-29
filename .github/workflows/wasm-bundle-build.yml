@@ -1,29 +1,18 @@
-name: WASM bundle build (#56 — real canvaskit deployable)
+name: WASM bundle build (#56 — pure-Rust wgpu deployable)
 
-# Builds the REAL production web bundle (the `canvaskit` cargo feature, not the
-# `web` compile stub), size-gates it, and uploads it as a reproducible
-# deployable artifact. This is the CI counterpart of the local
-# `tools/check-wasm-bundle.sh` developer gate.
-#
-# Why a NEW file instead of un-deferring the block in `rust-release.yml`
-# / `rust-multiplatform.yml`: those deferred blocks describe the RETIRED
-# from-scratch skia pipeline (`--features skia`, `vendor/skia-safe-op`,
-# `crates/wasm-libc-shim`, brew-emscripten + EMSDK + the `.wasm.a` → `.a`
-# symlink hack). That whole path was retired 2026-06-17 (see the workspace
-# `Cargo.toml` note + `tools/check-wasm-bundle.sh` lines 57-59): the editor now
-# renders through the official CanvasKit skia WASM, so the Rust bundle is pure
-# logic and needs NO EMSDK / skia-safe / libc shim. Un-deferring the stale
-# blocks would mean rewriting them top to bottom; a clean new job that mirrors
-# the CURRENT local script is the honest option.
+# Builds the REAL production web bundle (default `web` + `wgpu-backend`
+# pure-Rust WebGPU/WebGL2 path, zero Skia / zero CanvasKit), size-gates it,
+# and uploads it as a reproducible deployable artifact. This is the CI
+# counterpart of the local `tools/check-wasm-bundle.sh` developer gate.
 #
 # Authoritative recipe mirrored from `tools/check-wasm-bundle.sh`:
 #   prerequisites: cargo, wasm-bindgen, wasm-opt, node, python3, gzip (NO EMSDK)
 #   1. cargo build -p op-host-web --target wasm32-unknown-unknown \
-#        --no-default-features --features canvaskit --release
+#        --release --config 'profile.release.opt-level="z"' --locked
 #   2. wasm-bindgen --target web --out-dir crates/op-host-web/pkg <target.wasm>
 #   3. assert 0 env.* imports (LinkError guard)
 #   4. wasm-opt -Oz with the rustc-emitted WebAssembly feature flags, then
-#      gzip size <= ceiling (default 6291456 bytes = 6 MiB, overridable via
+#      gzip size <= ceiling (default 6815744 bytes = 6.50 MiB, overridable via
 #      STEP1B_SHELL_WASM_GZIP_LIMIT_BYTES)
 # The job calls the script directly rather than duplicating that logic — the
 # script already runs non-interactively (`set -euo pipefail`, exit 0/1/2) and
@@ -57,8 +46,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-canvaskit-bundle:
-    name: build + size-gate canvaskit web bundle
+  build-wgpu-bundle:
+    name: build + size-gate wgpu web bundle
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,10 +63,10 @@ jobs:
         with:
           shared-key: wasm-bundle-build
 
-      # The CanvasKit bundle is pure Rust + web_sys + serde — no skia-safe, no
-      # emscripten, no system GL libs. So the toolchain footprint is just the
-      # wasm-bindgen CLI + wasm-opt (binaryen) + node, plus Python for generated
-      # locale catalogs staged by `tools/stage-web-assets.sh`.
+      # The wgpu web bundle is pure Rust + wgpu + web_sys + serde — no Skia,
+      # no CanvasKit, no emscripten, no system GL libs. So the toolchain
+      # footprint is just wasm-bindgen-cli + wasm-opt (binaryen) + node, plus
+      # Python for generated locale catalogs staged by `tools/stage-web-assets.sh`.
       - name: Install wasm-bindgen-cli (pinned to the locked version)
         run: |
           # Pin the CLI to the same version as the `wasm-bindgen` crate in
@@ -147,22 +136,21 @@ jobs:
           python3 tools/export-i18n-catalogs.py --check
 
       # Single source of truth: run the local gate script verbatim. It performs
-      # cargo build (canvaskit) -> wasm-bindgen --target web -> 0-env-import
-      # assert -> wasm-opt -Oz with rustc's WebAssembly feature flags -> gzip
-      # size <= ceiling, and exits non-zero on any breach, which fails the job.
-      # The ceiling default (6 MiB gzip) lives in the script; override here only
-      # if a release intentionally re-baselines.
-      - name: Build + size-gate the canvaskit bundle
+      # cargo build (default web + wgpu-backend) -> wasm-bindgen --target web ->
+      # 0-env-import assert -> wasm-opt -Oz with rustc's WebAssembly feature
+      # flags -> gzip size <= ceiling, and exits non-zero on any breach.
+      # The ceiling default (6.50 MiB gzip) lives in the script; override here
+      # only if a release intentionally re-baselines.
+      - name: Build + size-gate the wgpu web bundle
         run: bash tools/check-wasm-bundle.sh
 
-      - name: Browser smoke the canvaskit bundle + daemon
+      - name: Browser smoke the wgpu web bundle + daemon
         run: OPENPENCIL_SKIP_WASM_BUILD=1 bash tools/check-web-browser-smoke.sh
 
       # Assemble the deployable layout the daemon's `web_static.rs` expects: the
-      # wasm-bindgen `pkg/` output PLUS the vendored CanvasKit artifact under a
-      # `canvaskit/` subdir, all inside a single `web-bundle/` directory. This
-      # mirrors the `<exe_dir>/web-bundle` + `web-bundle/canvaskit` resolution
-      # order in `crates/op-host-services/src/web_static.rs`.
+      # wasm-bindgen `pkg/` output inside a single `web-bundle/` directory. This
+      # mirrors the `<exe_dir>/web-bundle` resolution order in
+      # `crates/op-host-services/src/web_static.rs`.
       #
       # `pkg/` also carries `assets/` — previews, templates, the icon catalog,
       # fonts, and the 13 locale catalogs the wasm bundle no longer embeds.
@@ -175,7 +163,6 @@ jobs:
           rm -rf web-bundle
           mkdir -p web-bundle
           cp -R crates/op-host-web/pkg/. web-bundle/
-          cp -R crates/op-host-web/assets/canvaskit web-bundle/canvaskit
           for required in assets/prompt_center_previews assets/scene_template_previews \
                           assets/scene_templates assets/iconify-catalog-core.json \
                           assets/i18n; do

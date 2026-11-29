@@ -476,11 +476,8 @@ pub(super) fn layout(ctx: &mut Ctx, node: &PenNode, classes: &mut Classes) {
         classes.push("relative");
     }
     match c.layout {
-        Some(LayoutMode::None) => {
-            if any_flow {
-                classes.push("grid");
-            }
-        }
+        Some(LayoutMode::None) if any_flow => classes.push("grid"),
+        Some(LayoutMode::None) => {}
         Some(LayoutMode::Vertical) | Some(LayoutMode::Horizontal) | None if any_flow => {
             classes.push("flex");
             if matches!(c.layout, Some(LayoutMode::Vertical)) {

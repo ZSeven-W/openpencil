@@ -37,7 +37,7 @@ impl WidgetHost {
         self.last_viewport_w = viewport_w;
         self.last_viewport_h = viewport_h;
         // Dispatch preview pointer up if preview is active
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
             if self.preview_switcher_release(viewport_w, viewport_h)
                 || self.screen_switcher_release(viewport_w, viewport_h)

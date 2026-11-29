@@ -1,7 +1,7 @@
 //! Headless OpenPencil web / MCP server binary.
 //!
 //! Links only `op-host-services` (the extracted headless daemon) — no
-//! winit / glutin / muda / accesskit adapters / skia-GL — so the
+//! winit / glutin / muda / accesskit adapters / Skia / GL — so the
 //! container / server image stays GUI-free. The `--serve-web` / `--mcp` /
 //! `--mcp-http` dispatch is shared with the desktop binary via
 //! [`op_host_services::cli_modes::run_cli_mode`], but here that IS the

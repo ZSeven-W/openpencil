@@ -9,8 +9,8 @@
 #                OPENPENCIL_SMOKE_LOOP=1 for the agentic loop)
 #                → <out>/<run>/pNN.op
 #   2. RENDER    openpencil-desktop --render-shots — the REAL jian-core
-#                (taffy) layout + jian-skia paint, the exact desktop canvas
-#                pipeline → <out>/<run>/pNN_shots/*.png
+#                (taffy) layout + pure-Rust wgpu / jian-render paint, the exact
+#                desktop canvas pipeline → <out>/<run>/pNN_shots/*.png
 #   3. AUDIT     op-smoke OPENPENCIL_SMOKE_AUDIT — real-layout geometry
 #                diagnostics (collapse / table overflow / text & frame
 #                overflow / sibling jam), ALSO computed by jian, so

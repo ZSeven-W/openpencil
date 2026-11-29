@@ -42,8 +42,14 @@ pub(crate) fn paint_mcp_notice(cx: &mut PaintCx<'_>, row: Rect, theme: Theme, la
     // A muted surface rather than a destructive one: nothing has failed yet,
     // and painting it red would read as an error the user already caused.
     let fill = mix(theme.background, theme.card, 0.6);
-    cx.backend.fill_round_rect(row, RADIUS, fill);
-    cx.backend.stroke_round_rect(row, RADIUS, theme.border, 1.0);
+    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+        cx,
+        &theme,
+        row,
+        RADIUS,
+        Some(fill),
+        Some(theme.border),
+    );
 
     let icon_rect = Rect {
         origin: Point2D::new(

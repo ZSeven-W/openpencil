@@ -22,14 +22,6 @@ fi
     printf 'error: OPENPENCIL_RELEASE_TARGET is required\n' >&2
     exit 2
 }
-[[ -z ${FORCE_SKIA_BINARIES_DOWNLOAD:-} && ${SKIA_BINARIES_URL:-} == file://* ]] || {
-    printf 'error: release builds require the verified local Skia binary cache\n' >&2
-    exit 2
-}
-[[ -z ${FORCE_SKIA_BINARIES_DOWNLOAD+x} ]] || {
-    printf 'error: FORCE_SKIA_BINARIES_DOWNLOAD must be unset for release builds\n' >&2
-    exit 2
-}
 command -v cargo >/dev/null 2>&1 || {
     printf 'error: cargo is unavailable\n' >&2
     exit 1
@@ -45,14 +37,9 @@ cd "$repo_root"
 printf '%s\0%s\0' "$relay_cn" "$relay_global" \
     | "$python_command" tools/check-collab-bootstrap-urls.py
 cargo clean -p op-auth-bridge --target "$release_target" --release
-cargo clean -p skia-bindings --target "$release_target" --release
-"$repo_root/tools/pinned-release-tools.sh" verify-skia \
-    desktop "$release_target" "$SKIA_BINARIES_URL"
 OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN=$relay_cn \
 OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL=$relay_global \
     cargo build \
         -p op-host-desktop -p op-cli -p op-host-web-server \
-        --target "$release_target" --release --locked \
-        --features \
-          op-host-desktop/pinned-skia-binaries,op-host-web-server/pinned-skia-binaries
+        --target "$release_target" --release --locked
 OP_AUTH_CARGO_TARGET=$release_target tools/check-op-auth-cargo-build.sh

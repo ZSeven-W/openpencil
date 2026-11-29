@@ -4,9 +4,9 @@
 //! - `GET /` (and `/index.html`) — the embedded host page
 //!   (`web_static/index.html`, baked in via `include_str!` so serving works
 //!   from any cwd). The page loads the wasm-bindgen JS glue from `/pkg/`
-//!   and calls `mount_ck('op')`; the hidden IME textarea is created by the
-//!   CanvasKit mount itself, so the page only carries the `<canvas>`.
-//! - `GET /smoke/step-1b.html` — the CanvasKit-only browser smoke harness.
+//!   and calls `mount_web('op')`; the hidden IME textarea is created by the
+//!   pure-Rust `wgpu` WebShell mount itself, so the page only carries `<canvas>`.
+//! - `GET /smoke/step-1b.html` — the pure-Rust `wgpu` browser smoke harness.
 //! - `GET /pkg/<file>` — the wasm-bindgen output files from the resolved
 //!   bundle directory, with correct MIME types (`application/wasm`,
 //!   `text/javascript`).
@@ -33,7 +33,7 @@ const INDEX_HTML: &str = include_str!("web_static/index.html");
 /// 404 help page served when the wasm bundle cannot be found.
 const MISSING_BUNDLE_HTML: &str = include_str!("web_static/missing_bundle.html");
 
-/// CanvasKit-only browser smoke harness. Kept in the web crate next to the
+/// Pure-Rust `wgpu` browser smoke harness. Kept in the web crate next to the
 /// bundle it exercises; embedded here so the daemon can serve it from any cwd.
 const SMOKE_HTML: &str = include_str!("../../op-host-web/smoke/step-1b.html");
 
@@ -92,44 +92,6 @@ pub fn resolve_bundle_dir() -> Option<PathBuf> {
     bundle_dir_candidates()
         .into_iter()
         .find(|dir| dir.join(BUNDLE_ENTRY_JS).is_file())
-}
-
-/// Candidate directories holding the vendored CanvasKit artifact
-/// (`canvaskit.{js,wasm}` + LICENSE), served at `/canvaskit/`. The Rust web
-/// shell's `canvaskit` rendering path loads `/canvaskit/canvaskit.js` at
-/// runtime, so the daemon must expose this directory.
-pub(crate) fn canvaskit_dir_candidates() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Some(dir) = std::env::var_os("OPENPENCIL_CANVASKIT_DIR") {
-        candidates.push(PathBuf::from(dir));
-    }
-    if let Some(exe_dir) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf))
-    {
-        // Deploy layout: shipped next to the executable / inside the bundle.
-        candidates.push(exe_dir.join("web-bundle").join("canvaskit"));
-        candidates.push(exe_dir.join("canvaskit"));
-        // Dev layout: the vendored crate assets two levels under the repo root.
-        candidates.push(
-            exe_dir
-                .join("..")
-                .join("..")
-                .join("crates")
-                .join("op-host-web")
-                .join("assets")
-                .join("canvaskit"),
-        );
-    }
-    candidates
-}
-
-/// First candidate directory that actually contains `canvaskit.js`, or `None`
-/// when the artifact is not deployed anywhere.
-pub(crate) fn resolve_canvaskit_dir() -> Option<PathBuf> {
-    canvaskit_dir_candidates()
-        .into_iter()
-        .find(|dir| dir.join("canvaskit.js").is_file())
 }
 
 /// MIME type for a bundle file, keyed on its extension. `.wasm` MUST be
@@ -221,24 +183,6 @@ pub fn handle_static_request(path: &str, bundle_dir: Option<&Path>) -> Option<St
         };
         let Some(dir) = bundle_dir else {
             return Some(missing_bundle_reply());
-        };
-        return Some(match std::fs::read(dir.join(&rel)) {
-            Ok(body) => StaticReply {
-                status: "200 OK",
-                content_type: content_type_for(file),
-                body,
-            },
-            Err(_) => not_found_reply(),
-        });
-    }
-    // Vendored CanvasKit artifact (the `canvaskit` web rendering path loads
-    // `/canvaskit/canvaskit.js` then the wasm).
-    if let Some(file) = path.strip_prefix("/canvaskit/") {
-        let Some(rel) = safe_relative_path(file) else {
-            return Some(not_found_reply());
-        };
-        let Some(dir) = resolve_canvaskit_dir() else {
-            return Some(not_found_reply());
         };
         return Some(match std::fs::read(dir.join(&rel)) {
             Ok(body) => StaticReply {
@@ -403,32 +347,9 @@ mod tests {
     }
 
     #[test]
-    fn canvaskit_route_serves_vendored_assets_and_guards_traversal() {
-        // Owned route: traversal / nested / dot-prefixed names are rejected
-        // without touching the filesystem.
-        for bad in [
-            "/canvaskit/",
-            "/canvaskit/a/b",
-            "/canvaskit/../x",
-            "/canvaskit/.hidden",
-        ] {
-            let reply = handle_static_request(bad, None).expect("canvaskit route is owned");
-            assert_eq!(reply.status, "404 Not Found", "{bad}");
-        }
-        // Positive serve from a resolved dir (via the env override candidate).
-        let dir = std::env::temp_dir().join(format!("op-ck-assets-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("ck dir");
-        std::fs::write(dir.join("canvaskit.js"), b"/* ck */").expect("ck.js");
-        std::fs::write(dir.join("canvaskit.wasm"), [0u8, 0x61, 0x73, 0x6d]).expect("ck.wasm");
-        std::env::set_var("OPENPENCIL_CANVASKIT_DIR", &dir);
-        let js = handle_static_request("/canvaskit/canvaskit.js", None).expect("route");
-        assert_eq!(js.status, "200 OK");
-        assert_eq!(js.content_type, "text/javascript");
-        let wasm = handle_static_request("/canvaskit/canvaskit.wasm", None).expect("route");
-        assert_eq!(wasm.status, "200 OK");
-        assert_eq!(wasm.content_type, "application/wasm");
-        std::env::remove_var("OPENPENCIL_CANVASKIT_DIR");
-        let _ = std::fs::remove_dir_all(&dir);
+    fn legacy_canvaskit_route_is_no_longer_served() {
+        assert!(handle_static_request("/canvaskit/canvaskit.js", None).is_none());
+        assert!(handle_static_request("/canvaskit/canvaskit.wasm", None).is_none());
     }
 
     #[test]
@@ -451,12 +372,12 @@ mod tests {
         assert_eq!(reply.status, "200 OK");
         assert_eq!(reply.content_type, "text/html; charset=utf-8");
         let body = String::from_utf8(reply.body).expect("utf8");
-        // The host page loads the glue and mounts the production CanvasKit
-        // shell on the canvas, which handles sync-reset internally. The page
-        // no longer issues sync-reset directly.
+        // The host page loads the glue and mounts the pure-Rust wgpu WebShell
+        // on the canvas, which handles sync-reset internally. The page no
+        // longer issues sync-reset directly.
         assert!(body.contains("/pkg/op_host_web.js"), "{body}");
         assert!(!body.contains("fetch('/api/mcp/sync-reset'"), "{body}");
-        assert!(body.contains("await mod.mount_ck('op')"), "{body}");
+        assert!(body.contains("await mod.mount_web('op')"), "{body}");
         assert!(body.contains("data-op-smoke"), "{body}");
         assert!(!body.contains("mod.mount('op')"), "{body}");
         assert!(!body.contains("EMSDK"), "{body}");
@@ -487,22 +408,22 @@ mod tests {
             body.contains("sizeCanvasForDisplay(STEADY_CANVAS_PIXEL_BUDGET)"),
             "{body}"
         );
-        assert!(body.contains("await mod.mount_ck('op')"), "{body}");
+        assert!(body.contains("await mod.mount_web('op')"), "{body}");
         assert!(!body.contains("window.__opShell.resize()"), "{body}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn smoke_page_serves_canvaskit_mount_harness() {
+    fn smoke_page_serves_wgpu_mount_harness() {
         let dir = stub_bundle("smoke");
         let reply = handle_static_request("/smoke/step-1b.html", Some(&dir)).expect("static route");
         assert_eq!(reply.status, "200 OK");
         assert_eq!(reply.content_type, "text/html; charset=utf-8");
         let body = String::from_utf8(reply.body).expect("utf8");
-        assert!(body.contains("mod.mount_ck('op')"), "{body}");
+        assert!(body.contains("mod.mount_web('op')"), "{body}");
         assert!(body.contains("data-op-smoke"), "{body}");
-        assert!(body.contains("--features canvaskit"), "{body}");
-        assert!(!body.contains("mod.mount('op')"), "{body}");
+        assert!(body.contains("check-wasm-bundle.sh"), "{body}");
+        assert!(!body.contains("--features canvaskit"), "{body}");
         assert!(!body.contains("EMSDK"), "{body}");
         let _ = std::fs::remove_dir_all(&dir);
     }

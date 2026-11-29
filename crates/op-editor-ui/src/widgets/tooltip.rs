@@ -14,6 +14,7 @@
 //!   its whole tooltip.
 
 use crate::theme::Theme;
+use crate::widgets::button::{kit_theme, paint_kit_surface};
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
@@ -82,7 +83,25 @@ pub fn tooltip_rect(
     Rect::xywh(x, y, width, TOOLTIP_HEIGHT)
 }
 
-/// Paint the tooltip surface and its text into an already-placed rect.
+/// Build a retained [`jian_kit::Tooltip`] styled from an OpenPencil [`Theme`].
+#[allow(dead_code)]
+pub fn build_kit_tooltip(
+    id: &'static str,
+    visible: bool,
+    label: &str,
+    shortcut: Option<&str>,
+    anchor: Point2D,
+    theme: &Theme,
+) -> jian_kit::Tooltip {
+    let message = match shortcut {
+        Some(sc) => format!("{label}  {sc}"),
+        None => label.to_owned(),
+    };
+    jian_kit::Tooltip::new(id, visible, message, anchor).theme(kit_theme(theme))
+}
+
+/// Paint the tooltip surface and its text into an already-placed rect via
+/// `jian-kit`'s `paint_element_into` bridge.
 ///
 /// `baseline_y` is the text baseline (draw_text is baseline-relative);
 /// callers using [`tooltip_rect`] pass
@@ -95,10 +114,14 @@ pub fn paint_tooltip_frame(
     shortcut: Option<&str>,
     baseline_y: f32,
 ) {
-    cx.backend
-        .fill_round_rect(rect, TOOLTIP_RADIUS, theme.popover);
-    cx.backend
-        .stroke_round_rect(rect, TOOLTIP_RADIUS, theme.border, 1.0);
+    paint_kit_surface(
+        cx.backend,
+        theme,
+        rect,
+        TOOLTIP_RADIUS,
+        Some(theme.popover),
+        Some((theme.border, 1.0)),
+    );
     let text = TextLayout::single_run(
         label,
         "system-ui",

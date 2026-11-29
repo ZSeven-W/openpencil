@@ -469,79 +469,13 @@ impl WidgetHostNative {
     /// gradient-stop / effect target, or a node not solid-patchable — and
     /// the caller must rebuild for correctness.
     pub(in crate::widget_host) fn try_patch_color_drag(&mut self, is_instance: bool) -> bool {
-        use op_editor_core::ui_draft::ColorTarget;
-        use op_editor_ui::widgets::color_picker::hsv_to_rgb;
-        if is_instance || self.editor_state_dirty {
-            return false;
-        }
-        // Snapshot the picker inputs, then drop the borrow before touching
-        // the doc / scene below.
-        let (hue, sat, val, is_fill) = {
-            let Some(state) = self.editor_state.ui.color_picker.as_ref() else {
-                return false;
-            };
-            // Variable-mode writes fan out to every node referencing the
-            // variable — far beyond the anchor — so let the rebuild repaint.
-            if state.variable.is_some() {
-                return false;
-            }
-            let is_fill = match state.target {
-                ColorTarget::Fill => true,
-                ColorTarget::Stroke => false,
-                // GradientStop / EffectColor touch gradient bodies / effects
-                // the scene patch does not model — rebuild instead.
-                _ => return false,
-            };
-            (state.hue, state.sat, state.val, is_fill)
-        };
-        let anchor = self.editor_state.selection.anchor.clone();
-        if !anchor.is_real() || !self.editor_state.is_editable(&anchor) {
-            return false;
-        }
-        let Some(node) = self.editor_state.selected_node() else {
-            return false;
-        };
-        // The picker write only lands when the anchor carries a writable
-        // solid paint slot. A Ref / instance anchor has none, so
-        // `set_selected_color` is a no-op there — patching the scene would
-        // then show a colour the document never received (and snap back on
-        // release). Require the freshly-written hex to be present, which
-        // also screens out gradient-only / slotless nodes. (Belt to the
-        // `is_instance` guard above for any Ref the redirect missed.)
-        //
-        // The loader also bakes the paint body's own opacity into the
-        // resolved scene fill / stroke alpha (`apply_alpha` in
-        // style_payload), and `set_node_*` bakes node cumulative opacity on
-        // top. The picker writes an opaque hex but preserves the body
-        // opacity, so fold it in here — otherwise a fill / stroke authored
-        // below 100 % paints too opaque on every drag frame.
-        let (wrote_paint, body_opacity) = if is_fill {
-            (
-                op_editor_core::fills::first_solid_fill_hex(node).is_some(),
-                op_editor_core::fills::first_solid_fill_opacity(node),
-            )
-        } else {
-            (
-                op_editor_core::fills::first_solid_stroke_hex(node).is_some(),
-                op_editor_core::fills::first_solid_stroke_opacity(node),
-            )
-        };
-        if !wrote_paint {
-            return false;
-        }
-        let mut color = hsv_to_rgb(hue, sat, val);
-        color.a *= body_opacity.clamp(0.0, 1.0);
-        let ids = [anchor.as_str().to_string()];
-        let patched = if is_fill {
-            self.layout_scene.set_node_fill(&ids, color)
-        } else {
-            self.layout_scene.set_node_stroke_color(&ids, color)
-        };
+        let patched = op_editor_ui::widgets::drag_flow::try_patch_color_drag(
+            &self.editor_state,
+            &mut self.layout_scene,
+            is_instance,
+            self.editor_state_dirty,
+        );
         if patched {
-            // The scene now drifts from the cached build inputs; invalidate
-            // so a later refresh always rebuilds from the canonical doc
-            // (mirrors the node-drag patch path — otherwise an undo back to
-            // the cached colour would skip the rebuild and leave the patch).
             self.scene_cache.invalidate();
         }
         patched

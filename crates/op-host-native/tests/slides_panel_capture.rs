@@ -10,15 +10,14 @@
 //! Windows-gated like every other test that solves layout through
 //! `jian_skia::SkiaMeasure`.
 
-#![cfg(all(feature = "gl-host", not(target_os = "windows")))]
+#![cfg(all(feature = "desktop-host", not(target_os = "windows")))]
 
 use op_editor_core::scene_template_catalog::TemplateScene;
 use op_editor_core::{EditorState, LeftPanelTab};
-use op_host_native::backend::{NativeBackend, NativeFrameBackend};
-use op_host_native::WidgetHostNative;
+use op_host_native::{encode_rgba8_to_png, WgpuDesktopRenderer, WidgetHostNative};
 
-const VW: i32 = 1_400;
-const VH: i32 = 900;
+const VW: u32 = 1_400;
+const VH: u32 = 900;
 const TEMPLATE: &str =
     include_str!("../../op-editor-core/assets/scene_templates/pitch-deck-dark.op");
 
@@ -34,22 +33,17 @@ fn a_real_deck_fills_the_rail_with_rendered_thumbnails() {
     host.editor_state_mut().editor_ui.slides_panel.tab = LeftPanelTab::Slides;
     host.editor_state_mut().editor_ui.slide_thumbnails_supported = true;
 
-    let mut backend = NativeBackend::with_dpi(1.0);
-    let mut surface =
-        skia_safe::surfaces::raster_n32_premul((VW, VH)).expect("raster surface allocated");
+    let mut renderer =
+        WgpuDesktopRenderer::new_headless(VW, VH, 1.0).expect("headless wgpu renderer");
 
-    // Paint until the cache stops asking to be woken. The clock is
-    // advanced past the debounce each frame, which is what a settled
-    // document looks like to the panel.
     let mut now_ms = 1_000u64;
     let mut frames = 0;
     let started = std::time::Instant::now();
     for _ in 0..40 {
         host.set_now_ms(now_ms);
-        {
-            let mut frame = NativeFrameBackend::new(&mut backend, surface.canvas());
-            host.paint(&mut frame, VW as f32, VH as f32);
-        }
+        let _ = renderer
+            .paint_host_to_rgba8(&mut host)
+            .expect("paint slides panel frame");
         frames += 1;
         if host.slide_thumbnail_render_count() >= 6 {
             break;
@@ -57,24 +51,17 @@ fn a_real_deck_fills_the_rail_with_rendered_thumbnails() {
         now_ms += 500;
     }
     let elapsed = started.elapsed();
-    // One settling frame: a raster produced during frame N is blitted by
-    // frame N+1, because the blit runs before the render inside a frame
-    // (a row that already has pixels must show them THIS frame, whether
-    // or not it is also due a re-render). The running app gets that
-    // frame from the 16 ms wake the cache arms; the capture asks for it.
     now_ms += 500;
     host.set_now_ms(now_ms);
-    {
-        let mut frame = NativeFrameBackend::new(&mut backend, surface.canvas());
-        host.paint(&mut frame, VW as f32, VH as f32);
-    }
+    let last_rgba = renderer
+        .paint_host_to_rgba8(&mut host)
+        .expect("paint settling slides panel frame");
 
     let rendered = host.slide_thumbnail_render_count();
     assert_eq!(
         rendered, 6,
         "every board in the deck got a thumbnail (after {frames} frames)"
     );
-    // Two per frame, plus the debounce beat before the first batch.
     assert!(
         frames <= 5,
         "six thumbnails should take about three painting frames, took {frames}"
@@ -87,20 +74,14 @@ fn a_real_deck_fills_the_rail_with_rendered_thumbnails() {
     );
 
     if let Ok(path) = std::env::var("OPENPENCIL_SLIDES_PANEL_SHOT") {
-        let image = surface.image_snapshot();
-        // Crop to the rail plus a slice of canvas, so the shot shows the
-        // panel in context rather than floating.
-        let rail = image
-            .make_subset(
-                None,
-                skia_safe::IRect::from_xywh(0, 0, 320, VH),
-                skia_safe::image::RequiredProperties::default(),
-            )
-            .expect("crop the rail");
-        let data = rail
-            .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-            .expect("encode PNG");
-        std::fs::write(&path, data.as_bytes()).expect("write the shot");
+        let crop_w = 320u32;
+        let mut cropped = Vec::with_capacity((crop_w * VH * 4) as usize);
+        for y in 0..VH {
+            let row_start = (y * VW * 4) as usize;
+            cropped.extend_from_slice(&last_rgba[row_start..row_start + (crop_w * 4) as usize]);
+        }
+        let data = encode_rgba8_to_png(&cropped, crop_w, VH).expect("encode PNG");
+        std::fs::write(&path, &data).expect("write the shot");
         eprintln!("slides panel shot written to {path}");
     }
 }

@@ -85,19 +85,13 @@ fn capture(host: &mut WidgetHostNative, w: f32, h: f32, name: &str) {
     let Some(folder) = std::env::var_os("OPENPENCIL_HISTORY_QA_DIR") else {
         return;
     };
-    let mut backend = crate::backend::NativeBackend::with_dpi(1.0);
-    let mut surface = skia_safe::surfaces::raster_n32_premul((w as i32, h as i32)).unwrap();
-    {
-        let mut frame = crate::backend::NativeFrameBackend::new(&mut backend, surface.canvas());
-        host.paint(&mut frame, w, h);
-    }
-    let image = surface
-        .image_snapshot()
-        .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-        .unwrap();
+    let mut renderer = crate::WgpuDesktopRenderer::new_headless(w as u32, h as u32, 1.0)
+        .expect("headless wgpu renderer");
+    let rgba = renderer.paint_host_to_rgba8(host).expect("wgpu frame");
+    let png = crate::encode_rgba8_to_png(&rgba, w as u32, h as u32).expect("encode png");
     let folder = std::path::PathBuf::from(folder);
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join(format!("{name}.png")), image.as_bytes()).unwrap();
+    std::fs::write(folder.join(format!("{name}.png")), png).unwrap();
 }
 
 #[test]

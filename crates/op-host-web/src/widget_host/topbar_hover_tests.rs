@@ -60,22 +60,16 @@ fn web_topbar_preview_button_press_is_routed_and_leaves_no_half_state() {
 
     assert!(host.apply_press(point.x, point.y, 1440.0, 900.0));
 
-    // Entering preview needs a live CanvasKit context: the session's text
-    // measurement is the browser's own Canvas2D (`BrowserMeasure::new(op_ck)`),
-    // which a headless test cannot supply — `OpCk` is a wasm-bindgen bridge to
-    // a JS object. So this asserts the half of the contract that IS reachable
-    // here: the button routes, the press is consumed, and a host that could not
-    // build the session stays consistently in design mode rather than flipping
-    // the flag with no runtime behind it. The native twin
-    // (`preview_input::toggle_preview`) covers the state transition itself, and
-    // ties the flag to a successful session the same way.
+    // Preview now uses pure-Rust `JianTextMeasure` directly (no CanvasKit JS
+    // bridge required), so pressing Play on the starter frame enters preview
+    // cleanly, and pressing it again exits without leaving half-state.
     assert!(
-        !host.editor_state.editor_ui.preview.mode,
-        "no renderer, so preview must not report itself active"
+        host.editor_state.editor_ui.preview.mode,
+        "preview button must enter preview cleanly via pure-Rust JianTextMeasure"
     );
     assert!(
-        host.preview.is_none(),
-        "and no session may exist behind that flag"
+        host.preview.is_some(),
+        "active preview mode must own a live PreviewSession"
     );
 }
 

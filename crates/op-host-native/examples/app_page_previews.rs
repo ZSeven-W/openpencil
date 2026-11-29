@@ -1,7 +1,10 @@
 //! Bake Home's single-screen previews from the real first template board.
+
+use std::io::Cursor;
+
 use op_editor_ui::widgets::{canvas_viewport_paint, PaintCx};
-use op_editor_ui::{Point2D, Rect};
-use op_host_native::backend::{NativeBackend, NativeFrameBackend};
+use op_editor_ui::{Color, Point2D, Rect, RenderBackend};
+use op_host_native::{DecodedImageStore, WgpuDesktopRenderer};
 
 fn main() {
     let out = std::env::args().nth(1).expect("preview output directory");
@@ -16,24 +19,26 @@ fn main() {
         let node = &scene.active_page().unwrap().children[0];
         let bounds = node.aggregate_bounds();
         let size = Point2D::new(bounds.size.x * scale, bounds.size.y * scale);
-        let mut surface =
-            skia_safe::surfaces::raster_n32_premul((size.x as i32, size.y as i32)).unwrap();
-        let mut backend = NativeBackend::with_dpi(1.0);
+        let w = (size.x.round() as u32).max(1);
+        let h = (size.y.round() as u32).max(1);
+        let mut renderer = WgpuDesktopRenderer::new_headless(w, h, 1.0).unwrap();
+        let mut store = DecodedImageStore::new();
+        let mut rgba = Vec::new();
         for _ in 0..6 {
-            surface.canvas().clear(skia_safe::Color::WHITE);
-            let mut frame = NativeFrameBackend::new(&mut backend, surface.canvas());
-            canvas_viewport_paint::paint_node(
-                &mut PaintCx {
-                    backend: &mut frame,
-                },
-                node,
-                Point2D::new(-bounds.origin.x * scale, -bounds.origin.y * scale),
-                scale,
-                Rect {
-                    origin: Point2D::ZERO,
-                    size,
-                },
-            );
+            rgba = renderer
+                .paint_to_rgba8_with_clear(Color::WHITE, |frame: &mut dyn RenderBackend| {
+                    canvas_viewport_paint::paint_node(
+                        &mut PaintCx { backend: frame },
+                        node,
+                        Point2D::new(-bounds.origin.x * scale, -bounds.origin.y * scale),
+                        scale,
+                        Rect {
+                            origin: Point2D::ZERO,
+                            size,
+                        },
+                    );
+                })
+                .unwrap();
             for pending in
                 op_editor_ui::widgets::canvas_viewport_image::take_pending_decodes(usize::MAX)
             {
@@ -43,17 +48,21 @@ fn main() {
                             op_host_native::decode_raster_capped(&bytes, pending.max_edge_px)
                         })
                 {
-                    backend.install_raster_image(pending.id, image, covers);
+                    store.install_raster_image(pending.id, image, covers);
                     op_editor_ui::widgets::canvas_viewport_image::mark_decode_done(pending.id);
                 }
             }
         }
-        let bytes = surface
-            .image_snapshot()
-            .encode(None, skia_safe::EncodedImageFormat::JPEG, 92)
+        let img = image::RgbaImage::from_raw(w, h, rgba).expect("valid RGBA image");
+        let rgb = image::DynamicImage::ImageRgba8(img).to_rgb8();
+        let mut jpeg = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 92);
+        encoder
+            .encode_image(&image::DynamicImage::ImageRgb8(rgb))
             .unwrap();
+        let _ = Cursor::new(&jpeg);
         let path = format!("{out}/{id}-single.jpg");
-        std::fs::write(&path, bytes.as_bytes()).unwrap();
+        std::fs::write(&path, &jpeg).unwrap();
         println!("Baked {path}: {}x{}", size.x, size.y);
     }
 }

@@ -26,7 +26,7 @@ use worker_control::CancellationToken;
 #[cfg(test)]
 mod cancellation_tests;
 
-/// Successful Skia-free worker output. `LayoutScene` stays on the UI thread.
+/// Successful background worker output. `LayoutScene` stays on the UI thread.
 pub struct PreparedImport {
     pub state: EditorState,
     pub warnings: Vec<String>,
@@ -373,7 +373,7 @@ where
         prepared.state.mark_document_changed();
     }
     // Swap in the parsed state. The worker deliberately did not build a
-    // LayoutScene because that touches Skia / FontMgr and can block the
+    // LayoutScene because font shaping / layout work can block the
     // main-thread progress overlay.
     if !host.install_imported_state_with_drop_hook(prepared.state, || {
         crate::heap_pressure::schedule_relief("Figma replaced-document drop");

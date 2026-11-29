@@ -6,9 +6,8 @@
 //! together; `paint.rs` keeps only the call sites that fix their Z-order.
 
 use super::WidgetHostNative;
-use crate::backend::NativeFrameBackend;
 use op_editor_ui::widgets::{ExportQuickMenu, PaintCx, TopBar, Widget};
-use op_editor_ui::{Point2D, Rect};
+use op_editor_ui::{Point2D, Rect, RenderBackend};
 
 impl WidgetHostNative {
     /// Hover tooltip for whichever TopBar chrome button has been dwelt
@@ -16,14 +15,12 @@ impl WidgetHostNative {
     /// nothing at all for a button whose own menu is already open.
     pub(in crate::widget_host) fn paint_top_bar_tooltip_overlay(
         &self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         top_bar: &TopBar,
         top_bar_rect: Rect,
         viewport_width: f32,
     ) {
-        let mut cx = PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = PaintCx { backend: frame };
         op_editor_ui::widgets::top_bar_tooltip::paint_top_bar_tooltip(
             &mut cx,
             &self.editor_state.editor_ui,
@@ -37,7 +34,7 @@ impl WidgetHostNative {
     /// File-menu dropdown — anchored under the TopBar folder+chevron button.
     pub(in crate::widget_host) fn paint_file_menu_overlay(
         &self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
     ) {
         use op_editor_ui::widgets::file_menu::FileMenu;
@@ -60,23 +57,19 @@ impl WidgetHostNative {
         let menu = FileMenu::from_editor_ui(&self.editor_state.editor_ui, now_secs)
             .with_selected_frames(selected_frames);
         let menu_rect = menu.rect_at(anchor);
-        let mut cx = PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = PaintCx { backend: frame };
         menu.paint(&mut cx, menu_rect);
     }
 
     /// Export quick menu — anchored under the TopBar download button.
     pub(in crate::widget_host) fn paint_export_quick_menu_overlay(
         &self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
     ) {
         let menu_rect = self.export_quick_menu_rect(viewport_width);
         let menu = ExportQuickMenu::for_editor_ui(&self.editor_state.editor_ui);
-        let mut cx = PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = PaintCx { backend: frame };
         menu.paint(&mut cx, menu_rect);
     }
 }

@@ -82,7 +82,13 @@ pub fn value_for_focus(radii: [f32; 4], focus: PropertyFocus) -> Option<f32> {
 
 pub fn paint_toggle(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, expanded: bool) {
     if expanded {
-        cx.backend.fill_round_rect(rect, 6.0, theme.accent);
+        crate::widgets::property_panel_inputs::paint_surface_pill(
+            cx,
+            theme,
+            rect,
+            6.0,
+            theme.accent,
+        );
     }
     draw_icon(
         cx.backend,

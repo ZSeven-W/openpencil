@@ -15,7 +15,7 @@ use super::scene_template_panel::{
 };
 use crate::Rect;
 
-const TOUCH_TARGET: f32 = 44.0;
+const TOUCH_TARGET: f32 = jian_kit::TOUCH_MIN_HIT_TARGET_PX;
 const TOUCH_CONTROL_H: f32 = 48.0;
 const TOUCH_TAB_ROW_H: f32 = 60.0;
 const TOUCH_SEARCH_ROW_H: f32 = 60.0;

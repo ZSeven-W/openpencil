@@ -2,11 +2,11 @@
 //!
 //! User-imported `.ttf` / `.otf` faces live under `<config>/fonts/` next to a
 //! small `index.json`. On startup [`FontStore::rescan_and_register`]
-//! re-registers every stored face with `jian-skia` so an imported family
+//! re-registers every stored face with `jian-text` so an imported family
 //! survives a restart; [`FontStore::import`] validates + copies a new file in
 //! and registers it; [`FontStore::remove`] drops a whole family from both disk
 //! and the live registry. The in-memory registry + generation-aware
-//! invalidation live in `jian-skia`; this module only owns the disk side.
+//! invalidation live in `jian-text`; this module only owns the disk side.
 
 use std::path::{Path, PathBuf};
 
@@ -71,7 +71,7 @@ impl FontStore {
         op_config_store::write_json_path(&self.index_path, index)
     }
 
-    /// Re-register every persisted font with `jian-skia`. A missing or
+    /// Re-register every persisted font with `jian-text`. A missing or
     /// corrupt entry is dropped from the index (and logged), never fatal — a
     /// bad file must not block startup.
     pub fn rescan_and_register(&self) {
@@ -81,8 +81,10 @@ impl FontStore {
         for entry in index.fonts {
             let path = self.dir.join(&entry.file);
             match std::fs::read(&path) {
-                Ok(bytes) => match jian_skia::register_imported_font(bytes) {
-                    Ok(_) => kept.push(entry),
+                Ok(bytes) => match jian_text::register_imported_font(bytes) {
+                    Ok(_) => {
+                        kept.push(entry);
+                    }
                     Err(err) => {
                         eprintln!(
                             "[fonts] dropping unparseable imported font {}: {err}",
@@ -118,17 +120,14 @@ impl FontStore {
     /// first would leave a live-but-unpersisted font — visible + rendered
     /// this session but gone on restart — if a disk write then failed while
     /// the caller reported the import as failed.
-    pub fn import(&self, bytes: Vec<u8>) -> Result<jian_skia::FontBlob, FontStoreError> {
+    pub fn import(&self, bytes: Vec<u8>) -> Result<jian_text::FontBlob, FontStoreError> {
         if bytes.len() > MAX_FONT_BYTES {
             return Err(FontStoreError::TooLarge { bytes: bytes.len() });
         }
         // Parse WITHOUT registering — validates the bytes and yields the
         // family/style/weight/hash the on-disk entry is keyed on.
-        let meta =
-            jian_skia::parse_imported_font_meta(&bytes).ok_or(FontStoreError::NotAFontFile)?;
+        let meta = jian_text::parse_font_meta(&bytes).map_err(|_| FontStoreError::NotAFontFile)?;
 
-        // `std::io::Error` and `jian-skia`'s error belong to code this pass
-        // does not own, so their messages ride along as text.
         let file = format!("{:016x}.ttf", meta.hash);
         std::fs::create_dir_all(&self.dir).map_err(|e| FontStoreError::CreateDir(e.to_string()))?;
         std::fs::write(self.dir.join(&file), &bytes)
@@ -165,17 +164,16 @@ impl FontStore {
             let _ = std::fs::remove_file(self.dir.join(&old));
         }
 
-        // Persistence is durable — now commit the live registration. This
-        // re-parses the same bytes, so it cannot fail after `parse_*` above
-        // succeeded, but propagate any error rather than unwrap.
-        jian_skia::register_imported_font(bytes)
-            .map_err(|e| FontStoreError::Register(e.to_string()))
+        // Persistence is durable — now commit the live registration.
+        let blob = jian_text::register_imported_font(bytes)
+            .map_err(|e| FontStoreError::Register(e.to_string()))?;
+        Ok(blob)
     }
 
     /// Remove every imported face of `family` from the live registry and disk.
     /// Returns whether anything was removed.
     pub fn remove(&self, family: &str) -> bool {
-        let removed_live = jian_skia::remove_imported_font(family);
+        let removed_live = jian_text::remove_imported_font(family).unwrap_or(false);
         let mut index = self.load_index();
         let before = index.fonts.len();
         index.fonts.retain(|e| {
@@ -194,14 +192,7 @@ impl FontStore {
     }
 }
 
-// Gated off Windows: these register fonts through skia's `FontMgr`
-// (`register_imported_font` → `FontMgr::new_from_data`, the DirectWrite
-// backend on Windows) from cargo's parallel test-worker threads. That
-// combination segfaults (STATUS_ACCESS_VIOLATION) in Windows CI. Production
-// touches fonts only from the main render thread, and macOS + Linux keep the
-// coverage. (Runs single-threaded/serially would also avoid it, but a cfg
-// gate is the least invasive.)
-#[cfg(all(test, not(target_os = "windows")))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -235,11 +226,19 @@ mod tests {
         }
     }
 
+    fn imported_family_count(family: &str) -> usize {
+        jian_text::list_imported_families()
+            .unwrap_or_default()
+            .iter()
+            .filter(|m| m.family == family)
+            .count()
+    }
+
     #[test]
     fn import_persists_registers_then_rescan_and_remove_round_trip() {
         let root = TempRoot::new();
         // Start clean in the process-global registry too.
-        jian_skia::remove_imported_font(FAMILY);
+        let _ = jian_text::remove_imported_font(FAMILY);
 
         let store = FontStore::at(&root.0);
 
@@ -253,30 +252,17 @@ mod tests {
         assert!(stored_file.exists(), "font file copied into the store");
         assert!(root.0.join(INDEX_FILE).exists(), "index written");
         assert_eq!(
-            jian_skia::list_families()
-                .iter()
-                .filter(|m| m.family == FAMILY)
-                .count(),
+            imported_family_count(FAMILY),
             1,
             "family registered in the live registry"
         );
 
         // --- rescan: a fresh store over the same dir re-registers ----------
-        jian_skia::remove_imported_font(FAMILY);
-        assert_eq!(
-            jian_skia::list_families()
-                .iter()
-                .filter(|m| m.family == FAMILY)
-                .count(),
-            0,
-            "cleared before rescan"
-        );
+        let _ = jian_text::remove_imported_font(FAMILY);
+        assert_eq!(imported_family_count(FAMILY), 0, "cleared before rescan");
         FontStore::at(&root.0).rescan_and_register();
         assert_eq!(
-            jian_skia::list_families()
-                .iter()
-                .filter(|m| m.family == FAMILY)
-                .count(),
+            imported_family_count(FAMILY),
             1,
             "rescan re-registers the persisted family"
         );
@@ -285,20 +271,14 @@ mod tests {
         assert!(store.remove(FAMILY), "remove reports a change");
         assert!(!stored_file.exists(), "font file deleted");
         assert_eq!(
-            jian_skia::list_families()
-                .iter()
-                .filter(|m| m.family == FAMILY)
-                .count(),
+            imported_family_count(FAMILY),
             0,
             "family gone from the live registry"
         );
         // Index no longer lists it, so a rescan is a no-op.
         FontStore::at(&root.0).rescan_and_register();
         assert_eq!(
-            jian_skia::list_families()
-                .iter()
-                .filter(|m| m.family == FAMILY)
-                .count(),
+            imported_family_count(FAMILY),
             0,
             "nothing to re-register after removal"
         );
@@ -340,7 +320,7 @@ mod tests {
         }
         let _cleanup = Cleanup(file_root.clone());
 
-        jian_skia::remove_imported_font(FAMILY2); // clean slate in the shared registry
+        let _ = jian_text::remove_imported_font(FAMILY2); // clean slate in the shared registry
 
         let store = FontStore::at(&file_root);
         assert!(
@@ -348,10 +328,7 @@ mod tests {
             "import into a file-rooted store must fail at the disk write"
         );
         assert_eq!(
-            jian_skia::list_families()
-                .iter()
-                .filter(|m| m.family == FAMILY2)
-                .count(),
+            imported_family_count(FAMILY2),
             0,
             "a failed persist must NOT leave the font registered in the live registry"
         );
@@ -361,11 +338,11 @@ mod tests {
     fn replacement_import_prunes_the_old_file_only_after_saving_the_index() {
         let root = TempRoot::new();
         let store = FontStore::at(&root.0);
-        jian_skia::remove_imported_font(FAMILY2);
+        let _ = jian_text::remove_imported_font(FAMILY2);
 
         // Learn FONT2's real face key so the seeded "old" entry collides on
         // (family, style, weight) and is treated as the replacement target.
-        let meta = jian_skia::parse_imported_font_meta(FONT2).expect("FONT2 parses");
+        let meta = jian_text::parse_font_meta(FONT2).expect("FONT2 parses");
         let italic = matches!(meta.style, FontStyleKind::Italic);
 
         // Seed a pre-existing persisted face pointing at a DIFFERENT file.
@@ -398,14 +375,11 @@ mod tests {
         );
         assert_eq!(store.load_index().fonts.len(), 1, "index holds one face");
         assert_eq!(
-            jian_skia::list_families()
-                .iter()
-                .filter(|m| m.family == FAMILY2)
-                .count(),
+            imported_family_count(FAMILY2),
             1,
             "exactly one live face for the replaced family"
         );
 
-        jian_skia::remove_imported_font(FAMILY2);
+        let _ = jian_text::remove_imported_font(FAMILY2);
     }
 }

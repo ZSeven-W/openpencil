@@ -3,7 +3,7 @@ use jian_ops_schema::PenDocument;
 use std::collections::BTreeMap;
 
 /// A root of `width x height` whose children are described by `fills`: each
-/// entry is `(id, w, h, sksl_len, uniforms_json)`. `uniforms_json` of `null`
+/// entry is `(id, w, h, wgsl_len, uniforms_json)`. `uniforms_json` of `null`
 /// means the fill declares none.
 fn doc_with_shaders(
     root_w: f32,
@@ -13,7 +13,7 @@ fn doc_with_shaders(
     let children: Vec<String> = fills
         .iter()
         .map(|(id, w, h, len, uniforms)| {
-            let sksl = "x".repeat(*len);
+            let wgsl = "x".repeat(*len);
             let uniforms = if uniforms.is_null() {
                 String::new()
             } else {
@@ -21,7 +21,7 @@ fn doc_with_shaders(
             };
             format!(
                 r##"{{ "type": "frame", "id": "{id}", "width": {w}, "height": {h},
-                       "fill": [{{ "type": "shader", "sksl": "{sksl}"{uniforms} }}] }}"##
+                       "fill": [{{ "type": "shader", "wgsl": "{wgsl}"{uniforms} }}] }}"##
             )
         })
         .collect();
@@ -47,6 +47,7 @@ fn shader_body(
 ) -> ShaderFillBody {
     ShaderFillBody {
         preset: preset.map(str::to_string),
+        wgsl: None,
         sksl,
         uniforms: (!uniforms.is_empty()).then_some(uniforms),
         explain: None,
@@ -198,17 +199,30 @@ fn turbulence_base_frequency_reuses_uniform_arity_warning() {
 
 #[test]
 fn unknown_preset_warns_for_authored_and_empty_fallbacks() {
-    let authored = shader_body(
+    let mut authored_wgsl = shader_body(Some("future_noise"), None, BTreeMap::new());
+    authored_wgsl.wgsl = Some(
+        "@fragment fn fs_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }".to_string(),
+    );
+    let issues = shader_issues("authored", &authored_wgsl);
+    assert_eq!(issues.len(), 1);
+    assert_eq!(
+        issues[0].reason,
+        "unknown shader preset `future_noise`; the loader falls back to the non-empty authored WGSL"
+    );
+
+    let authored_sksl = shader_body(
         Some("future_noise"),
         Some("half4 main(float2 p){ return half4(1.0); }".to_string()),
         BTreeMap::new(),
     );
-    let issues = shader_issues("authored", &authored);
-    assert_eq!(issues.len(), 1);
+    let issues = shader_issues("authored_sksl", &authored_sksl);
+    assert_eq!(issues.len(), 2);
     assert_eq!(
         issues[0].reason,
-        "unknown shader preset `future_noise`; the loader falls back to the non-empty authored SkSL"
+        "unknown shader preset `future_noise`; the loader falls back to the legacy SkSL fallback color (migrate to `wgsl`)"
     );
+    assert_eq!(issues[1].severity, IssueSeverity::Info);
+    assert!(issues[1].reason.contains("deprecated"));
 
     for sksl in [None, Some("   ".to_string())] {
         let empty = shader_body(Some("future_noise"), sksl, BTreeMap::new());
@@ -216,9 +230,69 @@ fn unknown_preset_warns_for_authored_and_empty_fallbacks() {
         assert_eq!(issues.len(), 1);
         assert_eq!(
             issues[0].reason,
-            "unknown shader preset `future_noise`; without non-empty authored SkSL this fill does not render"
+            "unknown shader preset `future_noise`; without non-empty authored WGSL this fill does not render"
         );
     }
+}
+
+#[test]
+fn deprecated_sksl_emits_migration_hint_and_preserves_round_trip() {
+    let legacy_sksl = "uniform half4 tint; half4 main(float2 p){ return tint; }";
+    let src = format!(
+        r##"{{"version":"1.0","children":[{{"type":"frame","id":"root","width":390,"height":844,"children":[{{"type":"frame","id":"hero","width":120,"height":80,"fill":[{{"type":"shader","sksl":"{legacy_sksl}"}}]}}]}}]}}"##
+    );
+    let doc: PenDocument = serde_json::from_str(&src).expect("legacy sksl doc parses");
+    let round_tripped: PenDocument =
+        serde_json::from_str(&serde_json::to_string(&doc).expect("serialize")).expect("re-parse");
+    let root = round_tripped.children.into_iter().next().expect("root");
+    let issues = detect_shader_budget(&root, DesignForm::MobileScreen);
+    assert_eq!(
+        issues.len(),
+        1,
+        "expected exactly one migration hint: {issues:?}"
+    );
+    assert_eq!(issues[0].node_id, "hero");
+    assert_eq!(issues[0].category, IssueCategory::ShaderInvalid);
+    assert_eq!(issues[0].severity, IssueSeverity::Info);
+    assert!(issues[0].suggested_value.is_null());
+    assert!(issues[0].reason.contains("sksl"));
+    assert!(issues[0].reason.contains("wgsl"));
+    assert!(issues[0].reason.contains("turbulence"));
+    // Verify legacy `sksl` source survived round-trip unmodified.
+    let hero = children(&root).first().expect("hero child");
+    assert_eq!(
+        shader_fill(hero).and_then(|s| s.sksl.as_deref()),
+        Some(legacy_sksl)
+    );
+}
+
+#[test]
+fn wgsl_with_legacy_sksl_sidecar_has_no_deprecation_hint() {
+    let mut body = shader_body(
+        None,
+        Some("half4 main(float2 p){ return half4(1.0); }".to_string()),
+        BTreeMap::new(),
+    );
+    body.wgsl = Some(
+        "@fragment fn fs_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }".to_string(),
+    );
+    assert!(
+        shader_issues("hero", &body).is_empty(),
+        "once migrated to `wgsl`, keeping a legacy `sksl` sidecar should not nag"
+    );
+}
+
+#[test]
+fn turbulence_preset_wins_over_non_empty_wgsl_without_source_size_warning() {
+    let mut body = shader_body(Some("turbulence"), None, BTreeMap::new());
+    body.wgsl = Some("x".repeat(9_000));
+    let issues = shader_issues("hero", &body);
+    assert_eq!(issues.len(), 1, "ignored WGSL must not also trip 8192");
+    assert_eq!(issues[0].severity, IssueSeverity::Warning);
+    assert_eq!(
+        issues[0].reason,
+        "shader preset `turbulence` takes precedence, so the non-empty authored WGSL is ignored"
+    );
 }
 
 #[test]

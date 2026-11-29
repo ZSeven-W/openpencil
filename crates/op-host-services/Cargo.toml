@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "OpenPencil headless host services — the GUI-free backend (serve-web daemon, MCP, AI chat/orchestration, export, persistence) shared by op-host-desktop + op-host-web-server; no winit/skia-GL"
+description = "OpenPencil headless host services — the GUI-free backend (serve-web daemon, MCP, AI chat/orchestration, pure-Rust wgpu/krilla export, persistence) shared by op-host-desktop + op-host-web-server; no winit/desktop windowing"
 
 [lib]
 name = "op_host_services"
@@ -14,8 +14,8 @@ path = "src/lib.rs"
 default = []
 # Mirrors op-host-desktop's debug-tools toggle for the MCP server.
 mcp-debug-tools = ["op-mcp/debug-tools", "op-chat-agent/mcp-debug-tools"]
-# Production release lane; forwarded by op-host-web-server.
-pinned-skia-binaries = ["skia-safe/no-compile"]
+# Pure-Rust export (now the default via op-render-export; kept as compat flag).
+pure-rust-export = ["op-render-export/pure-rust-export"]
 # Dev-only collaboration tickets for the serve-web daemon, mirroring
 # op-host-desktop's flag of the same name: links the locally built ABI-v2
 # op-auth archive (debug profile only; see op-auth-bridge/README).
@@ -102,14 +102,6 @@ signal-hook = "0.3"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 memmap2 = "0.9"
 dirs = "5"
-# Raster + PDF Skia shared with `op-render-export`, plus chat image processing
-# in this crate — NO `gl` (the headless server links no GL). Cargo keeps this
-# gl-free in the isolated `-p op-host-services` build.
-skia-safe = { version = "0.97.0", default-features = false, features = [
-  "binary-cache",
-  "textlayout",
-  "pdf",
-] }
 
 # Unix signal handling for the online daemon's controlled shutdown. Already in
 # the dependency graph transitively; named here so the SIGTERM handler can use
@@ -119,8 +111,8 @@ libc = "0.2"
 
 [dev-dependencies]
 jian-core = { path = "../../vendor/jian/crates/jian-core" }
-op-preview-core = { path = "../op-preview-core", features = ["testing", "gl-host"] }
-jian-skia = { path = "../../vendor/jian/crates/jian-skia", features = ["textlayout"] }
+op-preview-core = { path = "../op-preview-core", features = ["testing", "desktop-host"] }
+png = "0.18"
 # Controlled collaboration fixtures so the collab_state tests can drive the
 # real begin -> install -> reject/fail path instead of asserting on a
 # hand-built outcome value. Dev-only: the normal dependency above (line 53)

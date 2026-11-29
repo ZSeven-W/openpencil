@@ -44,23 +44,17 @@ fn raster_format_quality_matches_ts() {
     assert_eq!(RasterFormat::Webp.quality(), 92);
 }
 
-#[cfg(any(target_os = "ios", target_os = "android"))]
 #[test]
-fn mobile_safe_build_rejects_webp_at_the_public_boundary() {
-    let scene = scene_with(vec![filled_rect("n10", 0.0, 0.0, 10.0, 10.0, Color::BLACK)]);
-    let error = render_page_raster_bytes(
+fn pure_rust_webp_export_succeeds_across_all_platforms() {
+    let scene = scene_with(vec![filled_rect("n10", 0.0, 0.0, 16.0, 16.0, Color::BLACK)]);
+    let bytes = render_page_raster_bytes(
         scene.active_page().expect("active page"),
         RasterFormat::Webp,
         1.0,
     )
-    .expect_err("mobile Skia cache omits WebP");
-    assert_eq!(error, ExportError::UnsupportedFormat { format: "WEBP" });
-}
-
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
-#[test]
-fn desktop_webp_is_not_blocked_by_the_mobile_capability_gate() {
-    assert!(RasterFormat::Webp.ensure_supported().is_ok());
+    .expect("pure-Rust zenwebp works on all platforms");
+    assert_eq!(&bytes[0..4], b"RIFF");
+    assert_eq!(&bytes[8..12], b"WEBP");
 }
 
 #[test]
@@ -341,26 +335,7 @@ fn export_node_raster_paints_icon_font_glyphs() {
     assert!(res.is_ok(), "export_node_raster icon failed: {res:?}");
 
     let bytes = std::fs::read(&tmp).unwrap();
-    let image = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&bytes))
-        .expect("decode exported icon PNG");
-    let width = image.width();
-    let height = image.height();
-    let info = skia_safe::ImageInfo::new(
-        (width, height),
-        skia_safe::ColorType::RGBA8888,
-        skia_safe::AlphaType::Unpremul,
-        None,
-    );
-    let stride = width as usize * 4;
-    let mut pixels = vec![0u8; stride * height as usize];
-    let ok = image.read_pixels(
-        &info,
-        pixels.as_mut_slice(),
-        stride,
-        (0, 0),
-        skia_safe::image::CachingHint::Allow,
-    );
-    assert!(ok, "read exported icon pixels");
+    let (_, _, pixels) = decode_rgba(&bytes);
     let painted = pixels.chunks_exact(4).filter(|rgba| rgba[3] > 0).count();
     assert!(
         painted > 20,
@@ -477,27 +452,20 @@ fn visible_pixel_count(bytes: &[u8]) -> usize {
 
 /// Decode an exported PNG into `(width, height, unpremul RGBA bytes)`.
 fn decode_rgba(bytes: &[u8]) -> (i32, i32, Vec<u8>) {
-    let image = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(bytes))
-        .expect("decode exported PNG");
-    let width = image.width();
-    let height = image.height();
-    let info = skia_safe::ImageInfo::new(
-        (width, height),
-        skia_safe::ColorType::RGBA8888,
-        skia_safe::AlphaType::Unpremul,
-        None,
-    );
-    let stride = width as usize * 4;
-    let mut pixels = vec![0u8; stride * height as usize];
-    let ok = image.read_pixels(
-        &info,
-        pixels.as_mut_slice(),
-        stride,
-        (0, 0),
-        skia_safe::image::CachingHint::Allow,
-    );
-    assert!(ok, "read exported PNG pixels");
-    (width, height, pixels)
+    let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    let mut reader = decoder.read_info().expect("read exported PNG info");
+    let mut buf = vec![0u8; reader.output_buffer_size().expect("PNG buffer size")];
+    let info = reader.next_frame(&mut buf).expect("decode exported PNG");
+    let data = &buf[..info.buffer_size()];
+    let pixels = match info.color_type {
+        png::ColorType::Rgba => data.to_vec(),
+        png::ColorType::Rgb => data
+            .chunks_exact(3)
+            .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 255])
+            .collect(),
+        other => panic!("unexpected exported PNG color type {other:?}"),
+    };
+    (info.width as i32, info.height as i32, pixels)
 }
 
 /// One RGBA pixel at `(x, y)` from a `decode_rgba` result.
@@ -510,17 +478,16 @@ fn pixel_at(decoded: &(i32, i32, Vec<u8>), x: i32, y: i32) -> [u8; 4] {
 
 /// Encode a `w`×`h` solid-colour PNG and wrap it as a `data:` URL —
 /// fixture bytes generated at test time so they can't rot.
-fn solid_png_data_url(w: i32, h: i32, color: skia_safe::Color) -> String {
+fn solid_png_data_url(w: i32, h: i32, rgba: [u8; 4]) -> String {
     use base64::Engine as _;
-    let mut surface = skia_safe::surfaces::raster_n32_premul((w, h)).expect("fixture surface");
-    surface.canvas().clear(color);
-    let image = surface.image_snapshot();
-    let data = image
-        .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-        .expect("encode fixture PNG");
+    let mut pixels = Vec::with_capacity(w as usize * h as usize * 4);
+    for _ in 0..(w as usize * h as usize) {
+        pixels.extend_from_slice(&rgba);
+    }
+    let data = encode_png_rgba8(&pixels, w as u32, h as u32).expect("encode fixture PNG");
     format!(
         "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(data.as_bytes())
+        base64::engine::general_purpose::STANDARD.encode(&data)
     )
 }
 
@@ -533,7 +500,7 @@ fn solid_png_data_url(w: i32, h: i32, color: skia_safe::Color) -> String {
 fn export_renders_data_url_image_bitmaps() {
     let mut node = SceneNode::leaf("img", NodeKind::Rect);
     node.bounds = Rect::xywh(0.0, 0.0, 20.0, 20.0);
-    node.image_src = Some(solid_png_data_url(4, 4, skia_safe::Color::RED).into());
+    node.image_src = Some(solid_png_data_url(4, 4, [255, 0, 0, 255]).into());
     // Loader placeholder fill — must NOT win over the bitmap.
     node.fill = Some(Color {
         r: 0.85,
@@ -570,7 +537,7 @@ fn export_recovers_an_image_stolen_by_a_concurrent_decode_pump() {
         mark_decode_done, note_pending_decode, take_pending_decodes,
     };
 
-    let src = solid_png_data_url(4, 4, skia_safe::Color::BLUE);
+    let src = solid_png_data_url(4, 4, [0, 0, 255, 255]);
     let id = stable_image_source_id(&src);
 
     // Become the thief: make the id in flight BEFORE the export starts.
@@ -694,12 +661,12 @@ fn export_clip_content_trims_child_overflow() {
 #[test]
 fn render_raster_bytes_rejects_oversized_outputs() {
     // Per-side cap (width).
-    let err = render_raster_bytes(
+    let err = render_nodes_raster_bytes(
         Rect::xywh(0.0, 0.0, 20_000.0, 10.0),
+        &[],
         RasterFormat::Png,
         1.0,
         0.0,
-        |_| {},
     )
     .unwrap_err();
     // Typed reason AND the exact sentence: the wording ships to the model
@@ -709,23 +676,23 @@ fn render_raster_bytes_rejects_oversized_outputs() {
     assert!(err.to_string().contains("exceeds the size cap"), "{err}");
     // Total-pixel cap with both sides under the per-side cap:
     // 10 000 × 10 000 = 100 MPx > 64 MPx.
-    let err = render_raster_bytes(
+    let err = render_nodes_raster_bytes(
         Rect::xywh(0.0, 0.0, 10_000.0, 10_000.0),
+        &[],
         RasterFormat::Png,
         1.0,
         0.0,
-        |_| {},
     )
     .unwrap_err();
     assert!(matches!(err, ExportError::OutputTooLarge { .. }), "{err:?}");
     assert!(err.to_string().contains("exceeds the size cap"), "{err}");
     // Sanity: a normal surface still renders.
-    assert!(render_raster_bytes(
+    assert!(render_nodes_raster_bytes(
         Rect::xywh(0.0, 0.0, 64.0, 64.0),
+        &[],
         RasterFormat::Png,
         1.0,
         0.0,
-        |_| {},
     )
     .is_ok());
 }
@@ -768,10 +735,7 @@ fn export_paints_styled_text_runs_with_decorations() {
     // backend metric the shared painter uses so this test tracks the
     // ascent-based baseline instead of the retired `top + font_size`
     // heuristic.
-    let baseline = {
-        let mut metric_backend = op_host_native::NativeBackend::with_dpi(1.0);
-        metric_backend.text_ascent_family(20.0, "", 700)
-    };
+    let baseline = jian_render::JianTextEngine::new().text_ascent_family(20.0, "", 700);
     let band_y0 = (baseline + 0.12 * 20.0).floor() as i32 - 1;
     let mut painted_in_band = 0;
     for y in band_y0..(band_y0 + 3) {

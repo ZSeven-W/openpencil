@@ -51,7 +51,7 @@ pub(super) fn serve_document_sync<S: std::io::Read + std::io::Write>(
             ),
         };
     }
-    // Load OFF the UI thread (parse only — no skia; layout runs at paint) so a
+    // Load OFF the UI thread (parse only — no GPU raster; layout runs at paint) so a
     // large document never pins the UI thread or holds the lock during the
     // parse. A load failure is a client fault → 400, like the TS validation
     // 400s in `document.post.ts`.

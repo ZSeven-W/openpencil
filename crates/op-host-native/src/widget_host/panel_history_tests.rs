@@ -369,7 +369,7 @@ fn context_menu_group_selection_is_undoable() {
     assert_eq!(host.editor_state().active_children().len(), 2);
 }
 
-#[cfg(feature = "gl-host")]
+#[cfg(feature = "desktop-host")]
 #[test]
 fn context_menu_boolean_union_is_undoable() {
     // TS boolean rows push history explicitly before swapping the

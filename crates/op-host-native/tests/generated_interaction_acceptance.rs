@@ -1,10 +1,10 @@
 //! Opt-in acceptance of an unedited AI-generated document through native input and paint.
-#![cfg(all(feature = "gl-host", feature = "testing", target_os = "macos"))]
+#![cfg(all(feature = "desktop-host", feature = "testing", target_os = "macos"))]
 
 use jian_core::gesture::pointer::{Modifiers, PointerKind, PointerPhase};
 use op_editor_core::EditorState;
 use op_editor_ui::{Point2D, Rect};
-use op_host_native::{NativeBackend, NativeFrameBackend, PreviewSession, WidgetHostNative};
+use op_host_native::{encode_rgba8_to_png, PreviewSession, WgpuDesktopRenderer, WidgetHostNative};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::PathBuf, rc::Rc};
 
@@ -49,7 +49,7 @@ impl Replay {
             0,
             false,
             false,
-            Rc::new(jian_skia::SkiaMeasure::new()),
+            Rc::new(op_pen_loader::JianTextMeasure::new()),
             0,
         )
         .unwrap();
@@ -113,16 +113,9 @@ impl Replay {
     }
 
     fn paint(&mut self) -> Vec<u8> {
-        let mut surface = skia_safe::surfaces::raster_n32_premul((W as i32, H as i32)).unwrap();
-        let mut backend = NativeBackend::with_dpi(1.0);
-        let mut frame = NativeFrameBackend::new(&mut backend, surface.canvas());
-        self.host.paint(&mut frame, W, H);
-        surface
-            .image_snapshot()
-            .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-            .unwrap()
-            .as_bytes()
-            .to_vec()
+        let mut renderer = WgpuDesktopRenderer::new_headless(W as u32, H as u32, 1.0).unwrap();
+        let rgba = renderer.paint_host_to_rgba8(&mut self.host).unwrap();
+        encode_rgba8_to_png(&rgba, W as u32, H as u32).unwrap()
     }
 
     fn capture(&mut self, label: &str) -> Vec<u8> {

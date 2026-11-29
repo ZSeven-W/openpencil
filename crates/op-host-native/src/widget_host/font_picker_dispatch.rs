@@ -216,12 +216,12 @@ impl WidgetHostNative {
     /// when they are hidden from raw enumeration.
     pub(in crate::widget_host) fn ensure_system_fonts_loaded(&mut self) {
         if !self.editor_state.editor_ui.system_fonts_loaded {
-            let bundled_families = jian_skia::list_bundled_families();
+            let bundled_families = jian_text::list_bundled_families().unwrap_or_default();
             let bundled: std::collections::HashSet<String> = bundled_families
                 .iter()
                 .map(|family| family.to_lowercase())
                 .collect();
-            let mut families = crate::backend::enumerate_system_font_families();
+            let mut families = crate::enumerate_system_font_families();
             families.retain(|f| !bundled.contains(&f.to_lowercase()));
             families.sort_by_key(|a| a.to_lowercase());
             families.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
@@ -240,17 +240,15 @@ impl WidgetHostNative {
         let families = with_resolvable_document_system_families(
             &self.editor_state,
             current,
-            crate::backend::resolvable_system_font_families,
+            crate::resolvable_system_font_families,
         );
         self.editor_state.editor_ui.system_font_families = std::sync::Arc::new(families);
     }
 
-    /// Rebuild the imported-font snapshot from the live `jian-skia`
-    /// registry (call after an import / remove lands). Threads the
-    /// families into `editor_ui` exactly like `system_font_families`;
-    /// the picker paints them in the Imported group.
+    /// Rebuild the imported-font snapshot from the live `jian-text` registry.
     pub fn refresh_imported_fonts(&mut self) {
-        let families: Vec<String> = jian_skia::list_families()
+        let families: Vec<String> = jian_text::list_imported_families()
+            .unwrap_or_default()
             .into_iter()
             .map(|m| m.family)
             .collect();
@@ -390,20 +388,16 @@ impl WidgetHostNative {
             return false;
         };
         let rect = self.property_rect(viewport_width, viewport_height);
-        let point = Point2D::new(x, y);
-        if !panel.font_picker_contains(rect, point) {
+        let Some(dirty) = op_editor_ui::widgets::scroll_flow::scroll_font_picker(
+            &mut self.editor_state,
+            &panel,
+            rect,
+            Point2D::new(x, y),
+            delta_y,
+        ) else {
             return false;
-        }
-        let max = panel.font_picker_max_scroll(rect);
-        let ui = &mut self.editor_state.editor_ui;
-        // A positive delta means the content travelled down (the reader
-        // moved up), so the offset shrinks — the one convention every
-        // other scroll surface in both hosts uses.
-        let next = (ui.font_picker.scroll.offset - delta_y).clamp(0.0, max);
-        if next != ui.font_picker.scroll.offset {
-            ui.font_picker.scroll.offset = next;
-            ui.font_picker.hover = None;
-            ui.font_picker_import_hover = false;
+        };
+        if dirty {
             self.mark_dirty();
         }
         true

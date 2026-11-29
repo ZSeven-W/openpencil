@@ -27,10 +27,12 @@ use op_editor_core::editor_ui_state::EditorUiState;
 use op_editor_core::EditorState;
 
 use crate::theme::Theme;
+use crate::widgets::button::paint_kit_surface;
 use crate::widgets::editor_state_ext::theme_for;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::{text_metrics, PaintCx};
 use crate::{Point2D, Rect, TextLayout};
+use jian_kit::ToastKind;
 
 /// Banner height. Sized for one line of 12 pt chrome text with the same
 /// optical padding the tooltip uses, scaled up.
@@ -164,23 +166,32 @@ impl<'a> EditorToast<'a> {
         EditorToastHit::Inside
     }
 
-    /// Surface + message + dismiss cross.
+    /// Map this toast's severity onto [`jian_kit::ToastKind`].
+    pub const fn kit_kind(&self) -> ToastKind {
+        match self.level() {
+            EditorToastLevel::Info => ToastKind::Info,
+            EditorToastLevel::Warn => ToastKind::Warning,
+        }
+    }
+
+    /// Surface + message + dismiss cross painted through `jian-kit`'s
+    /// `paint_element_into` bridge.
     pub fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
         let theme = &self.theme;
-        // `popover` rather than `card`: the banner floats over the canvas
-        // rather than sitting in the chrome, and popover is the surface every
-        // other floating notice in the editor already uses.
-        cx.backend
-            .fill_round_rect(rect, TOAST_RADIUS, theme.popover);
-        // The level shows in the border, not the fill. A fully tinted banner
-        // reads as an error state; a tinted edge marks urgency while keeping
-        // the sentence on the same readable surface as every other notice.
-        let border = match self.level() {
-            EditorToastLevel::Info => theme.border,
-            EditorToastLevel::Warn => theme.status_warning,
+        let border = match self.kit_kind() {
+            ToastKind::Warning => theme.status_warning,
+            ToastKind::Error => theme.destructive,
+            ToastKind::Success => theme.status_success,
+            ToastKind::Info => theme.border,
         };
-        cx.backend
-            .stroke_round_rect(rect, TOAST_RADIUS, border, 1.0);
+        paint_kit_surface(
+            cx.backend,
+            theme,
+            rect,
+            TOAST_RADIUS,
+            Some(theme.popover),
+            Some((border, 1.0)),
+        );
 
         let baseline_y = jian_widgets::centered_text_baseline_y(rect, TOAST_FONT_SIZE);
         let text = TextLayout::single_run(

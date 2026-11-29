@@ -168,11 +168,11 @@ fn fetch_remote_image_blocking(url: &str) -> Result<Vec<u8>, AssetFetchError> {
     })
 }
 
-/// Magic-byte sniff for the codecs skia decodes (PNG / JPEG / GIF /
-/// WebP / BMP) — used when the server omits an `image/*` content type.
-/// SVG markup is also accepted: it has no magic bytes, and the painter's
-/// byte-cache seam rasterizes it to PNG before skia ever sees it, so
-/// rejecting it here is what kept every remote `.svg` a placeholder.
+/// Magic-byte sniff for the raster codecs decoded by the pure-Rust `image`
+/// crate (PNG / JPEG / GIF / WebP / BMP) — used when the server omits an
+/// `image/*` content type. SVG markup is also accepted: it has no magic bytes,
+/// and the painter's byte-cache seam rasterizes it to RGBA/PNG before GPU
+/// upload, so rejecting it here is what kept every remote `.svg` a placeholder.
 fn looks_like_image(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x89PNG\r\n\x1a\n")
         || bytes.starts_with(&[0xFF, 0xD8, 0xFF])

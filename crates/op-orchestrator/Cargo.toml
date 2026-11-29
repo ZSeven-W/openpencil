@@ -16,7 +16,7 @@ op-ai-skills = { path = "../op-ai-skills" }
 # Real jian flex layout (resolved absolute rects) for geometry-driven structural
 # validation — the deterministic analogue of Pencil's per-batch snapshot_layout.
 # Already in the dep tree via op-mcp; direct dep makes `editor_state_to_layout_scene`
-# callable. Default features (skia-measure) match op-mcp's snapshot_layout.
+# callable. Default features (`jian-text-measure`) match op-mcp's snapshot_layout.
 op-pen-loader = { path = "../op-pen-loader" }
 op-image-enrich = { path = "../op-image-enrich", features = ["pixels"] }
 jian-scene = { path = "../../vendor/jian/crates/jian-scene" }
@@ -33,7 +33,6 @@ tracing = { workspace = true }
 tokio = { version = "1", features = ["sync", "rt", "macros"] }
 
 [dev-dependencies]
-jian-skia = { path = "../../vendor/jian/crates/jian-skia" }
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { workspace = true, features = ["derive"] }
@@ -41,3 +40,9 @@ serde_json = { workspace = true }
 # End-to-end proof that an extracted brand kit feeds the generation binding
 # path (seed keeps it, literal brand hexes bind to it).
 op-brand = { path = "../op-brand" }
+
+[features]
+default = []
+# Forward pure-Rust `jian-text` measurement to `op-pen-loader` so orchestrator
+# callers and dual-run verification can activate `JianTextMeasure` via the seam.
+jian-text-measure = ["op-pen-loader/jian-text-measure"]

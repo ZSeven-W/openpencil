@@ -6,11 +6,9 @@
 use super::*;
 
 impl WidgetHostNative {
-    /// Run a path boolean op on the active selection (Union /
-    /// Subtract / Intersect / Exclude). Backed by skia's `Path::op`.
-    /// Returns true when the op committed (≥ 2 Path nodes were
-    /// selected + the result yielded a non-empty polyline).
-    #[cfg(feature = "gl-host")]
+    /// Run a path boolean op on the active selection (Union / Subtract /
+    /// Intersect / Exclude) via our pure-Rust polygon boolean engine.
+    #[cfg(feature = "desktop-host")]
     pub fn apply_boolean_op(&mut self, op: op_editor_core::BooleanOp) -> bool {
         // Codex stop-gate: boolean op shortcuts (Cmd+Alt+U/S/I/X)
         // mutate the document — commit any pending variable-row

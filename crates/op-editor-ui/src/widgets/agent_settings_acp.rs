@@ -7,7 +7,8 @@ use crate::widgets::agent_settings_acp_helpers::{
 use crate::widgets::agent_settings_acp_presets as acp_presets;
 use crate::widgets::agent_settings_caret::settings_input_text;
 use crate::widgets::agent_settings_form_actions::{
-    cancel_button_rect, paint_form_actions, save_button_rect,
+    cancel_button_rect, paint_form_actions, paint_settings_kit_box, paint_settings_kit_button,
+    save_button_rect,
 };
 use crate::widgets::agent_settings_header_action::{
     fit_header_copy, header_action_rect, header_action_text_baseline_y, header_action_text_x,
@@ -18,14 +19,13 @@ use crate::widgets::agent_settings_rows::{
     fit_text, paint_row_hairline, paint_row_label_above_status_at, paint_row_status_line_at_fitted,
     paint_section_title, row_text_budget, ROW_LABEL_BASELINE, ROW_LABEL_FONT,
 };
-use crate::widgets::button::{paint_ghost_button_feedback, tokens_from_theme};
+use crate::widgets::button::paint_ghost_button_feedback;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::settings_form::{self, draw_text, ellipsize, paint_action};
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
-use jian_widgets::components::button::{Button, ButtonVariant};
-use jian_widgets::components::card::Card;
+use jian_kit::ButtonVariant;
 use op_editor_core::agent_settings::{
     AcpAgentConfig, AcpAgentConnectPhase, AcpAgentField, AcpConnectionType, AgentSettings,
     SettingsFocus,
@@ -409,12 +409,7 @@ fn paint_acp_form(
     card: Rect,
     now_ms: u64,
 ) {
-    Card {
-        fill: Some(theme.muted),
-        border: Some(theme.border),
-        radius: 10.0,
-    }
-    .paint(cx.backend, card, &tokens_from_theme(theme));
+    paint_settings_kit_box(cx, theme, card, 10.0, Some(theme.muted), Some(theme.border));
     draw_text(
         cx,
         t_settings(ui, "acp.connectionType"),
@@ -480,23 +475,24 @@ fn paint_connection_button(
     let connected = settings.acp_agent_verified_connected(&agent.id);
     let enabled = !probing && (agent.ready() || connected);
     if connected {
-        cx.backend.fill_round_rect(btn, 6.0, theme.muted);
-        cx.backend.stroke_round_rect(btn, 6.0, theme.border, 1.0);
+        paint_settings_kit_box(cx, theme, btn, 6.0, Some(theme.muted), Some(theme.border));
     } else {
-        Button {
-            label: "",
-            icon_paths: None,
-            variant: if enabled {
+        paint_settings_kit_button(
+            cx,
+            theme,
+            btn,
+            "",
+            if enabled {
                 ButtonVariant::Primary
             } else {
                 ButtonVariant::Outline
             },
-            enabled: true,
-            hovered: !enabled,
-            pressed: false,
-            font_size: 12.0,
-        }
-        .paint(cx.backend, btn, &tokens_from_theme(theme));
+            true,
+            !enabled,
+            false,
+            12.0,
+            false,
+        );
     }
     if ui.button_pressed(ButtonPressTarget::AgentSettings(
         AgentSettingsButton::AcpConnection(index),
@@ -610,8 +606,7 @@ fn paint_connection_type_badge(
     card: Rect,
 ) {
     let r = connection_type_rect(card);
-    cx.backend.fill_round_rect(r, 6.0, theme.card);
-    cx.backend.stroke_round_rect(r, 6.0, theme.border, 1.0);
+    paint_settings_kit_box(cx, theme, r, 6.0, Some(theme.card), Some(theme.border));
     let kind = agent.connection_type;
     let label = connection_type_label(ui, kind);
     let icon = match kind {

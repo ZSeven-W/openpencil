@@ -178,22 +178,10 @@ grep -Fq 'must use file://C:/... form' "$temporary/windows-leading-slash.log" ||
 }
 
 verify_pattern="\"\$repo_root/tools/pinned-release-tools.sh\" verify-skia"
-verify_args="    desktop \"\$release_target\" \"\$SKIA_BINARIES_URL\""
-build_pattern="    cargo build \\"
-[[ $(grep -Fc "$verify_pattern" "$release_builder") -eq 1 ]] || {
-    printf 'error: Rust release build must invoke staged Skia verification once\n' >&2
+if grep -Fq "$verify_pattern" "$release_builder"; then
+    printf 'error: pure-Rust wgpu release build must not invoke staged Skia verification\n' >&2
     exit 1
-}
-grep -Fxq "$verify_args" "$release_builder" || {
-    printf 'error: Rust release build does not verify its exact target and Skia URL\n' >&2
-    exit 1
-}
-verify_line=$(grep -nF "$verify_pattern" "$release_builder" | cut -d: -f1)
-build_line=$(grep -nF "$build_pattern" "$release_builder" | cut -d: -f1)
-[[ -n $verify_line && -n $build_line && $((build_line - verify_line)) -eq 4 ]] || {
-    printf 'error: Rust release build does not verify staged Skia before Cargo\n' >&2
-    exit 1
-}
+fi
 
 for target_digest in \
     aarch64-apple-darwin=c4c5d5059ab9226aaf3d5337a8fd42ef0e42e9fe3cbc3c8da4310b4a3a1e4254 \

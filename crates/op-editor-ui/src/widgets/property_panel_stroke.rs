@@ -240,19 +240,24 @@ fn paint_stroke_main_row(
         size: Point2D::new(usable_w - width_w - width_gap - variable_w, INPUT_HEIGHT),
     };
     let hex_focused = edit.focus == Some(PropertyFocus::StrokeHex);
-    cx.backend
-        .fill_round_rect(hex_rect, INPUT_RADIUS, theme.muted);
-    if hex_focused && stroke_variable_ref.is_none() {
-        cx.backend
-            .stroke_round_rect(hex_rect, INPUT_RADIUS, theme.primary, 1.5);
-    }
-    cx.backend.fill_round_rect(
+    crate::widgets::property_panel_inputs::paint_input_box(
+        cx,
+        theme,
+        hex_rect,
+        INPUT_RADIUS,
+        theme.muted,
+        (hex_focused && stroke_variable_ref.is_none()).then_some((theme.primary, 1.5)),
+    );
+    crate::widgets::property_panel_inputs::paint_color_swatch(
+        cx,
+        theme,
         Rect {
             origin: Point2D::new(hex_rect.origin.x + 6.0, hex_rect.origin.y + 7.0),
             size: Point2D::new(16.0, 16.0),
         },
         3.0,
         stroke_color,
+        None,
     );
     paint_stroke_hex_text(cx, theme, edit, stroke_variable_ref, stroke_color, hex_rect);
     if show_variable_button {

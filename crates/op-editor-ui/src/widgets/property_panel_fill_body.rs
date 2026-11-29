@@ -52,13 +52,17 @@ pub(crate) fn paint_fill_solid_body(
         origin: Point2D::new(x + PAD_X, y),
         size: Point2D::new(usable_w - variable_w, INPUT_HEIGHT),
     };
-    cx.backend
-        .fill_round_rect(hex_rect, INPUT_RADIUS, theme.muted);
-    if hex_focused && variable_ref.is_none() {
-        cx.backend
-            .stroke_round_rect(hex_rect, INPUT_RADIUS, theme.primary, 1.5);
-    }
-    cx.backend.fill_round_rect(
+    crate::widgets::property_panel_inputs::paint_input_box(
+        cx,
+        theme,
+        hex_rect,
+        INPUT_RADIUS,
+        theme.muted,
+        (hex_focused && variable_ref.is_none()).then_some((theme.primary, 1.5)),
+    );
+    crate::widgets::property_panel_inputs::paint_color_swatch(
+        cx,
+        theme,
         Rect {
             // Vertically centre the 16-tall swatch in the 30-tall row.
             origin: Point2D::new(hex_rect.origin.x + 6.0, hex_rect.origin.y + 7.0),
@@ -66,6 +70,7 @@ pub(crate) fn paint_fill_solid_body(
         },
         3.0,
         fill,
+        None,
     );
     let hex_x = hex_rect.origin.x + 30.0;
     let painted_hex = variable_ref.is_none()
@@ -157,12 +162,14 @@ pub(crate) fn paint_fill_gradient_body(
         };
         let angle_focus = PropertyFocus::GradientAngle;
         let angle_focused = edit.focus == Some(angle_focus);
-        cx.backend
-            .fill_round_rect(angle_rect, INPUT_RADIUS, theme.muted);
-        if angle_focused {
-            cx.backend
-                .stroke_round_rect(angle_rect, INPUT_RADIUS, theme.primary, 1.5);
-        }
+        crate::widgets::property_panel_inputs::paint_input_box(
+            cx,
+            theme,
+            angle_rect,
+            INPUT_RADIUS,
+            theme.muted,
+            angle_focused.then_some((theme.primary, 1.5)),
+        );
         let prefix = TextLayout::single_run(
             op_i18n::translate(locale, "fill.angle"),
             "system-ui",

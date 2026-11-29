@@ -138,7 +138,14 @@ pub(crate) fn paint_action_step(
 }
 
 pub(crate) fn paint_collapsible(cx: &mut PaintCx<'_>, theme: &Theme, block: &Collapsible) {
-    cx.backend.fill_round_rect(block.header, 6.0, theme.muted);
+    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+        cx,
+        theme,
+        block.header,
+        6.0,
+        Some(theme.muted),
+        None,
+    );
     let icon = if block.collapsed {
         Icon::ChevronRight
     } else {
@@ -167,8 +174,14 @@ pub(crate) fn paint_collapsible(cx: &mut PaintCx<'_>, theme: &Theme, block: &Col
         theme.muted_foreground,
     );
     if !block.collapsed && !block.lines.is_empty() {
-        cx.backend
-            .fill_round_rect(block.body, 6.0, theme.background);
+        crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+            cx,
+            theme,
+            block.body,
+            6.0,
+            Some(theme.background),
+            None,
+        );
         cx.backend.save();
         cx.backend.clip_rect(block.body);
         let mut baseline = block.body.origin.y + super::ai_chat_transcript::BUBBLE_PAD + 11.0;

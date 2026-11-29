@@ -35,11 +35,9 @@ fn home_prompt_click_and_ime_use_the_real_painted_multiline_geometry() {
         home.set_draft("Wi宽🙂第一行\n第二行\n结尾");
         let original_caret = home.input.caret();
         let input = home_layout(&host, width, height).input_box;
-        let mut backend = crate::backend::NativeBackend::with_dpi(1.0);
-        let w_advance = backend.measure_text_family("W", 14.0, "Inter");
-        let mut surface =
-            skia_safe::surfaces::raster_n32_premul((width as i32, height as i32)).unwrap();
-        let mut frame = crate::backend::NativeFrameBackend::new(&mut backend, surface.canvas());
+        let mut frame = jian_render::PainterSceneAdapter::new(width as u32, height as u32, 1.0);
+        let w_advance =
+            op_editor_ui::RenderBackend::measure_text_family(&mut frame, "W", 14.0, "Inter");
         host.paint(&mut frame, width, height);
         assert!(host.home_input_geometry.is_some());
         if compact {

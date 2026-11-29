@@ -9,8 +9,15 @@ use crate::widgets::home_surface::StudioPalette;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::workspace_surface::{work_family_label, workspace_phase_key};
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect};
+use crate::{Color, Density, Point2D, Rect, Theme};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Badge, BadgeVariant, Button, ButtonSize, Separator};
 use op_editor_core::{ReaderHit, WorkspacePhase};
+
+pub(super) fn reader_kit_theme(reader: &WorksReader<'_>) -> jian_kit::Theme {
+    Theme::for_mode(reader.ui.effective_theme_mode(), false)
+        .to_jian_kit_theme(Density::Touch, false)
+}
 
 pub(super) const SANS: &str = "system-ui";
 
@@ -111,12 +118,16 @@ fn paint_header(
 ) {
     let locale = reader.ui.locale;
     let header = layout.header;
+    let mut sep_theme = reader_kit_theme(reader);
+    sep_theme.border = palette.topbar_line;
     cx.backend.fill_rect(header, palette.topbar);
-    cx.backend.stroke_line(
-        Point2D::new(0.0, header.size.y),
-        Point2D::new(header.size.x, header.size.y),
-        palette.topbar_line,
-        1.0,
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(0.0, header.size.y, header.size.x.max(1.0), 1.0),
+        &sep_theme,
+        Separator::horizontal("works-reader-header-sep")
+            .length(header.size.x.max(1.0))
+            .theme(sep_theme),
     );
     let pressed = reader.state.reader_pressed;
     if pressed == Some(ReaderHit::Back) {
@@ -295,6 +306,17 @@ fn paint_empty_stage(
         (stage.size.x - 48.0).max(0.0),
         44.0,
     );
+    let mut badge_theme = reader_kit_theme(reader);
+    badge_theme.surface_elevated = palette.panel;
+    badge_theme.border = palette.line;
+    let _ = paint_element_into(
+        cx.backend,
+        band,
+        &badge_theme,
+        Badge::new("works-reader-empty-badge", "")
+            .variant(BadgeVariant::Default)
+            .theme(badge_theme),
+    );
     cx.backend.fill_round_rect(band, 14.0, palette.panel);
     cx.backend.stroke_round_rect(band, 14.0, palette.line, 1.0);
     let fitted = fit_text(cx, note, 13.0, band.size.x - 24.0, 500);
@@ -469,17 +491,26 @@ pub(super) fn paint_actions(
     let locale = reader.ui.locale;
     let pressed = reader.state.reader_pressed;
 
-    // 继续对话 — the secondary, outlined button with the sparkle mark.
+    // 继续对话 — the secondary, outlined button backed by `jian_kit::Button`.
     let chat = layout.continue_chat;
-    cx.backend.fill_round_rect(
+    let mut chat_theme = reader_kit_theme(reader);
+    chat_theme.radius_md = 14.0;
+    chat_theme.surface = if pressed == Some(ReaderHit::ContinueChat) {
+        palette.button_hover
+    } else {
+        palette.raised
+    };
+    chat_theme.border_strong = palette.raised_line;
+    let _ = paint_element_into(
+        cx.backend,
         chat,
-        14.0,
-        if pressed == Some(ReaderHit::ContinueChat) {
-            palette.button_hover
-        } else {
-            palette.raised
-        },
+        &chat_theme,
+        Button::new("works-reader-chat-btn", "")
+            .outline()
+            .size(ButtonSize::Md)
+            .theme(chat_theme),
     );
+    cx.backend.fill_round_rect(chat, 14.0, chat_theme.surface);
     cx.backend
         .stroke_round_rect(chat, 14.0, palette.raised_line, 1.0);
     let chat_label = op_i18n::translate(locale, "reader.continueChat");
@@ -505,7 +536,7 @@ pub(super) fn paint_actions(
         600,
     );
 
-    // 改这一页 — the primary action, disabled while a run is live.
+    // 改这一页 — the primary action backed by `jian_kit::Button`, disabled while a run is live.
     let edit = layout.edit_page;
     let enabled = reader.edit_enabled();
     let fill = if !enabled {
@@ -515,6 +546,19 @@ pub(super) fn paint_actions(
     } else {
         palette.blue
     };
+    let mut edit_theme = reader_kit_theme(reader);
+    edit_theme.radius_md = 14.0;
+    edit_theme.accent = fill;
+    let _ = paint_element_into(
+        cx.backend,
+        edit,
+        &edit_theme,
+        Button::new("works-reader-edit-btn", "")
+            .primary()
+            .disabled(!enabled)
+            .size(ButtonSize::Md)
+            .theme(edit_theme),
+    );
     cx.backend.fill_round_rect(edit, 14.0, fill);
     let ink = if enabled {
         Color::rgb_u8(0xFF, 0xFF, 0xFF)

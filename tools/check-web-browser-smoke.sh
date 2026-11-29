@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Browser smoke for the Rust CanvasKit web bundle.
+# Browser smoke for the pure-Rust wgpu (WebGPU/WebGL2) web bundle.
 #
 # Covers both browser paths:
-#   1. `/smoke/step-1b.html` — pure CanvasKit mount harness.
+#   1. `/smoke/step-1b.html` — pure wgpu web mount harness.
 #   2. `/` — daemon-served host page, including `/api/mcp/sync-reset`.
 #
 # The script intentionally uses Chrome/Chromium headless directly instead of a
 # new test dependency. The pages write `data-op-smoke="ok"` only after the wasm
-# bundle has loaded and `mount_ck()` has resolved.
+# bundle has loaded and `mount_web()` has resolved.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -180,7 +180,6 @@ BASE_URL="http://127.0.0.1:${PORT}"
 SERVER_LOG="$TMP_DIR/server.log"
 
 OPENPENCIL_WEB_BUNDLE_DIR="${OPENPENCIL_WEB_BUNDLE_DIR:-$PWD/crates/op-host-web/pkg}" \
-OPENPENCIL_CANVASKIT_DIR="${OPENPENCIL_CANVASKIT_DIR:-$PWD/crates/op-host-web/assets/canvaskit}" \
   "$SERVER_BIN" --serve-web "$PORT" --host 127.0.0.1 >"$SERVER_LOG" 2>&1 &
 SERVER_PID="$!"
 
@@ -194,15 +193,14 @@ health="$TMP_DIR/health.json"
 curl -fsS "$BASE_URL/api/mcp/server" >"$health"
 assert_contains "$health" '"mode":"web-canvas"' "daemon health should report web-canvas mode"
 curl -fsS "$BASE_URL/pkg/op_host_web.js" >/dev/null
-curl -fsS "$BASE_URL/canvaskit/canvaskit.js" >/dev/null
 curl -fsS "$BASE_URL/assets/iconify-catalog-brands.json" >/dev/null
 
 pure="$TMP_DIR/pure-smoke.html"
 chrome_dump "$BASE_URL/smoke/step-1b.html" "$pure"
-assert_contains "$pure" 'data-op-smoke="ok"' "pure CanvasKit smoke should mount"
+assert_contains "$pure" 'data-op-smoke="ok"' "pure wgpu web smoke should mount"
 
 daemon="$TMP_DIR/daemon-smoke.html"
 chrome_dump "$BASE_URL/" "$daemon"
 assert_contains "$daemon" 'data-op-smoke="ok"' "daemon host page should mount"
 
-printf 'PASS: browser smoke mounted CanvasKit via /smoke/step-1b.html and daemon /\n'
+printf 'PASS: browser smoke mounted pure-Rust wgpu web bundle via /smoke/step-1b.html and daemon /\n'

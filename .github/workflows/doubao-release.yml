@@ -1,7 +1,7 @@
 name: Release Doubao plugin packages
 
 # A release contains one JavaScript plugin package (@zseven-w/doubao-openpencil)
-# plus six platform-selective native packages. The editor wasm/CanvasKit payload
+# plus six platform-selective native packages. The pure-Rust wgpu editor wasm payload
 # is built once from the repository root, then staged into each daemon's native
 # bin/web-bundle deploy layout.
 #
@@ -200,14 +200,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p web-artifact/pkg web-artifact/canvaskit
+          mkdir -p web-artifact/pkg
           cp -R crates/op-host-web/pkg/. web-artifact/pkg/
-          cp -R crates/op-host-web/assets/canvaskit/. web-artifact/canvaskit/
           rm -f web-artifact/pkg/*.opt.wasm web-artifact/pkg/*.d.ts
           test -f web-artifact/pkg/op_host_web.js
           test -f web-artifact/pkg/op_host_web_bg.wasm
-          test -f web-artifact/canvaskit/canvaskit.js
-          test -f web-artifact/canvaskit/canvaskit.wasm
           test -f web-artifact/pkg/assets/i18n/ja.json
           test -d web-artifact/pkg/assets/scene_templates
           test -d web-artifact/pkg/assets/prompt_center_previews
@@ -298,7 +295,6 @@ jobs:
           --platform ${{ matrix.id }}
           --binary ../../target/${{ matrix.rustTarget }}/release/${{ matrix.binaryName }}
           --pkg ../../web-artifact/pkg
-          --canvaskit ../../web-artifact/canvaskit
 
       - name: Verify and smoke the self-discovering packaged daemon
         working-directory: packages/op-doubao

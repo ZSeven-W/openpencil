@@ -12,6 +12,8 @@ use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
 use jian_core::text_input::TextInputState;
+use jian_kit::{paint_element_into, Separator};
+use jian_ui::prelude::*;
 
 pub(crate) use crate::widgets::property_panel_text_input::paint_text_input_view_value;
 
@@ -171,19 +173,86 @@ pub fn paint_section_label_with_add(
     next_y
 }
 
-pub fn paint_section_divider(cx: &mut PaintCx<'_>, theme: &Theme, x: f32, y: f32, width: f32) {
-    jian_widgets::components::separator::Separator {
-        orientation: jian_widgets::components::separator::Orientation::Horizontal,
-        thickness: 1.0,
+pub(crate) fn kit_theme(theme: &Theme, touch_controls: bool) -> jian_kit::Theme {
+    let density = if touch_controls {
+        crate::Density::Touch
+    } else {
+        crate::Density::Default
+    };
+    theme.to_jian_kit_theme(density, false)
+}
+
+/// Paint a rounded input/control surface through `jian-kit`'s `paint_element_into`.
+pub(crate) fn paint_input_box(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    rect: Rect,
+    radius: f32,
+    bg: Color,
+    border: Option<(Color, f32)>,
+) {
+    let kit = kit_theme(theme, false);
+    let mut box_el = div().size_full().rounded(radius).bg(bg);
+    if let Some((color, width)) = border {
+        box_el = box_el.border_width(width).border_color(color);
     }
-    .paint(
-        cx.backend,
-        Rect {
-            origin: Point2D::new(x, y),
-            size: Point2D::new(width, 1.0),
-        },
-        theme.border,
+    let _ = paint_element_into(cx.backend, rect, &kit, box_el);
+}
+
+/// Paint a popover card container surface via `jian-kit`'s `paint_element_into`.
+pub(crate) fn paint_popover_card(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, radius: f32) {
+    paint_input_box(
+        cx,
+        theme,
+        rect,
+        radius,
+        theme.popover,
+        Some((theme.border, 1.0)),
     );
+}
+
+/// Paint a rounded highlight pill or tab surface via `jian-kit`'s `paint_element_into`.
+pub(crate) fn paint_surface_pill(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    rect: Rect,
+    radius: f32,
+    bg: Color,
+) {
+    paint_input_box(cx, theme, rect, radius, bg, None);
+}
+
+/// Paint a color swatch well via `jian-kit`'s `paint_element_into`.
+pub(crate) fn paint_color_swatch(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    rect: Rect,
+    radius: f32,
+    color: Color,
+    border: Option<Color>,
+) {
+    paint_input_box(cx, theme, rect, radius, color, border.map(|c| (c, 1.0)));
+}
+
+/// Paint a vertical panel border hairline through `jian-kit` [`Separator`].
+pub(crate) fn paint_vertical_divider(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect) {
+    let kit = kit_theme(theme, false);
+    let sep = Separator::vertical("op-prop-vertical-sep")
+        .length(rect.size.y.max(1.0))
+        .theme(kit);
+    let _ = paint_element_into(cx.backend, rect, &kit, sep);
+}
+
+pub fn paint_section_divider(cx: &mut PaintCx<'_>, theme: &Theme, x: f32, y: f32, width: f32) {
+    let kit = kit_theme(theme, false);
+    let rect = Rect {
+        origin: Point2D::new(x, y),
+        size: Point2D::new(width.max(1.0), 1.0),
+    };
+    let sep = Separator::horizontal("op-prop-section-sep")
+        .length(rect.size.x)
+        .theme(kit);
+    let _ = paint_element_into(cx.backend, rect, &kit, sep);
 }
 
 pub fn paint_input_with_prefix(
@@ -228,11 +297,14 @@ pub fn paint_input_with_prefix_focused_state(
     input: Option<&TextInputState>,
     now_ms: u64,
 ) {
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
-    if focused {
-        cx.backend
-            .stroke_round_rect(rect, INPUT_RADIUS, theme.primary, 1.5);
-    }
+    paint_input_box(
+        cx,
+        theme,
+        rect,
+        INPUT_RADIUS,
+        theme.muted,
+        focused.then_some((theme.primary, 1.5)),
+    );
     let prefix_layout = TextLayout::single_run(
         prefix,
         "system-ui",
@@ -342,11 +414,14 @@ pub fn paint_input_with_suffix_focused_state(
     input: Option<&TextInputState>,
     now_ms: u64,
 ) {
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
-    if focused {
-        cx.backend
-            .stroke_round_rect(rect, INPUT_RADIUS, theme.primary, 1.5);
-    }
+    paint_input_box(
+        cx,
+        theme,
+        rect,
+        INPUT_RADIUS,
+        theme.muted,
+        focused.then_some((theme.primary, 1.5)),
+    );
     let value_x = rect.origin.x + 10.0;
     // Centre the text vertically in the box: for the standard 30px input
     // this is +19 (unchanged); for the compact 20px gap row it becomes
@@ -457,11 +532,14 @@ pub fn paint_input_with_icon_focused_state(
     input: Option<&TextInputState>,
     now_ms: u64,
 ) {
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
-    if focused {
-        cx.backend
-            .stroke_round_rect(rect, INPUT_RADIUS, theme.primary, 1.5);
-    }
+    paint_input_box(
+        cx,
+        theme,
+        rect,
+        INPUT_RADIUS,
+        theme.muted,
+        focused.then_some((theme.primary, 1.5)),
+    );
     // Icon at 10 px from the left edge — matches the prefix-text
     // inputs (X / Y / W / H), so a row of mixed icon + prefix
     // inputs reads as a single column. Vertically centred in the
@@ -547,7 +625,7 @@ pub fn paint_input_with_icon_focused_state(
 
 #[allow(dead_code)]
 pub fn paint_dropdown(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, value: &str) {
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
+    paint_input_box(cx, theme, rect, INPUT_RADIUS, theme.muted, None);
     let value_layout = TextLayout::single_run(
         value,
         "system-ui",

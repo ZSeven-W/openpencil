@@ -4,14 +4,15 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "OpenPencil headless web/MCP server binary — links op-host-services only, no winit/skia-GL"
+description = "OpenPencil headless pure-Rust web/MCP server binary — links op-host-services only, zero GUI/Skia/GL"
 
 [[bin]]
 name = "op-host-web-server"
 path = "src/main.rs"
 
 [features]
-pinned-skia-binaries = ["op-host-services/pinned-skia-binaries"]
+# Pure-Rust export forwarded to op-host-services -> op-render-export (now default).
+pure-rust-export = ["op-host-services/pure-rust-export"]
 # Forwarded to op-host-services so a dev daemon can mint collaboration
 # tickets from the locally built ABI-v2 op-auth archive (debug only).
 dev-op-auth-abi-v2 = ["op-host-services/dev-op-auth-abi-v2"]

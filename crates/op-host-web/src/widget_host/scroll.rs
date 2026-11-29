@@ -2,7 +2,6 @@
 //! `widget_host.rs` so the spine stays under the 800-line cap.
 //! Mirrors the native host's `widget_host/scroll.rs`.
 
-use op_editor_ui::util::scroll_by_max;
 use op_editor_ui::widgets::scroll_flow;
 use op_editor_ui::widgets::{PropertyPanel, TOP_BAR_HEIGHT};
 use op_editor_ui::{Point2D, Rect};
@@ -21,22 +20,27 @@ impl WidgetHost {
         if !self.editor_state.editor_ui.agent_settings_open {
             return false;
         }
-        let panel = op_editor_ui::widgets::agent_settings_panel::AgentSettingsPanel::for_web_editor(
-            &self.editor_state,
-        );
-        let panel_rect = panel.rect(viewport_width, viewport_height);
-        let Some(layout) = panel.font_picker_layout(panel_rect) else {
+        let (popup, max_scroll) = {
+            let panel =
+                op_editor_ui::widgets::agent_settings_panel::AgentSettingsPanel::for_web_editor(
+                    &self.editor_state,
+                );
+            let panel_rect = panel.rect(viewport_width, viewport_height);
+            let Some(layout) = panel.font_picker_layout(panel_rect) else {
+                return false;
+            };
+            (layout.popup, layout.max_scroll)
+        };
+        let Some(dirty) = scroll_flow::scroll_settings_font_picker(
+            &mut self.editor_state,
+            popup,
+            max_scroll,
+            Point2D::new(x, y),
+            delta_y,
+        ) else {
             return false;
         };
-        if !layout.popup.contains(Point2D::new(x, y)) {
-            return false;
-        }
-        let ui = &mut self.editor_state.editor_ui;
-        let next = (ui.font_picker.scroll.offset - delta_y).clamp(0.0, layout.max_scroll);
-        if next != ui.font_picker.scroll.offset {
-            ui.font_picker.scroll.offset = next;
-            ui.font_picker.hover = None;
-            ui.font_picker_import_hover = false;
+        if dirty {
             self.mark_dirty();
         }
         true
@@ -219,42 +223,7 @@ impl WidgetHost {
             origin: Point2D::new(viewport_width - pw, TOP_BAR_HEIGHT),
             size: Point2D::new(pw, (viewport_height - TOP_BAR_HEIGHT).max(0.0)),
         };
-        if self.editor_state.editor_ui.compositing_picker.open
-            && panel.compositing_picker_contains(property_rect, Point2D::new(x, y))
-        {
-            return true;
-        }
-        // A wheel over the open colour-variable popup scrolls ITS list,
-        // not the inspector behind it (mirrors the native host).
-        if panel.color_variable_picker_contains(property_rect, Point2D::new(x, y)) {
-            let max = panel.color_variable_picker_max_scroll(property_rect);
-            let scroll = &mut self
-                .editor_state
-                .editor_ui
-                .property_color_variable_picker_scroll;
-            if scroll_by_max(scroll, -delta_y, max) {
-                self.mark_dirty();
-            }
-            return true;
-        }
-        // A wheel over the open font-family picker scrolls ITS list,
-        // not the panel behind it (mirrors the native host).
-        if self.editor_state.editor_ui.font_picker.open
-            && panel.font_picker_contains(property_rect, Point2D::new(x, y))
-        {
-            let max = panel.font_picker_max_scroll(property_rect);
-            let ui = &mut self.editor_state.editor_ui;
-            // Positive delta shrinks the offset — same convention as
-            // every other scroll surface (see the native host).
-            let next = (ui.font_picker.scroll.offset - delta_y).clamp(0.0, max);
-            if next != ui.font_picker.scroll.offset {
-                ui.font_picker.scroll.offset = next;
-                ui.font_picker.hover = None;
-                self.mark_dirty();
-            }
-            return true;
-        }
-        let Some(dirty) = scroll_flow::scroll_property_panel_body_2d(
+        let Some(dirty) = scroll_flow::scroll_property_panel_with_popovers_2d(
             &mut self.editor_state,
             &panel,
             property_rect,

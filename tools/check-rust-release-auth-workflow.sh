@@ -603,7 +603,7 @@ require_literal 'install --yes --no-remove "${packages[@]}"' "$workflow"
 reject_literal '--allow-downgrades' "$workflow"
 reject_literal 'ports.ubuntu.com' "$workflow"
 reject_literal 'archive.ubuntu.com' "$workflow"
-require_literal 'tools/pinned-release-tools.sh skia desktop' "$workflow"
+reject_literal 'tools/pinned-release-tools.sh skia desktop' "$workflow"
 require_literal 'tools/package-manager-handoff.sh stage release-files package-manager-handoff' "$workflow"
 require_literal 'tools/package-manager-handoff.sh download' "$workflow"
 reject_literal 'gh release download' "$workflow"
@@ -668,19 +668,12 @@ for digest in \
     4abbaea5e4e8934a6f19c5de44eaba9bf9238af4abbe57dbac5f2dc03923b182; do
     require_literal "$digest" "$pinned_tools"
 done
-# skia-bindings 0.97.2 strips file:// itself; Windows must leave C:/...,
-# not /C:/..., for std::fs::read.
-require_literal 'skia_file_url Windows' "$pinned_tools"
-reject_literal 'FORCE_SKIA_BINARIES_DOWNLOAD=1' "$pinned_tools"
-require_literal 'pinned-skia-binaries' "$release_builder"
-require_literal 'cargo clean -p skia-bindings' "$release_builder"
-require_literal '[[ -z ${FORCE_SKIA_BINARIES_DOWNLOAD:-}' "$release_builder"
-require_literal 'pinned-skia-binaries = ["skia-safe/no-compile"]' \
-    "$repo_root/crates/op-host-desktop/Cargo.toml"
-require_literal 'pinned-skia-binaries = ["skia-safe/no-compile"]' \
-    "$repo_root/crates/op-host-services/Cargo.toml"
-require_literal 'pinned-skia-binaries = ["op-host-services/pinned-skia-binaries"]' \
-    "$repo_root/crates/op-host-web-server/Cargo.toml"
+# Pure-Rust wgpu release builds must not reintroduce Skia build features or crates.
+reject_literal 'pinned-skia-binaries' "$release_builder"
+reject_literal 'skia-bindings' "$release_builder"
+reject_literal 'skia-safe' "$repo_root/crates/op-host-desktop/Cargo.toml"
+reject_literal 'skia-safe' "$repo_root/crates/op-host-services/Cargo.toml"
+reject_literal 'skia-safe' "$repo_root/crates/op-host-web-server/Cargo.toml"
 
 require_literal '52bbe826b5e9d0dc779321866043d310aa8072d44ef3c05d7cdd3c4a69228fa0' "$angle_stager"
 require_literal '781209a26586dcb1e545335dc451479424e94407f73cc25696f0035a31273323' "$angle_stager"
@@ -699,8 +692,9 @@ reject_literal 'command -v cargo-bundle' "$macos_bundler"
 reject_literal 'cargo install cargo-bundle' "$macos_bundler"
 require_literal 'export CARGO_BUNDLE_SKIP_BUILD=1' "$macos_bundler"
 require_literal 'cargo build --release --locked' "$macos_bundler"
-require_literal '--features canvaskit --release --locked' "$wasm_builder"
-require_literal '--features canvaskit' "$sdk_wasm_builder"
+require_literal '--target wasm32-unknown-unknown --release' "$wasm_builder"
+require_literal '--locked' "$wasm_builder"
+require_literal '--target wasm32-unknown-unknown' "$sdk_wasm_builder"
 require_literal "--release \\" "$sdk_wasm_builder"
 require_literal '--locked' "$sdk_wasm_builder"
 
@@ -724,8 +718,11 @@ require_literal 'FROM rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f
 require_literal 'FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241 AS runtime' "$dockerfile"
 require_literal 'BINARYEN_SHA256=e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe' "$dockerfile"
 require_literal 'sha256sum -c -' "$dockerfile"
-require_literal 'SKIA_BINARY_SHA256=c066658b13e257d418f647447d06eb8a83cb060b037228da838589dd863bf053' "$dockerfile"
-require_literal 'cargo build -p op-host-web-server --features pinned-skia-binaries --release --locked' "$dockerfile"
+reject_literal 'SKIA_BINARY_SHA256' "$dockerfile"
+reject_literal 'pinned-skia-binaries' "$dockerfile"
+reject_literal 'assets/canvaskit' "$dockerfile"
+require_literal 'cargo build -p op-host-web-server --release --locked' "$dockerfile"
+require_literal 'mesa-vulkan-drivers' "$dockerfile"
 require_literal 'snapshot.debian.org/archive/debian/20260406T000000Z' "$dockerfile"
 require_literal 'snapshot.debian.org/archive/debian/20260803T000000Z' "$dockerfile"
 require_count 2 'Check-Valid-Until: no' "$dockerfile"

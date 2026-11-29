@@ -1,10 +1,8 @@
 use jian_core::motion::Clip;
 use op_editor_ui::layout_scene::LayoutScene;
 use op_motion_export::MotionScene;
-use skia_safe::{AlphaType, ColorType, ImageInfo, Surface};
 
-use crate::{encode_surface, paint_node, raster_surface};
-use crate::{ExportError, RasterFormat};
+use crate::{encode_png_rgba8, with_default_wgpu_rasterizer, ExportError, Rgba8Frame};
 
 pub(super) struct FrameRenderer {
     scene: MotionScene,
@@ -36,38 +34,34 @@ impl FrameRenderer {
         self.scene.size
     }
 
-    pub(super) fn render(&self, time_ms: u64) -> Result<Surface, ExportError> {
+    pub(super) fn render(&self, time_ms: u64) -> Result<Rgba8Frame, ExportError> {
         let root = self.scene.sample(time_ms, self.reduced_motion);
-        raster_surface(
-            self.scene.size,
-            self.scene.bounds,
-            self.scene.scale,
-            0.0,
-            self.transparent,
-            |canvas| {
-                let shader_time = if self.reduced_motion { 0 } else { time_ms };
-                op_editor_ui::shader_clock::with_sample_time(shader_time, || {
-                    paint_node(canvas, &root)
-                });
-            },
-        )
+        let shader_time = if self.reduced_motion { 0 } else { time_ms };
+        with_default_wgpu_rasterizer(|rasterizer| {
+            op_editor_ui::shader_clock::with_sample_time(shader_time, || {
+                rasterizer.render_nodes_rgba8_with_margin(
+                    std::slice::from_ref(&root),
+                    self.scene.bounds,
+                    self.scene.scale,
+                    0.0,
+                    self.transparent,
+                )
+            })
+        })
     }
 
     pub(super) fn render_png(&self, time_ms: u64) -> Result<Vec<u8>, ExportError> {
-        encode_surface(&mut self.render(time_ms)?, RasterFormat::Png)
+        let frame = self.render(time_ms)?;
+        Ok(encode_png_rgba8(&frame.pixels, frame.width, frame.height)?)
     }
 
     pub(super) fn read_rgba(&self, time_ms: u64, pixels: &mut [u8]) -> Result<(), ExportError> {
-        let mut surface = self.render(time_ms)?;
-        let info = ImageInfo::new(
-            self.scene.size,
-            ColorType::RGBA8888,
-            AlphaType::Unpremul,
-            None,
-        );
-        if !surface.read_pixels(&info, pixels, self.scene.size.0 as usize * 4, (0, 0)) {
+        let frame = self.render(time_ms)?;
+        let expected = self.scene.size.0 as usize * self.scene.size.1 as usize * 4;
+        if frame.pixels.len() != expected || pixels.len() < expected {
             return Err(ExportError::MotionReadback);
         }
+        pixels[..expected].copy_from_slice(&frame.pixels);
         Ok(())
     }
 }

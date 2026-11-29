@@ -1,4 +1,4 @@
-//! Bounded motion-graphics presets shared by native and CanvasKit loaders.
+//! Bounded motion-graphics shader presets shared by native and web `wgpu` loaders.
 
 use jian_ops_schema::style::{ShaderFillBody, ShaderUniformValue};
 
@@ -90,6 +90,7 @@ fn effect(
             .map(|(name, value)| parameter(body, name, value)),
     );
     Some(ExpandedShaderPreset {
+        wgsl: None,
         sksl: source.to_owned(),
         uniforms,
     })

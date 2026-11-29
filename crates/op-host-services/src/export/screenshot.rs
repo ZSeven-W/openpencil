@@ -2,13 +2,12 @@
 //!
 //! Renders the active page (or one node + subtree) of the live
 //! `EditorState` through the SAME raster pipeline file exports use
-//! (`render_raster_bytes` + `paint_node`), encodes PNG, and returns
-//! base64 for the MCP image content block — mirroring the TS live
-//! path (`use-mcp-sync.ts` → `SkiaEngine.captureRegion` → pngBase64).
+//! (`render_nodes_raster_bytes`), encodes PNG, and returns base64 for the MCP
+//! image content block.
 //!
 //! Runs on the UI thread (the `mcp_live` pump dispatches here) so the
-//! layout-scene derive + skia raster never race the editor's own
-//! skia usage.
+//! layout-scene derive and headless `wgpu` raster pass stay serialized with
+//! editor state mutations.
 
 use base64::Engine as _;
 #[cfg(feature = "mcp-debug-tools")]
@@ -16,7 +15,7 @@ use op_editor_core::EditorState;
 use op_editor_ui::layout_scene::LayoutScene;
 use op_editor_ui::Rect;
 
-use super::{node_bounds, page_bounds, paint_node, paint_nodes, ExportError, RasterFormat};
+use super::{node_bounds, page_bounds, render_nodes_raster_bytes, ExportError, RasterFormat};
 
 /// Capture parameters — decoupled from `op_mcp::ScreenshotRequest` so
 /// this module compiles (and tests) without the `mcp-debug-tools`
@@ -77,9 +76,13 @@ pub fn capture_scene(
     let (actual_bounds, png) = match &spec.node_id {
         None => {
             let bounds: Rect = page_bounds(page).ok_or(ExportError::NothingToCapture)?;
-            let png = render(bounds, scale, padding, |canvas| {
-                paint_nodes(canvas, &page.children);
-            })?;
+            let png = render_nodes_raster_bytes(
+                bounds,
+                &page.children,
+                RasterFormat::Png,
+                scale,
+                padding,
+            )?;
             (None, png)
         }
         Some(node_id) => {
@@ -91,7 +94,13 @@ pub fn capture_scene(
             let bounds = node_bounds(node).ok_or_else(|| ExportError::NodePaintsNothing {
                 node_id: node_id.clone(),
             })?;
-            let png = render(bounds, scale, padding, |canvas| paint_node(canvas, node))?;
+            let png = render_nodes_raster_bytes(
+                bounds,
+                std::slice::from_ref(node),
+                RasterFormat::Png,
+                scale,
+                padding,
+            )?;
             (
                 Some((
                     bounds.origin.x,
@@ -107,20 +116,6 @@ pub fn capture_scene(
         png_base64: base64::engine::general_purpose::STANDARD.encode(png),
         actual_bounds,
     })
-}
-
-/// Thin alias onto the shared raster core, kept so the two capture arms
-/// read the same. `mcp_live.rs` now carries the typed error end to end
-/// (`McpLiveError::Screenshot`), so nothing here converts to `String`; the
-/// "Renderer reported failure: …" envelope the live glue builds formats the
-/// same sentence through `Display`.
-fn render(
-    bounds: Rect,
-    scale: f32,
-    padding: f32,
-    paint: impl FnOnce(&skia_safe::Canvas),
-) -> Result<Vec<u8>, ExportError> {
-    super::render_raster_bytes(bounds, RasterFormat::Png, scale, padding, paint)
 }
 
 #[cfg(test)]

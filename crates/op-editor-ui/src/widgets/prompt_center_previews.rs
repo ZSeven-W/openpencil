@@ -40,7 +40,11 @@ macro_rules! preview {
         // needs literals, so the prefix is spelled out here and checked against
         // the constant by `route_prefix_matches_the_shared_constant` below.
         const ROUTE: &str = concat!("/pkg/assets/", "prompt_center_previews", "/", $file, ".jpg");
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(
+            feature = "embedded-previews",
+            not(target_arch = "wasm32"),
+            not(target_env = "ohos")
+        ))]
         let bytes = Some(
             include_bytes!(concat!(
                 "../../assets/prompt_center_previews/",
@@ -49,8 +53,12 @@ macro_rules! preview {
             ))
             .as_slice(),
         );
-        #[cfg(target_arch = "wasm32")]
-        let bytes = op_editor_core::web_assets::installed_bytes(ROUTE);
+        #[cfg(not(all(
+            feature = "embedded-previews",
+            not(target_arch = "wasm32"),
+            not(target_env = "ohos")
+        )))]
+        let bytes = crate::preview_assets::load_external_preview_bytes(ROUTE);
         Some(PromptPreview {
             image_id: PREVIEW_IMAGE_ID_BASE | $index,
             bytes,

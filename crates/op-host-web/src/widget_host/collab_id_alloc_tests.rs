@@ -109,7 +109,7 @@ fn boolean_op_result_path_mints_from_the_session_namespace() {
     assert!(ids[0].starts_with("c_peer-d_"));
 }
 
-#[cfg(feature = "canvaskit")]
+#[cfg(feature = "web")]
 #[test]
 fn figma_paste_deep_clone_mints_from_the_session_namespace() {
     let mut host = collaborating_host("peer-e");

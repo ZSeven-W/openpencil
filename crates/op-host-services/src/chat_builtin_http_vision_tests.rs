@@ -10,22 +10,15 @@ const QUERY: &str = "glass bottle closeup";
 const BRIEF: &str = "macro photograph of a glass bottle, warm daylight";
 
 fn image_bytes(jpeg: bool) -> Vec<u8> {
-    let mut surface = skia_safe::surfaces::raster_n32_premul((3, 2)).unwrap();
-    surface.canvas().clear(skia_safe::Color::BLUE);
-    surface
-        .image_snapshot()
-        .encode(
-            None,
-            if jpeg {
-                skia_safe::EncodedImageFormat::JPEG
-            } else {
-                skia_safe::EncodedImageFormat::PNG
-            },
-            80,
-        )
-        .unwrap()
-        .as_bytes()
-        .to_vec()
+    let mut rgba = Vec::with_capacity(3 * 2 * 4);
+    for _ in 0..6 {
+        rgba.extend_from_slice(&[0, 0, 255, 255]);
+    }
+    if jpeg {
+        crate::export::encode_jpeg_rgba8(&rgba, 3, 2, 80).expect("encode fixture JPEG")
+    } else {
+        crate::export::encode_png_rgba8(&rgba, 3, 2).expect("encode fixture PNG")
+    }
 }
 
 fn test_provider(kind: BuiltinAgentKind, base_url: String) -> ConfiguredBuiltinProvider {

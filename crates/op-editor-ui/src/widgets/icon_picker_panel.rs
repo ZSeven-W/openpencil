@@ -249,9 +249,14 @@ impl<'a> IconPickerPanel<'a> {
     }
 
     pub fn paint(&self, cx: &mut PaintCx<'_>, panel: Rect) {
-        cx.backend.fill_round_rect(panel, 8.0, self.theme.popover);
-        cx.backend
-            .stroke_round_rect(panel, 8.0, self.theme.border, 1.0);
+        crate::kit_panels::overlays_chrome_panels::paint_kit_surface(
+            cx.backend,
+            &self.theme,
+            panel,
+            8.0,
+            self.theme.popover,
+            self.theme.border,
+        );
         self.paint_header(cx, panel);
         self.paint_search(cx, panel);
 

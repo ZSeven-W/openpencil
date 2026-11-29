@@ -31,6 +31,42 @@ pub fn register_font(engine: i64, bytes: Buffer) -> i32 {
     })
 }
 
+/// `registerSceneTemplate` — register a shipped `.op` template loaded on
+/// demand from HarmonyOS HAP `rawfile/scene_templates/<id>.op`.
+#[napi(js_name = "registerSceneTemplate")]
+pub fn register_scene_template(engine: i64, template_id: String, bytes: Buffer) -> i32 {
+    let id_bytes = template_id.into_bytes();
+    let doc_bytes = bytes.to_vec();
+    // SAFETY: `id_bytes` and `doc_bytes` outlive the owner-thread call.
+    call_status(engine, move |e| unsafe {
+        op_engine_ffi::op_register_scene_template(
+            e,
+            id_bytes.as_ptr(),
+            id_bytes.len(),
+            doc_bytes.as_ptr(),
+            doc_bytes.len(),
+        )
+    })
+}
+
+/// `registerPreviewAsset` — register a shipped scene-template or prompt-center
+/// preview JPEG loaded on demand from HarmonyOS HAP `rawfile/`.
+#[napi(js_name = "registerPreviewAsset")]
+pub fn register_preview_asset(engine: i64, route: String, bytes: Buffer) -> i32 {
+    let route_bytes = route.into_bytes();
+    let img_bytes = bytes.to_vec();
+    // SAFETY: `route_bytes` and `img_bytes` outlive the owner-thread call.
+    call_status(engine, move |e| unsafe {
+        op_engine_ffi::op_register_preview_asset(
+            e,
+            route_bytes.as_ptr(),
+            route_bytes.len(),
+            img_bytes.as_ptr(),
+            img_bytes.len(),
+        )
+    })
+}
+
 /// `getPageCount` — the document's page count, an `OpStatus` on engine
 /// failure, or `STATUS_CLOSING` for a dead handle.
 #[napi(js_name = "getPageCount")]

@@ -18,61 +18,32 @@ use op_editor_ui::widgets::PropertyPanelAction;
 
 impl WidgetHostNative {
     pub(in crate::widget_host) fn apply_property_action(&mut self, action: PropertyPanelAction) {
-        use dispatch::{
-            InstanceLifecycleOutcome, PropertyActionFollowUp as F, PropertyActionOutcome as O,
-        };
-        use PropertyPanelAction as A;
+        use dispatch::{PropertyActionFollowUp as F, PropertyActionOutcome as O};
+        use op_editor_ui::widgets::property_panel_dispatch_support as support;
         if !self.collab_allows_user_action(dispatch::collab_gate_action(&action)) {
             return;
         }
-        // ImageTileScale lives in the floating image-fill editor. Any button
-        // action may close that editor (or switch away from Tile), so commit
-        // its draft before the instance-write scope and before the input can
-        // disappear. Regular PropertyPanel presses already blur inputs; this
-        // also covers popup-owned actions and direct dispatch in tests/hosts.
         self.commit_image_tile_scale_focus_if_any();
-        // The compositing/page actions below use lightweight core
-        // mutators. Capture history at the host choke point so an
-        // instance redirect is finished before equality is tested and
-        // same-value selections never create an empty undo entry.
-        let document_before =
-            dispatch::updates_document(&action).then(|| self.editor_state.snapshot_for_history());
-        // Instance / component lifecycle actions act on the REAL Ref
-        // node, so they dispatch BEFORE the instance-write redirect
-        // scope below swaps in the merged display node.
-        if let InstanceLifecycleOutcome::Handled {
-            page_switched,
-            select,
-        } = dispatch::apply_instance_lifecycle_action(&mut self.editor_state, &action)
-        {
-            if page_switched {
-                self.fit_active_page_after_switch(self.last_viewport_w, self.last_viewport_h);
-            }
-            if let Some(master) = select {
-                self.editor_state.set_single_selection(master);
-            }
-            self.mark_dirty();
-            return;
-        }
-        // A sizing keyword toggle may temporarily swap an instance's merged
-        // display node into the document below. Capture the real canvas size
-        // before that scope starts so turning Fill/Hug off freezes exactly
-        // what the user sees, without rebuilding a scene from the temporary
-        // instance-write representation.
-        let resolved_sizing_fallback = match action {
-            A::ToggleSizeFillWidth | A::ToggleSizeHugWidth => {
-                self.resolved_selected_sizing_axis(true)
-            }
-            A::ToggleSizeFillHeight | A::ToggleSizeHugHeight => {
-                self.resolved_selected_sizing_axis(false)
-            }
-            _ => None,
-        };
-        // CHOKE POINT (GAP #10): when the anchor is a Ref, swap in
-        // the merged display node so every anchor-keyed mutator below
-        // writes into it; `finish_instance_write` then routes the
-        // diff onto the RefNode (direct props) / descendants[target]
-        // (overrides). See op-editor-core/src/instance_override.rs.
+        let (document_before, resolved_sizing_fallback) =
+            match support::prepare_property_dispatch(&mut self.editor_state, &action) {
+                support::PropertyDispatchPrep::InstanceLifecycle { page_switched } => {
+                    if page_switched {
+                        self.fit_active_page_after_switch(
+                            self.last_viewport_w,
+                            self.last_viewport_h,
+                        );
+                    }
+                    self.mark_dirty();
+                    return;
+                }
+                support::PropertyDispatchPrep::Ready {
+                    document_before,
+                    sizing_axis_horizontal,
+                } => (
+                    document_before,
+                    sizing_axis_horizontal.and_then(|w| self.resolved_selected_sizing_axis(w)),
+                ),
+            };
         let instance_scope = self.editor_state.begin_instance_write_for_anchor();
         let outcome = dispatch::apply_property_action(
             &mut self.editor_state,
@@ -90,28 +61,12 @@ impl WidgetHostNative {
                 let _ = self.enter_selected_image_crop_edit();
             }
             O::FollowUp(F::ExitImageCropEdit) => {
-                self.exit_image_crop_edit();
+                let _ = self.exit_image_crop_edit();
             }
-            O::FollowUp(F::EnsureSystemFontsLoaded) => {
-                // Enumerate installed families on first open (TS
-                // requests Local Font Access inside the click gesture
-                // for the same reason).
-                self.ensure_system_fonts_loaded();
-            }
+            O::FollowUp(F::EnsureSystemFontsLoaded) => self.ensure_system_fonts_loaded(),
             O::HostOwned => self.apply_host_property_action(action),
         }
-        if let Some(scope) = instance_scope {
-            self.editor_state.finish_instance_write(scope);
-        }
-        if let Some(before) = document_before {
-            if self.editor_state.snapshot_for_history() != before {
-                self.editor_state.history_push_past(before);
-            }
-        }
-        // Opening an input-owning Property overlay while the software
-        // keyboard is already visible must reveal it immediately. This is
-        // idempotent for ordinary actions and complements body-row focus,
-        // which is seeded directly by the press tier.
+        support::finish_property_dispatch(&mut self.editor_state, instance_scope, document_before);
         self.reveal_property_keyboard_owner();
         self.mark_dirty();
     }

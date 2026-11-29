@@ -23,8 +23,6 @@ usage() {
         '  OP_AUTH_ARTIFACT_ROOT' \
         '  OPENPENCIL_RELEASE_SOURCE_SHA' \
         '  ANDROID_NDK_HOME, ANDROID_HOME' \
-        '  ANDROID_SKIA_AARCH64_BINARIES_URL' \
-        '  ANDROID_SKIA_X86_64_BINARIES_URL' \
         '  ANDROID_UNSIGNED_OUTPUT_DIR' \
         '  BUNDLETOOL_JAR' \
         '  OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN' \
@@ -61,8 +59,6 @@ sha256_file() {
 for name in \
     OP_AUTH_ARTIFACT_ROOT OPENPENCIL_RELEASE_SOURCE_SHA \
     ANDROID_NDK_HOME ANDROID_HOME \
-    ANDROID_SKIA_AARCH64_BINARIES_URL \
-    ANDROID_SKIA_X86_64_BINARIES_URL \
     ANDROID_UNSIGNED_OUTPUT_DIR BUNDLETOOL_JAR; do
     require_env "$name"
 done
@@ -114,10 +110,6 @@ grep -Eq '^AndroidVersion\.ApiLevel=36$' \
     printf 'error: Android Release requires the reviewed API 36 platform\n' >&2
     exit 1
 }
-[[ -z ${FORCE_SKIA_BINARIES_DOWNLOAD+x} ]] || {
-    printf 'error: FORCE_SKIA_BINARIES_DOWNLOAD must be unset\n' >&2
-    exit 2
-}
 
 for command in \
     awk cargo find grep java python3 readlink ruby rustup sed sha256sum unzip xxd; do
@@ -163,11 +155,6 @@ for tool in "$aapt_bin" "$apksigner_bin" "$zipalign_bin"; do
     require_regular_file "$tool"
     [[ -x "$tool" ]] || { printf 'error: Android build tool is not executable: %s\n' "$tool" >&2; exit 1; }
 done
-
-"$repo_root/tools/pinned-release-tools.sh" verify-skia android \
-    aarch64-linux-android "$ANDROID_SKIA_AARCH64_BINARIES_URL"
-"$repo_root/tools/pinned-release-tools.sh" verify-skia android \
-    x86_64-linux-android "$ANDROID_SKIA_X86_64_BINARIES_URL"
 
 canonical_prebuilt=$repo_root/crates/op-auth-bridge/prebuilt
 release_jni=$repo_root/packaging/android/app/src/release/jniLibs
@@ -301,7 +288,7 @@ verify_jni_payload() {
 }
 
 build_target() {
-    local target=$1 abi=$2 skia_url=$3 clang_prefix=$4
+    local target=$1 abi=$2 clang_prefix=$3
     local env_target=${target//-/_}
     local cargo_env_target=${env_target^^}
     local cc=$ndk_tools/${clang_prefix}26-clang
@@ -310,7 +297,6 @@ build_target() {
     require_ndk_tool "$cc"
     require_ndk_tool "$cxx"
     require_ndk_tool "$ndk_tools/llvm-ar"
-    cargo clean -p skia-bindings --target "$target" --release
     env \
         "CC_$env_target=$cc" \
         "CXX_$env_target=$cxx" \
@@ -319,11 +305,10 @@ build_target() {
         "CARGO_TARGET_${cargo_env_target}_AR=$ndk_tools/llvm-ar" \
         "BINDGEN_EXTRA_CLANG_ARGS_$env_target=--target=${clang_prefix}26 --sysroot=$ndk_tools/../sysroot" \
         RUSTUP_TOOLCHAIN=1.94 \
-        SKIA_BINARIES_URL="$skia_url" \
         OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN="$relay_bootstrap_cn" \
         OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL="$relay_bootstrap_global" \
         cargo build --locked --release -p op-engine-jni --target "$target" \
-            --features gl,editor,pinned-skia-binaries
+            --features editor
     OP_AUTH_CARGO_TARGET=$target \
         "$repo_root/tools/check-op-auth-cargo-build.sh"
     verify_jni_payload "$so" "$target"
@@ -331,12 +316,8 @@ build_target() {
     install -m 0755 "$so" "$release_jni/$abi/libop_engine_jni.so"
 }
 
-build_target \
-    aarch64-linux-android arm64-v8a \
-    "$ANDROID_SKIA_AARCH64_BINARIES_URL" aarch64-linux-android
-build_target \
-    x86_64-linux-android x86_64 \
-    "$ANDROID_SKIA_X86_64_BINARIES_URL" x86_64-linux-android
+build_target aarch64-linux-android arm64-v8a aarch64-linux-android
+build_target x86_64-linux-android x86_64 x86_64-linux-android
 
 cd "$repo_root"
 for test_file in packaging/android/Tests/*.rb; do

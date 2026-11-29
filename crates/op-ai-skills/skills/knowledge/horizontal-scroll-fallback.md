@@ -85,4 +85,4 @@ Anti-patterns (do NOT emit any of these):
 - Putting 5+ cards directly inside a `layout="horizontal"` page-root frame (they overflow the phone width).
 - Using `fill_container` on cards in a horizontal row (they squish down to invisibility).
 - Using `width="fit_content"` on **content/product cards** - text-driven widths are unpredictable and break rhythm. (Nav / category chips are the EXCEPTION above — those SHOULD use fit_content so a short row fits one screen.)
-- Skipping the `clipContent=true` wrapper and relying on Skia to clip (it doesn't — only `clipContent:true` enables clipping).
+- Skipping the `clipContent=true` wrapper and relying on the renderer to clip (it doesn't — only `clipContent:true` enables clipping).

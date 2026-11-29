@@ -1,52 +1,52 @@
+//! Web host font-bundling and pure-Rust `jian-text` integration checks.
+
 #[test]
 fn web_host_does_not_bundle_fallback_font_files() {
     let assets_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-    let bundled_fonts = std::fs::read_dir(&assets_dir)
-        .expect("assets dir exists")
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension()
-                .and_then(|ext| ext.to_str())
-                .map(|ext| matches!(ext, "ttf" | "otf" | "woff" | "woff2"))
-                .unwrap_or(false)
-        })
-        .collect::<Vec<_>>();
+    let bundled_fonts = if assets_dir.exists() {
+        std::fs::read_dir(&assets_dir)
+            .expect("assets dir is readable")
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.extension()
+                    .and_then(|ext| ext.to_str())
+                    .map(|ext| matches!(ext, "ttf" | "otf" | "woff" | "woff2"))
+                    .unwrap_or(false)
+            })
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
 
     assert!(
         bundled_fonts.is_empty(),
-        "web host must use browser/system fonts instead of bundled fallback font files: {bundled_fonts:?}"
+        "web host must not bundle raw font files inside crates/op-host-web/assets: {bundled_fonts:?}"
     );
 }
 
 #[test]
-fn browser_text_fallback_is_the_default_canvas_text_path() {
-    let source = std::fs::read_to_string(format!(
-        "{}/src/op_ck_bridge.js",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-    .expect("CanvasKit bridge source is readable");
+fn wgpu_backend_uses_pure_rust_jian_text_without_canvaskit_bridge() {
+    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert!(
+        !manifest_dir.join("src/op_ck_bridge.js").exists(),
+        "retired CanvasKit JS bridge must not exist"
+    );
+    assert!(
+        !manifest_dir.join("assets/canvaskit").exists(),
+        "retired CanvasKit WASM assets must not exist"
+    );
 
+    let backend_src =
+        std::fs::read_to_string(manifest_dir.join("src/wgpu_backend.rs")).expect("wgpu_backend.rs");
     assert!(
-        source.contains("export async function opCkInit(canvasId)"),
-        "CanvasKit init must not accept bundled font bytes"
+        backend_src.contains("JianTextEngine::bundled_only()"),
+        "wasm32 WgpuWebBackend must initialize JianTextEngine::bundled_only()"
     );
     assert!(
-        !source.contains("MakeFreeTypeFaceFromData(copyBytes(roboto))"),
-        "CanvasKit init must not create bundled Latin fonts"
-    );
-    assert!(
-        !source.contains("MakeFreeTypeFaceFromData(copyBytes(cjk))"),
-        "CanvasKit init must not create bundled CJK fonts"
-    );
-    assert!(
-        !source.contains("MakeFreeTypeFaceFromData(copyBytes(emoji))"),
-        "CanvasKit init must not create bundled emoji fonts"
-    );
-    assert!(
-        source.contains(
-            "const shouldUseBrowserTextFallback = (_t, _emojiRun) => Boolean(browserTextCtx);"
-        ),
-        "browser/system fonts must be the default text path"
+        backend_src.contains("pub fn register_bundled_font(")
+            && backend_src.contains("pub fn register_system_font(")
+            && backend_src.contains("pub fn register_imported_font("),
+        "WgpuWebBackend must expose runtime font registration for bundled, system, and imported faces"
     );
 }

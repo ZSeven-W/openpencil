@@ -44,9 +44,14 @@ impl<'a> Widget for FileMenu<'a> {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
-        cx.backend.fill_round_rect(rect, 10.0, self.theme.card);
-        cx.backend
-            .stroke_round_rect(rect, 10.0, self.theme.border, 1.0);
+        crate::kit_panels::overlays_chrome_panels::paint_kit_surface(
+            cx.backend,
+            &self.theme,
+            rect,
+            10.0,
+            self.theme.card,
+            self.theme.border,
+        );
         let h = |row: usize| self.menu.hover == Some(row);
         let mut y = rect.origin.y + PAD_Y;
         paint_row(
@@ -468,5 +473,12 @@ fn paint_header(cx: &mut PaintCx<'_>, theme: &Theme, x: f32, y: f32, label: &str
 }
 
 fn paint_divider(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, y: f32) -> f32 {
-    menu_paint::paint_divider(cx, theme, rect, y, MENU_WIDTH, PAD_X, DIVIDER_GAP)
+    let sep = Rect::xywh(
+        rect.origin.x + PAD_X,
+        y + DIVIDER_GAP,
+        (MENU_WIDTH - PAD_X * 2.0).max(1.0),
+        1.0,
+    );
+    crate::kit_panels::overlays_chrome_panels::paint_kit_separator(cx.backend, theme, sep, false);
+    y + DIVIDER_GAP * 2.0 + 1.0
 }

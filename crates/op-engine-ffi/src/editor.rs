@@ -1,7 +1,7 @@
 //! Full-editor mode: drives op-host-native's `WidgetHostNative` — the
 //! COMPLETE desktop chrome (top bar, layer panel, toolbar, property panel,
 //! status bar, chat, settings, context menus, canvas editing, 15-locale
-//! i18n) — through the same `NativeFrameBackend` the desktop uses.
+//! i18n) — through the same `RenderBackend` (`wgpu`) the desktop uses.
 //!
 //! The shells stay thin: single-finger presses become host press/move/
 //! release (the host owns selection, marquee, node drags, panel presses,

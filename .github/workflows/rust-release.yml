@@ -204,9 +204,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
             archive: tar.gz
             arch: x64
-          # Native ARM64 hosted runner — no `cross`. The cross 0.2.x aarch64
-          # image (Ubuntu 16.04 / GCC 5 / FreeType 2.6) is too old to link the
-          # modern skia that skia-bindings builds.
+          # Native ARM64 hosted runner — no `cross` (Ubuntu 24.04 toolchain).
           - label: linux-aarch64
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
@@ -297,11 +295,6 @@ jobs:
             echo "::warning::apt prerequisites attempt $attempt failed; retrying in ${delay}s"
             sleep "$delay"
           done
-      - name: Stage digest-pinned Skia binary cache
-        shell: bash
-        run: >-
-          tools/pinned-release-tools.sh skia desktop '${{ matrix.target }}'
-          "$RUNNER_TEMP/openpencil-skia-${{ matrix.target }}"
       - name: Validate pinned VC++ Runtime covers Windows build toolset
         if: runner.os == 'Windows'
         shell: pwsh
@@ -838,7 +831,7 @@ jobs:
         run: |
           set -euo pipefail
           # build-matrix label -> vsce --target. The extension resolves
-          # bin/op-host-web-server[.exe] and web/{pkg,canvaskit} at runtime
+          # bin/op-host-web-server[.exe] and web/pkg at runtime
           # (restart-source.ts bundledDaemonPath / bundledDaemonEnv).
           pairs=(
             "macos-aarch64 darwin-arm64"
@@ -866,7 +859,6 @@ jobs:
             # The .opt.wasm is a byte-identical intermediate of the served
             # op_host_web_bg.wasm — shipping both doubles the vsix.
             rm -f web/pkg/*.opt.wasm web/pkg/*.d.ts
-            cp -R ../../crates/op-host-web/assets/canvaskit web/canvaskit
             ./node_modules/.bin/vsce package --no-dependencies --allow-missing-repository \
               --target "$vs_target" \
               --out "openpencil-vscode-${OP_VERSION}-${vs_target}.vsix"

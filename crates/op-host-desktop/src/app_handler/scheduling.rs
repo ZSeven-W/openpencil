@@ -3,19 +3,16 @@
 //! 800-line cap; pure code motion, no behavior change.
 
 use crate::{figma_import_session, git_jobs, DesktopApp, INITIAL_VIEWPORT_H, INITIAL_VIEWPORT_W};
-use op_host_native::{NativeBackend, ProviderError, SharedSkiaContext, SharedSkiaError};
+use op_host_native::{DesktopRenderer, DesktopSurface as _, DesktopSurfaceError};
 use std::time::{Duration, Instant};
 use winit::event::StartCause;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 
-fn render_surface_not_ready(err: &SharedSkiaError) -> bool {
-    matches!(
-        err,
-        SharedSkiaError::Provider(ProviderError::SurfaceNotReady { .. })
-    )
+fn render_surface_not_ready(err: &DesktopSurfaceError) -> bool {
+    err.is_surface_not_ready()
 }
 
-/// Pop a native error dialog when the GL/Skia render context can't be
+/// Pop a native error dialog when the graphics render context can't be
 /// built, so a fatal graphics-init failure is visible instead of a
 /// silent flash-exit. This matters most on Windows: the binary is a GUI
 /// subsystem app (`windows_subsystem = "windows"`) with no attached
@@ -24,7 +21,7 @@ fn render_surface_not_ready(err: &SharedSkiaError) -> bool {
 /// before the editor locale is meaningfully in play, and it must read
 /// for the affected users (typically machines with a missing/old GPU
 /// driver or a software-only OpenGL renderer).
-fn show_gpu_init_error_dialog(err: &SharedSkiaError) {
+fn show_gpu_init_error_dialog(err: &DesktopSurfaceError) {
     let body = format!(
         "OpenPencil could not initialize the graphics (OpenGL) backend and has to close.\n\
          无法初始化图形 (OpenGL) 渲染引擎，程序即将退出。\n\n\
@@ -218,7 +215,7 @@ impl DesktopApp {
     }
 
     pub(super) fn try_init_render_context(&mut self, event_loop: &ActiveEventLoop) -> bool {
-        if self.ctx.is_some() && self.backend.is_some() {
+        if self.renderer.is_some() {
             return true;
         }
         let Some(window) = self.window.as_ref() else {
@@ -230,12 +227,10 @@ impl DesktopApp {
             return false;
         }
 
-        let dpi = window.scale_factor() as f32;
-        match SharedSkiaContext::new_desktop(window) {
-            Ok(ctx) => {
-                self.dpi = dpi;
-                self.ctx = Some(ctx);
-                self.backend = Some(NativeBackend::with_dpi(dpi));
+        match DesktopRenderer::new_for_window(window, &self.renderer_selection) {
+            Ok(renderer) => {
+                self.dpi = renderer.dpi();
+                self.renderer = Some(renderer);
                 true
             }
             Err(err) if render_surface_not_ready(&err) => {
@@ -243,7 +238,10 @@ impl DesktopApp {
                 false
             }
             Err(err) => {
-                eprintln!("openpencil-desktop: SharedSkiaContext::new_desktop failed: {err}");
+                eprintln!(
+                    "openpencil-desktop: DesktopRenderer({}) init failed: {err}",
+                    self.renderer_selection.active
+                );
                 // The GUI subsystem has no console (`windows_subsystem =
                 // "windows"`), so the `eprintln!` above goes nowhere on a
                 // double-click launch — the app would just flash and
@@ -277,16 +275,14 @@ mod tests {
 
     #[test]
     fn render_init_retries_only_surface_not_ready() {
-        let not_ready = op_host_native::SharedSkiaError::Provider(
-            op_host_native::ProviderError::SurfaceNotReady {
-                width: 1,
-                height: 1,
-            },
-        );
+        let not_ready = DesktopSurfaceError::SurfaceNotReady {
+            width: 1,
+            height: 1,
+        };
         assert!(render_surface_not_ready(&not_ready));
 
-        assert!(!render_surface_not_ready(
-            &op_host_native::SharedSkiaError::GlInterface
-        ));
+        assert!(!render_surface_not_ready(&DesktopSurfaceError::WgpuGpu(
+            op_host_native::GpuError::SurfaceLost
+        )));
     }
 }

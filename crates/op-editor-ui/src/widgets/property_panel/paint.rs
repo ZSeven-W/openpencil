@@ -30,13 +30,21 @@ impl Widget for PropertyPanel {
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
         let rect = self.begin_density_paint(cx.backend, rect);
-        cx.backend.fill_rect(rect, self.theme.card);
-        cx.backend.fill_rect(
+        crate::widgets::property_panel_inputs::paint_input_box(
+            cx,
+            &self.theme,
+            rect,
+            0.0,
+            self.theme.card,
+            None,
+        );
+        crate::widgets::property_panel_inputs::paint_vertical_divider(
+            cx,
+            &self.theme,
             Rect {
                 origin: rect.origin,
                 size: Point2D::new(1.0, rect.size.y),
             },
-            self.theme.border,
         );
 
         let x = rect.origin.x;

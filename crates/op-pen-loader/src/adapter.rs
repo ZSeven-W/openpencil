@@ -77,35 +77,7 @@ struct TextChildCenterContext {
     w: f32,
 }
 
-thread_local! {
-    static LAYOUT_MEASURE_BACKEND: Rc<dyn MeasureBackend> = make_measure_backend();
-}
-
-/// Real skia paragraph shaper — native + web-skia builds (`skia-measure`, default).
-/// Wrapped in a memoizing cache: paragraph shaping is the dominant layout cost,
-/// and repeat reconversions (drag / resize / colour edits) re-measure identical
-/// text, so the cache turns those into hash lookups. (The estimate backend below
-/// is already cheap, so it is left unwrapped.)
-#[cfg(feature = "skia-measure")]
-fn make_measure_backend() -> Rc<dyn MeasureBackend> {
-    // Windows CI sets this for tests that load op-pen-loader as a dependency.
-    if cfg!(target_os = "windows") && std::env::var_os("OP_TEST_ESTIMATE_TEXT_MEASURE").is_some() {
-        return jian_core::layout::measure::default_backend();
-    }
-
-    Rc::new(crate::measure_cache::CachingMeasureBackend::new(Rc::new(
-        jian_skia::SkiaMeasure::new(),
-    )))
-}
-
-/// Skia-free estimate backend — the CanvasKit web build links no jian-skia /
-/// skia-safe. It is a character-count heuristic (~10% width error); the
-/// CanvasKit backend re-measures glyphs exactly at paint time, so layout drift
-/// is bounded to flex sizing of unconstrained text.
-#[cfg(not(feature = "skia-measure"))]
-fn make_measure_backend() -> Rc<dyn MeasureBackend> {
-    jian_core::layout::measure::default_backend()
-}
+use crate::measure_backend::layout_measure_backend;
 
 use crate::path_bounds::path_bounds_from_anchors;
 

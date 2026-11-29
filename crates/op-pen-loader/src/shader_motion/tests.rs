@@ -5,6 +5,7 @@ fn fixture(name: &str, parameters: &[(&str, Vec<f32>)]) -> ShaderFillBody {
     ShaderFillBody {
         preset: Some(name.into()),
         sksl: None,
+        wgsl: None,
         uniforms: Some(
             parameters
                 .iter()

@@ -1,56 +1,31 @@
-//! PDF multi-page export. Skia ships a built-in PDF backend
-//! (`skia_safe::pdf::new_document`) — each [`ScenePage`] becomes one
-//! PDF page laid out at its bounding rect. Mirrors the TS app's
-//! global-export → exportDocumentPdf flow, except the TS app
-//! hand-rolls a PDF stream (Catalog + Pages + Image XObjects with
-//! DCTDecode JPEG blobs); skia's backend emits real vector PDF ops,
-//! which keeps glyphs + shapes selectable + zoom-clean.
-//!
-//! The export consumes a layout-resolved [`LayoutScene`] — every node
-//! kind paints through the shared [`crate::paint_nodes`], the same
-//! live-canvas scene painter the raster path uses (see
-//! `scene_painter.rs`), so PDF / PNG / screenshots stay in
-//! lockstep with the editor canvas.
+//! Pure-Rust multi-page vector PDF export backed by `krilla` and headless
+//! `wgpu` (`@2x` local raster fallback for `ShaderFill`, `MeshGradient`,
+//! `Blur`, `BackgroundBlur`, and `DropShadow`).
 
 use op_editor_ui::layout_scene::{LayoutScene, SceneNode, ScenePage};
-use op_editor_ui::Rect;
 use std::path::Path as StdPath;
 
+use crate::pdf_krilla::KrillaPdfOptions;
+use crate::wgpu_rasterizer::{
+    render_board_pages_pdf_bytes_with_wgpu, render_node_pdf_bytes_with_wgpu,
+    render_nodes_pdf_bytes_with_wgpu, render_page_pdf_bytes_with_wgpu,
+    render_scene_pdf_bytes_with_wgpu, with_default_wgpu_rasterizer, WgpuRasterizerError,
+};
 use crate::ExportError;
 
-const PDF_MARGIN: f32 = 16.0;
-
-fn render_pdf_item(
-    bounds: Rect,
-    paint: impl FnOnce(&skia_safe::Canvas),
-) -> Result<Vec<u8>, ExportError> {
-    let mut buf = Vec::new();
-    {
-        let mut pdf = skia_safe::pdf::new_document(&mut buf, None);
-        let page_size = skia_safe::Size::new(
-            bounds.size.x + PDF_MARGIN * 2.0,
-            bounds.size.y + PDF_MARGIN * 2.0,
-        );
-        let mut page = pdf.begin_page(page_size, None);
-        let canvas = page.canvas();
-        canvas.translate((PDF_MARGIN - bounds.origin.x, PDF_MARGIN - bounds.origin.y));
-        paint(canvas);
-        pdf = page.end_page();
-        pdf.close();
-    }
-    if buf.is_empty() {
-        Err(ExportError::PdfEncoderEmpty)
-    } else {
-        Ok(buf)
-    }
+fn pdf_options() -> KrillaPdfOptions<'static> {
+    let mut opts = KrillaPdfOptions::default();
+    opts.serialize_settings.pretty = true;
+    opts
 }
 
 /// Render one resolved page as a single tightly cropped PDF page.
 pub fn render_page_pdf_bytes(page: &ScenePage) -> Result<Vec<u8>, ExportError> {
-    let bounds = crate::page_bounds(page).ok_or_else(|| ExportError::PageEmpty {
-        page_id: page.id.clone(),
+    let mut opts = pdf_options();
+    let res = with_default_wgpu_rasterizer(|rasterizer| {
+        Ok(render_page_pdf_bytes_with_wgpu(rasterizer, page, &mut opts))
     })?;
-    render_pdf_item(bounds, |canvas| crate::paint_nodes(canvas, &page.children))
+    res.map_err(ExportError::from)
 }
 
 /// Render one node from its resolved containing page as a single PDF page.
@@ -58,121 +33,39 @@ pub fn render_node_on_page_pdf_bytes(
     page: &ScenePage,
     node_id: &str,
 ) -> Result<Vec<u8>, ExportError> {
-    let node = page
-        .find(node_id)
-        .ok_or_else(|| ExportError::NodeNotFoundOnPage {
-            node_id: node_id.to_string(),
-            page_id: page.id.clone(),
-        })?;
-    if node.hidden {
-        return Err(ExportError::NodeHidden {
-            node_id: node_id.to_string(),
-        });
-    }
-    let mut acc = crate::BoundsAcc::new();
-    crate::collect_bounds(node, glam::Affine2::IDENTITY, &mut acc);
-    let bounds = acc
-        .into_rect()
-        .ok_or_else(|| ExportError::NodePaintsNothing {
-            node_id: node_id.to_string(),
-        })?;
-    render_pdf_item(bounds, |canvas| crate::paint_node(canvas, node))
+    let mut opts = pdf_options();
+    let res = with_default_wgpu_rasterizer(|rasterizer| {
+        Ok(render_node_pdf_bytes_with_wgpu(
+            rasterizer, page, node_id, &mut opts,
+        ))
+    })?;
+    res.map_err(ExportError::from)
 }
 
-/// In-memory PDF variant: render each requested node as one PDF page
-/// (cropped to that node's painted bounds). Returns the raw PDF bytes
-/// (`%PDF-` magic through `%%EOF`) so the caller can base64-encode or
-/// write to a file. Errors when `node_ids` is empty, the active page is
-/// missing, or none of the requested nodes have paintable content.
-/// Unknown node ids are skipped silently (the caller is expected to have
-/// pre-validated them or to surface the per-id errors separately).
+/// In-memory PDF variant: render each requested node as one PDF page.
 pub fn render_nodes_pdf_bytes(
     scene: &LayoutScene,
     node_ids: &[&str],
     _scale: f32,
 ) -> Result<Vec<u8>, ExportError> {
-    let page = scene.active_page().ok_or(ExportError::NoActivePage)?;
-    if node_ids.is_empty() {
-        return Err(ExportError::NoNodeIdsRequested);
-    }
-    // Collect (node, bounds) pairs for requested ids — skip unknowns and
-    // nodes that paint nothing (mirrors export_node_raster's approach).
-    let mut pairs = Vec::new();
-    for &id in node_ids {
-        let Some(node) = page.find(id) else { continue };
-        let mut acc = crate::BoundsAcc::new();
-        crate::collect_bounds(node, glam::Affine2::IDENTITY, &mut acc);
-        let Some(bounds) = acc.into_rect() else {
-            continue;
-        };
-        pairs.push((node, bounds));
-    }
-    if pairs.is_empty() {
-        return Err(ExportError::NoRequestedNodesPaint);
-    }
-    // Find a common page size: the largest single-node bounds + margin on each
-    // side, so every page in the PDF is the same dimensions.
-    let (page_w, page_h) = {
-        let mut max_w = 0.0_f32;
-        let mut max_h = 0.0_f32;
-        for (_, b) in &pairs {
-            max_w = max_w.max(b.size.x);
-            max_h = max_h.max(b.size.y);
-        }
-        (max_w + PDF_MARGIN * 2.0, max_h + PDF_MARGIN * 2.0)
-    };
-    let mut buf: Vec<u8> = Vec::new();
-    {
-        let mut pdf = skia_safe::pdf::new_document(&mut buf, None);
-        for (node, bounds) in &pairs {
-            let mut on_page = pdf.begin_page(skia_safe::Size::new(page_w, page_h), None);
-            let canvas = on_page.canvas();
-            // Position the node's content with PDF_MARGIN inset from the page
-            // edges, the same translation strategy as the multi-page exporter.
-            canvas.translate((PDF_MARGIN - bounds.origin.x, PDF_MARGIN - bounds.origin.y));
-            crate::paint_node(canvas, node);
-            pdf = on_page.end_page();
-        }
-        pdf.close();
-    }
-    Ok(buf)
+    let mut opts = pdf_options();
+    let res = with_default_wgpu_rasterizer(|rasterizer| {
+        Ok(render_nodes_pdf_bytes_with_wgpu(
+            rasterizer, scene, node_ids, &mut opts,
+        ))
+    })?;
+    res.map_err(ExportError::from)
 }
 
-/// Emit every page in `scene` as one PDF page each. Every page emits
-/// at the SAME size — the union of all page bounds plus a 16-pt
-/// margin — so PDF viewers don't jump between heterogeneous page
-/// sizes on scroll/zoom. Each page's content is positioned within
-/// that frame at its own `(origin.x, origin.y)`; empty pages are
-/// skipped. Returns Err when no page has paintable content.
+/// Emit every page in `scene` as one PDF page each.
 pub fn render_pdf_bytes(scene: &LayoutScene) -> Result<Vec<u8>, ExportError> {
-    let bounds_per_page: Vec<_> = scene.pages.iter().map(crate::page_bounds).collect();
-    let any_some = bounds_per_page.iter().any(Option::is_some);
-    if !any_some {
-        return Err(ExportError::NothingToExport);
-    }
-    let (page_w, page_h) = {
-        let mut max_w = 0.0_f32;
-        let mut max_h = 0.0_f32;
-        for b in bounds_per_page.iter().flatten() {
-            max_w = max_w.max(b.size.x);
-            max_h = max_h.max(b.size.y);
-        }
-        (max_w + PDF_MARGIN * 2.0, max_h + PDF_MARGIN * 2.0)
-    };
-    let mut buf: Vec<u8> = Vec::new();
-    {
-        let mut pdf = skia_safe::pdf::new_document(&mut buf, None);
-        for (page, bounds_opt) in scene.pages.iter().zip(bounds_per_page.iter()) {
-            let Some(bounds) = bounds_opt else { continue };
-            let mut on_page = pdf.begin_page(skia_safe::Size::new(page_w, page_h), None);
-            let canvas = on_page.canvas();
-            canvas.translate((PDF_MARGIN - bounds.origin.x, PDF_MARGIN - bounds.origin.y));
-            crate::paint_nodes(canvas, &page.children);
-            pdf = on_page.end_page();
-        }
-        pdf.close();
-    }
-    Ok(buf)
+    let mut opts = pdf_options();
+    let res = with_default_wgpu_rasterizer(|rasterizer| {
+        Ok(render_scene_pdf_bytes_with_wgpu(
+            rasterizer, scene, &mut opts,
+        ))
+    })?;
+    res.map_err(ExportError::from)
 }
 
 /// Write [`render_pdf_bytes`] to `target`.
@@ -181,26 +74,6 @@ pub fn export_pdf(scene: &LayoutScene, target: &StdPath) -> Result<(), ExportErr
 }
 
 /// Emit one PDF page per deck board — the deck flavour of [`export_pdf`].
-///
-/// A deck is authored and presented one board at a time, so its PDF has to
-/// be one board per page: the page-level [`export_pdf`] would render the
-/// whole page bounding box, i.e. every slide plus the canvas gaps between
-/// them, onto a single sheet.
-///
-/// Two properties are load-bearing and both are inherited rather than
-/// re-derived:
-///
-/// * **Page order is the slideshow's order** — [`active_page_boards`]
-///   (document child order) is the single source of truth for which board
-///   comes after which. Sorting by geometry here would let the exported
-///   file disagree with what Preview presents the moment an author nudges
-///   a slide on the canvas.
-/// * **No margin, page size == board size** — a projector or PDF viewer
-///   scales the page to fill the screen, so any inset would letterbox the
-///   slide and change its aspect ratio. Content that overflows the board
-///   is cropped by the MediaBox, which is exactly what presenting does.
-///
-/// [`active_page_boards`]: op_editor_core::preview_slideshow::active_page_boards
 pub fn export_deck_pdf(
     state: &op_editor_core::EditorState,
     target: &StdPath,
@@ -216,20 +89,6 @@ pub fn render_deck_pdf_bytes(state: &op_editor_core::EditorState) -> Result<Vec<
 }
 
 /// The same slide-per-page deck PDF, restricted to `boards`.
-///
-/// **`boards` is a filter, never an order.** The pages come out in the order
-/// the ids arrive, and every caller sources them from
-/// `op_editor_core::preview_slideshow` — `active_page_boards` for the whole
-/// deck, `selected_page_boards` for a selection — both of which are already
-/// in document child order. Passing an arbitrary order here would let an
-/// exported file disagree with what Preview presents, which is the one
-/// property [`export_deck_pdf`] exists to hold.
-///
-/// An id that no longer resolves on the active page is skipped rather than
-/// failing the export: a stale selection is a normal state, not a fault. When
-/// nothing at all resolves the result is [`ExportError::NothingToExport`],
-/// the same answer an empty deck gives — so "I selected only hidden boards"
-/// and "this page has no boards" report identically, which is what they are.
 pub fn export_deck_pdf_boards(
     state: &op_editor_core::EditorState,
     target: &StdPath,
@@ -245,45 +104,28 @@ pub fn render_deck_pdf_boards_bytes(
     boards: &[String],
 ) -> Result<Vec<u8>, ExportError> {
     let scene = op_pen_loader::editor_state_to_active_page_export_layout_scene(state);
-    // Without a resolvable active page no board can be looked up at all —
-    // that is "nothing to export", not a separate failure mode.
     let Some(page) = scene.active_page() else {
         return Err(ExportError::NothingToExport);
     };
-    // Walk the DECK's order and keep what was asked for, rather than
-    // walking the request and looking each id up. Both produce the same
-    // set; only this one produces the same ORDER whatever order the ids
-    // arrived in, which is what makes `boards` a filter that no caller can
-    // accidentally turn into a page shuffle.
     let wanted: std::collections::HashSet<&str> = boards.iter().map(String::as_str).collect();
     let deck = op_editor_core::preview_slideshow::active_page_boards(state);
     let slides: Vec<&SceneNode> = deck
         .iter()
         .filter(|id| wanted.contains(id.as_str()))
         .filter_map(|id| page.find(id))
-        // Hidden boards are skipped for the same reason the slideshow
-        // never presents them. A degenerate board is dropped too: skia
-        // cannot open a zero-extent page.
         .filter(|node| !node.hidden && node.bounds.size.x > 0.0 && node.bounds.size.y > 0.0)
         .collect();
     if slides.is_empty() {
         return Err(ExportError::NothingToExport);
     }
-    let mut buf: Vec<u8> = Vec::new();
-    {
-        let mut pdf = skia_safe::pdf::new_document(&mut buf, None);
-        for node in slides {
-            let bounds = node.bounds;
-            let mut on_page =
-                pdf.begin_page(skia_safe::Size::new(bounds.size.x, bounds.size.y), None);
-            let canvas = on_page.canvas();
-            canvas.translate((-bounds.origin.x, -bounds.origin.y));
-            crate::paint_node(canvas, node);
-            pdf = on_page.end_page();
-        }
-        pdf.close();
-    }
-    Ok(buf)
+    let mut opts = pdf_options();
+    let res: Result<Vec<u8>, crate::pdf_krilla::KrillaPdfError> =
+        with_default_wgpu_rasterizer(|rasterizer| -> Result<_, WgpuRasterizerError> {
+            Ok(render_board_pages_pdf_bytes_with_wgpu(
+                rasterizer, &slides, &mut opts,
+            ))
+        })?;
+    res.map_err(ExportError::from)
 }
 
 #[cfg(test)]
@@ -454,16 +296,18 @@ mod tests {
         ))
     }
 
-    /// Number of page objects in a PDF. skia writes each page dictionary
-    /// uncompressed, so the type key is greppable in the raw bytes.
+    /// Number of page objects in a PDF (counting `/Type /Page` entries while
+    /// excluding `/Type /Pages` tree dictionaries).
     fn count_pages(bytes: &[u8]) -> usize {
         let text = String::from_utf8_lossy(bytes);
-        text.matches("/Type /Page\n").count() + text.matches("/Type /Page ").count()
+        text.match_indices("/Type /Page")
+            .filter(|(idx, _)| !text[*idx + "/Type /Page".len()..].starts_with('s'))
+            .count()
     }
 
     /// `(width, height)` of every `/MediaBox [x0 y0 x1 y1]` in the file,
     /// in page order. Parsed rather than string-matched so the assertions
-    /// state the geometry instead of skia's number formatting.
+    /// state the geometry instead of the PDF serializer's number formatting.
     fn media_boxes(bytes: &[u8]) -> Vec<(f32, f32)> {
         let text = String::from_utf8_lossy(bytes).into_owned();
         text.match_indices("/MediaBox")

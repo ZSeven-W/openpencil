@@ -137,48 +137,23 @@ impl WidgetHostNative {
 
     /// Move through displayed prompt rows, including soft wraps and rows outside the current clip.
     pub fn apply_home_vertical_caret(&mut self, down: bool, extend: bool) -> bool {
-        if !self.editor_state.editor_ui.home_composer_owns_keyboard() {
-            return false;
+        use op_editor_ui::widgets::keyboard_shortcut_flow as ks;
+        match ks::home_vertical_caret(
+            &mut self.editor_state,
+            self.home_input_geometry.as_ref(),
+            self.last_viewport_w,
+            self.last_viewport_h,
+            down,
+            extend,
+            self.now_ms,
+        ) {
+            ks::ChatVerticalCaretOutcome::NotFocused => false,
+            ks::ChatVerticalCaretOutcome::ConsumedUnchanged => true,
+            ks::ChatVerticalCaretOutcome::Moved => {
+                self.mark_dirty();
+                true
+            }
         }
-        if self
-            .editor_state
-            .editor_ui
-            .home
-            .input
-            .composition()
-            .is_some()
-        {
-            return true;
-        }
-        let surface =
-            op_editor_ui::widgets::HomeSurface::for_editor_at(&self.editor_state, self.now_ms)
-                .expect("visible Home owns keyboard");
-        let offset = self
-            .home_input_geometry
-            .as_ref()
-            .and_then(|geometry| {
-                geometry.vertical_caret_offset(
-                    &surface,
-                    self.last_viewport_w,
-                    self.last_viewport_h,
-                    down,
-                )
-            })
-            .unwrap_or_else(|| {
-                surface.input_vertical_caret_offset(
-                    self.last_viewport_w,
-                    self.last_viewport_h,
-                    down,
-                )
-            });
-        let home = &mut self.editor_state.editor_ui.home;
-        if extend {
-            home.input.drag_to(offset, self.now_ms);
-        } else {
-            home.set_caret(offset, self.now_ms);
-        }
-        self.mark_dirty();
-        true
     }
 
     pub fn apply_home_caret(&mut self, forward: bool, extend: bool) -> bool {
@@ -190,33 +165,22 @@ impl WidgetHostNative {
     /// first / last row too (collapsing to text start / end), which is what
     /// keeps it off `apply_nudge` and the selected node.
     pub fn apply_chat_input_vertical_caret(&mut self, down: bool, extend: bool) -> bool {
-        if !self.editor_state.chat.focused {
-            return false;
-        }
-        // A live preedit belongs to the input method; moving the caret under
-        // it would desync the composing region. Swallow, do nothing.
-        if self.editor_state.chat.input.composition().is_some() {
-            return true;
-        }
-        let Some(chat_rect) = self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h) else {
-            return true;
-        };
-        let offset = op_editor_ui::widgets::AIChatPlaceholder::from_editor_at(
-            &self.editor_state,
+        use op_editor_ui::widgets::keyboard_shortcut_flow as ks;
+        let chat_rect = self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h);
+        match ks::chat_input_vertical_caret(
+            &mut self.editor_state,
+            chat_rect,
+            down,
+            extend,
             self.now_ms,
-        )
-        .input_vertical_caret_offset(chat_rect, down);
-        if let Some(offset) = offset {
-            let now_ms = self.now_ms;
-            let chat = &mut self.editor_state.chat;
-            if extend {
-                chat.input.drag_to(offset, now_ms);
-            } else {
-                chat.input.set_caret(offset, now_ms);
+        ) {
+            ks::ChatVerticalCaretOutcome::NotFocused => false,
+            ks::ChatVerticalCaretOutcome::ConsumedUnchanged => true,
+            ks::ChatVerticalCaretOutcome::Moved => {
+                self.mark_dirty();
+                true
             }
-            self.mark_dirty();
         }
-        true
     }
 
     /// Left / Right arrow in the Prompt Center's focused input.

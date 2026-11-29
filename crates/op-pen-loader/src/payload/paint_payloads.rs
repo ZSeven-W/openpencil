@@ -128,25 +128,99 @@ pub enum GradientPayload {
 /// (length 1 = float, 2/3/4 = vec*). A `color` uniform is pre-expanded
 /// into a 4-float premultiplied-RGBA `vec4` here so the scene builder +
 /// painter never re-walk the canonical schema.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ShaderUniformPayload {
     pub name: String,
     pub values: Vec<f32>,
 }
 
-/// Layout-resolved native SkSL shader body for `NodePayload.shader`.
-/// `sksl` is the RAW (untrusted) source; uniforms are pre-resolved.
-/// `fallback` is the `[r,g,b,a]` solid colour painted when a host can't
-/// compile the program (first `color` uniform, else mid-gray) — kept
-/// alongside `NodePayload.fill` so the degradation path always has a
-/// visible colour.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Active shader source selected from a [`ShaderPayload`].
+///
+/// Follows Program I's dual-track rule: canonical `wgsl` takes precedence over
+/// legacy `sksl` whenever both are populated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShaderSourceRef<'a> {
+    Wgsl(&'a str),
+    Sksl(&'a str),
+}
+
+/// Layout-resolved shader fill body for `NodePayload.shader`.
+///
+/// Carries canonical `wgsl` (Program I `wgpu` track) alongside legacy `sksl`
+/// for backwards-compatible dual-run and `.op` round-trip. `fallback` is the
+/// `[r,g,b,a]` solid colour painted when a host can't compile the program
+/// (first `color` uniform, else mid-gray) — kept alongside `NodePayload.fill`
+/// so the degradation path always has a visible colour.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ShaderPayload {
+    /// Canonical WGSL fragment shader source (Program I primary track).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wgsl: Option<String>,
+    /// Legacy SkSL fragment shader source (retained for dual-run compatibility).
+    #[serde(default)]
     pub sksl: String,
     #[serde(default)]
     pub uniforms: Vec<ShaderUniformPayload>,
     pub opacity: f32,
     pub fallback: [f32; 4],
+}
+
+impl ShaderPayload {
+    /// Selects canonical `wgsl` when present and non-empty, else falls back
+    /// to legacy `sksl`.
+    pub fn preferred_source(&self) -> Option<ShaderSourceRef<'_>> {
+        if let Some(wgsl) = self.wgsl.as_deref().filter(|s| !s.trim().is_empty()) {
+            return Some(ShaderSourceRef::Wgsl(wgsl));
+        }
+        if !self.sksl.trim().is_empty() {
+            return Some(ShaderSourceRef::Sksl(self.sksl.as_str()));
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod shader_payload_tests {
+    use super::*;
+
+    #[test]
+    fn shader_payload_roundtrips_wgsl_only_sksl_only_and_precedence() {
+        let wgsl_only: ShaderPayload = serde_json::from_str(
+            r#"{"wgsl":"@fragment fn fs_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }","opacity":1.0,"fallback":[0.5,0.5,0.5,1.0]}"#,
+        )
+        .expect("wgsl-only payload parses");
+        assert_eq!(
+            wgsl_only.preferred_source(),
+            Some(ShaderSourceRef::Wgsl(wgsl_only.wgsl.as_deref().unwrap()))
+        );
+        assert!(wgsl_only.sksl.is_empty());
+        let val = serde_json::to_value(&wgsl_only).expect("serialize wgsl-only");
+        assert!(val.get("wgsl").is_some());
+
+        let legacy_sksl: ShaderPayload = serde_json::from_str(
+            r#"{"sksl":"half4 main(float2 p){ return half4(1.0); }","opacity":0.8,"fallback":[1.0,0.0,0.0,1.0]}"#,
+        )
+        .expect("legacy sksl payload parses");
+        assert!(legacy_sksl.wgsl.is_none());
+        assert_eq!(
+            legacy_sksl.preferred_source(),
+            Some(ShaderSourceRef::Sksl(legacy_sksl.sksl.as_str()))
+        );
+        let legacy_val = serde_json::to_value(&legacy_sksl).expect("serialize legacy sksl");
+        assert!(legacy_val.get("wgsl").is_none());
+
+        let dual = ShaderPayload {
+            wgsl: Some("wgsl src".into()),
+            sksl: "sksl src".into(),
+            uniforms: Vec::new(),
+            opacity: 1.0,
+            fallback: [0.5, 0.5, 0.5, 1.0],
+        };
+        assert_eq!(
+            dual.preferred_source(),
+            Some(ShaderSourceRef::Wgsl("wgsl src"))
+        );
+    }
 }
 
 /// One path bezier anchor in absolute doc coords. `handle_in` /

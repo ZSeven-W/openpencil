@@ -126,12 +126,12 @@ fn clipboard_image_from_png(png: Vec<u8>) -> Option<ClipboardImage> {
     if !png.starts_with(b"\x89PNG\r\n\x1a\n") {
         return None;
     }
-    // `from_encoded` validates the encoded-image container and reads its
-    // dimensions without forcing the expensive RGBA raster decode that this
-    // Wayland fast path exists to avoid.
-    let encoded = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&png))?;
-    let width = u32::try_from(encoded.width()).ok()?;
-    let height = u32::try_from(encoded.height()).ok()?;
+    // `into_dimensions` validates the PNG header and reads its dimensions
+    // without forcing the full RGBA raster decode that this Wayland fast path
+    // exists to avoid.
+    let reader =
+        image::ImageReader::with_format(std::io::Cursor::new(&png), image::ImageFormat::Png);
+    let (width, height) = reader.into_dimensions().ok()?;
     (width > 0 && height > 0).then_some(ClipboardImage { png, width, height })
 }
 
@@ -140,9 +140,8 @@ fn encode_image(image: arboard::ImageData<'_>) -> Option<ClipboardImage> {
     if width == 0 || height == 0 {
         return None;
     }
-    // arboard hands back tightly-packed RGBA8; wrap it as a raster
-    // skia image and run it through the same PNG encoder the export
-    // path uses (no extra image-codec dependency).
+    // arboard hands back tightly-packed RGBA8; encode directly with pure-Rust
+    // PNG encoding.
     let row_bytes = width.checked_mul(4)?;
     let rgba_len = row_bytes.checked_mul(height)?;
     if image.bytes.len() < rgba_len {
@@ -150,17 +149,10 @@ fn encode_image(image: arboard::ImageData<'_>) -> Option<ClipboardImage> {
     }
     let pixel_width = u32::try_from(width).ok()?;
     let pixel_height = u32::try_from(height).ok()?;
-    let info = skia_safe::ImageInfo::new(
-        (i32::try_from(width).ok()?, i32::try_from(height).ok()?),
-        skia_safe::ColorType::RGBA8888,
-        skia_safe::AlphaType::Unpremul,
-        None,
-    );
-    let data = skia_safe::Data::new_copy(&image.bytes);
-    let raster = skia_safe::images::raster_from_data(&info, data, row_bytes)?;
-    let png = raster.encode(None, skia_safe::EncodedImageFormat::PNG, 100)?;
+    let png =
+        op_host_native::encode_rgba8_to_png(&image.bytes[..rgba_len], pixel_width, pixel_height)?;
     Some(ClipboardImage {
-        png: png.as_bytes().to_vec(),
+        png,
         width: pixel_width,
         height: pixel_height,
     })

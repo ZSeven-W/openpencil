@@ -1,10 +1,10 @@
 //! Opt-in visual evidence for saved vector prototypes after real Play taps.
 //! This uses the native painter on a raster surface, not native-window input.
 
-#![cfg(all(feature = "gl-host", not(target_os = "windows")))]
+#![cfg(all(feature = "desktop-host", not(target_os = "windows")))]
 
-use op_editor_ui::{Point2D, Rect};
-use op_host_native::{NativeBackend, NativeFrameBackend, PreviewSession};
+use op_editor_ui::{Point2D, Rect, RenderBackend};
+use op_host_native::{encode_rgba8_to_png, PreviewSession, WgpuDesktopRenderer};
 use op_preview_core::{device_frame::compute_frame_geometry, PinnedPaint};
 use std::{collections::BTreeMap, path::Path, rc::Rc};
 
@@ -45,27 +45,25 @@ fn capture(session: &PreviewSession, path: &Path, now: u64) -> Vec<u8> {
         });
     let top = pinned_top.as_ref().map_or(0.0, |p| p.strip_clip.size.y);
     let bottom = pinned.as_ref().map_or(0.0, |p| p.strip_clip.size.y);
-    let mut surface = skia_safe::surfaces::raster_n32_premul((480, 960)).unwrap();
-    let mut backend = NativeBackend::with_dpi(1.0);
-    let mut frame = NativeFrameBackend::new(&mut backend, surface.canvas());
-    session.paint_framed(
-        &mut frame,
-        &root_id,
-        Rect {
-            origin: Point2D::new(geometry.frame.origin.x, geometry.frame.origin.y + top),
-            size: Point2D::new(geometry.frame.size.x, geometry.frame.size.y - top - bottom),
-        },
-        geometry.content_origin,
-        geometry.fit,
-        pinned.as_ref(),
-        pinned_top.as_ref(),
-        now,
-    );
-    let data = surface
-        .image_snapshot()
-        .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
+    let mut renderer = WgpuDesktopRenderer::new_headless(480, 960, 1.0).unwrap();
+    let rgba = renderer
+        .paint_to_rgba8(|frame: &mut dyn RenderBackend| {
+            session.paint_framed(
+                frame,
+                &root_id,
+                Rect {
+                    origin: Point2D::new(geometry.frame.origin.x, geometry.frame.origin.y + top),
+                    size: Point2D::new(geometry.frame.size.x, geometry.frame.size.y - top - bottom),
+                },
+                geometry.content_origin,
+                geometry.fit,
+                pinned.as_ref(),
+                pinned_top.as_ref(),
+                now,
+            );
+        })
         .unwrap();
-    let bytes = data.as_bytes().to_vec();
+    let bytes = encode_rgba8_to_png(&rgba, 480, 960).unwrap();
     std::fs::write(path, &bytes).unwrap();
     bytes
 }
@@ -90,7 +88,7 @@ fn capture_saved_vector_preview_controls() {
             0,
             false,
             false,
-            Rc::new(jian_skia::SkiaMeasure::new()),
+            Rc::new(op_pen_loader::JianTextMeasure::new()),
             0,
         )
         .unwrap();

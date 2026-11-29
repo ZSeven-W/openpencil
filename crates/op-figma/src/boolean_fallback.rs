@@ -340,12 +340,10 @@ fn apply_result_paint_to_artwork(
         PenNode::Path(path) => {
             apply_shape_result_paint(&mut path.fill, &mut path.stroke, fill, stroke);
         }
-        PenNode::Text(text) => {
-            if text.fill.is_some() {
-                text.fill = fill
-                    .clone()
-                    .or_else(|| stroke.as_ref().and_then(|stroke| stroke.fill.clone()));
-            }
+        PenNode::Text(text) if text.fill.is_some() => {
+            text.fill = fill
+                .clone()
+                .or_else(|| stroke.as_ref().and_then(|stroke| stroke.fill.clone()));
         }
         PenNode::Line(line) => {
             let mut no_fill = None;

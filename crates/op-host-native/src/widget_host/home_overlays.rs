@@ -10,7 +10,6 @@
 //! `press_overlay_tiers` / `paint_topmost_overlays` order them).
 
 use super::WidgetHostNative;
-use crate::backend::NativeFrameBackend;
 use op_editor_ui::widgets::ai_chat_model_picker::{
     fit_picker_to_bounds, model_picker_hit, paint_model_picker, search_clear_hit, SelectHit,
 };
@@ -93,7 +92,7 @@ impl WidgetHostNative {
     /// picker, account menu, sign-in, then the settings modal.
     pub(in crate::widget_host) fn paint_home_overlays(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
         viewport_height: f32,
     ) {
@@ -117,7 +116,7 @@ impl WidgetHostNative {
     /// signed-in user clicking an avatar that does nothing.
     pub(in crate::widget_host) fn paint_account_menu_overlay(
         &self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
         _viewport_height: f32,
     ) {
@@ -134,9 +133,7 @@ impl WidgetHostNative {
             &menu,
             viewport_width,
         );
-        let mut cx = op_editor_ui::widgets::PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = op_editor_ui::widgets::PaintCx { backend: frame };
         menu.paint(&mut cx, menu_rect);
     }
 
@@ -144,7 +141,7 @@ impl WidgetHostNative {
     /// from the normal-path paint so Home can share the exact card.
     pub(in crate::widget_host) fn paint_login_modal_overlay(
         &self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
         viewport_height: f32,
     ) {
@@ -164,9 +161,7 @@ impl WidgetHostNative {
         );
         let modal = LoginModal::for_editor(&self.editor_state);
         let modal_rect = modal.rect(viewport_width, viewport_height);
-        let mut cx = PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = PaintCx { backend: frame };
         modal.paint(&mut cx, modal_rect);
     }
 
@@ -174,7 +169,7 @@ impl WidgetHostNative {
     /// panel. Extracted from the normal-path paint so Home can share it.
     pub(in crate::widget_host) fn paint_agent_settings_modal_overlay(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
         viewport_height: f32,
     ) {
@@ -191,16 +186,14 @@ impl WidgetHostNative {
             },
         );
         let (panel, panel_rect) = self.agent_settings_geometry(viewport_width, viewport_height);
-        let mut cx = PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = PaintCx { backend: frame };
         panel.paint(&mut cx, panel_rect);
     }
 
     /// The Home-anchored picker card + its "接入更多模型…" row.
     fn paint_home_model_picker(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
         viewport_height: f32,
     ) {
@@ -214,9 +207,7 @@ impl WidgetHostNative {
         let models = &self.editor_state.chat.available_models;
         let selected = self.editor_state.chat.selected_model;
         let locale = ui.locale;
-        let mut cx = PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = PaintCx { backend: frame };
         paint_model_picker(
             &mut cx,
             &self.theme,

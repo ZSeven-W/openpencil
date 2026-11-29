@@ -7,10 +7,9 @@
 //! tile the same way it refreshes everywhere else.
 
 use super::super::WidgetHostNative;
-use crate::backend::NativeFrameBackend;
 use op_editor_ui::widgets::works_reader::{tablet_chat_rect, thumb_plate, ReaderForm};
 use op_editor_ui::widgets::ReaderLayout;
-use op_editor_ui::{Point2D, Rect};
+use op_editor_ui::{Point2D, Rect, RenderBackend};
 
 impl WidgetHostNative {
     /// Where the chat opens over a TABLET reader — the landscape side
@@ -34,7 +33,7 @@ impl WidgetHostNative {
     /// top the thumbnail cache up for the tiles on show.
     pub(in crate::widget_host) fn paint_reader_thumbs(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         layout: &ReaderLayout,
         boards: &[String],
     ) {
@@ -42,15 +41,14 @@ impl WidgetHostNative {
             return;
         }
         for &(index, tile) in &layout.thumbs {
-            let Some(image) = boards
+            let Some(thumb_entry) = boards
                 .get(index)
-                .and_then(|board| self.slide_thumbs.image(board))
+                .and_then(|board| self.slide_thumbs.thumb(board))
             else {
                 continue;
             };
             let plate = thumb_plate(tile);
-            let image = image.clone();
-            frame.draw_offscreen_layer_to(&image, plate, plate);
+            frame.draw_image(plate, thumb_entry.image_id, &thumb_entry.png);
         }
         let revision = self.editor_state.document_revision();
         self.slide_thumbs.retain_boards(boards);

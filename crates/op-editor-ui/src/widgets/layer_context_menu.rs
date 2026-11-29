@@ -17,6 +17,8 @@ use crate::widgets::editor_state_ext::theme_for;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Color, Point2D, Rect, TextLayout};
+use jian_kit::{paint_element_into, Separator};
+use jian_ui::prelude::*;
 pub use jian_widgets::components::menu::MenuHit;
 use op_editor_core::editor_ui_state::{LayerContextMenuState, LayerContextTarget};
 use op_editor_core::EditorState;
@@ -310,9 +312,16 @@ impl Widget for LayerContextMenu {
         LayoutBox { rect: self.rect() }
     }
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
-        cx.backend.fill_round_rect(rect, 8.0, self.theme.card);
-        cx.backend
-            .stroke_round_rect(rect, 8.0, self.theme.border, 1.0);
+        let kit_theme = self.theme.to_jian_kit_theme(crate::Density::Default, false);
+        let menu_card = div()
+            .id("op-layer-context-menu")
+            .size_full()
+            .rounded(8.0)
+            .bg(self.theme.card)
+            .border_1()
+            .border_color(self.theme.border);
+        let _ = paint_element_into(cx.backend, rect, &kit_theme, menu_card);
+
         let destructive_color = Color {
             r: 0.94,
             g: 0.32,
@@ -325,13 +334,35 @@ impl Widget for LayerContextMenu {
                 origin: Point2D::new(rect.origin.x, y),
                 size: Point2D::new(rect.size.x, ROW_HEIGHT),
             };
+            if row.destructive && i > 0 {
+                let sep_rect = Rect {
+                    origin: Point2D::new(rect.origin.x + 8.0, y),
+                    size: Point2D::new((rect.size.x - 16.0).max(1.0), 1.0),
+                };
+                let _ = paint_element_into(
+                    cx.backend,
+                    sep_rect,
+                    &kit_theme,
+                    Separator::horizontal(("op-layer-ctx-sep", i))
+                        .length(sep_rect.size.x)
+                        .theme(kit_theme),
+                );
+            }
             if self.state.menu.hover == Some(i) {
                 let hover_rect = Rect {
                     origin: Point2D::new(rect.origin.x + 4.0, y + 2.0),
                     size: Point2D::new(rect.size.x - 8.0, ROW_HEIGHT - 4.0),
                 };
-                cx.backend
-                    .fill_round_rect(hover_rect, 4.0, self.theme.row_selected);
+                let _ = paint_element_into(
+                    cx.backend,
+                    hover_rect,
+                    &kit_theme,
+                    div()
+                        .id(("op-layer-ctx-hover", i))
+                        .size_full()
+                        .rounded(4.0)
+                        .bg(self.theme.row_selected),
+                );
             }
             let fg = if row.destructive {
                 destructive_color

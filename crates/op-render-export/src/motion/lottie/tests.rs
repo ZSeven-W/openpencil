@@ -137,19 +137,26 @@ fn manual_trigger_scale_background_and_reduced_motion_share_existing_options() {
 
 #[test]
 fn glyph_outlines_follow_the_native_alphabetic_baseline() {
+    use jian_text::{FontSystem, TextShaper};
     use op_editor_ui::{Color, Point2D, TextLayout};
-    let mut backend = op_host_native::NativeBackend::with_dpi(1.0);
+    let mut font_system = FontSystem::new();
+    let mut shaper = TextShaper::new();
     let layout = TextLayout::single_run("H", "Arial", 32.0, Color::BLACK.to_jian(), Point2D::ZERO);
-    let first = backend.outline_text(&layout, Point2D::ZERO).unwrap();
-    let moved = backend
-        .outline_text(&layout, Point2D::new(20.0, 40.0))
-        .unwrap();
-    let first = first[0].0.bounds();
-    let moved = moved[0].0.bounds();
-    assert!(first.top() < 0.0);
-    assert!(first.bottom() <= 0.1);
-    assert!((moved.left() - first.left() - 20.0).abs() < 0.01);
-    assert!((moved.top() - first.top() - 40.0).abs() < 0.01);
+    let first =
+        text::outline_text_layout(&layout, Point2D::ZERO, &mut font_system, &mut shaper).unwrap();
+    let moved = text::outline_text_layout(
+        &layout,
+        Point2D::new(20.0, 40.0),
+        &mut font_system,
+        &mut shaper,
+    )
+    .unwrap();
+    let [fl, ft, _fr, fb] = first[0].bounds;
+    let [ml, mt, _mr, _mb] = moved[0].bounds;
+    assert!(ft < 0.0);
+    assert!(fb <= 0.1);
+    assert!((ml - fl - 20.0).abs() < 0.01);
+    assert!((mt - ft - 40.0).abs() < 0.01);
 }
 
 fn find_shape<'a>(value: &'a Value, kind: &str) -> Option<&'a Value> {

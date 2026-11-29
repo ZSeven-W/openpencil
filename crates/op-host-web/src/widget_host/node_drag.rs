@@ -56,46 +56,37 @@ impl WidgetHost {
             }
             self.exit_image_crop_edit();
         }
-        if resolved.is_double && !text_edit_was_active {
-            if resolved.selected_crop_is_deepest && self.enter_selected_image_crop_edit() {
-                return true;
-            }
-            if core_drag::jump_to_deepest_text_edit(&mut self.editor_state, &hit_path) {
-                self.editor_state.ui.text_edit_input.touch(self.now_ms);
-                self.scroll_layer_panel_selection_into_view(viewport_height);
-                self.mark_dirty();
-                return true;
-            }
-            if let Some(secondary) = resolved.targets.secondary_under_pointer {
-                core_drag::enter_child_scope(
-                    &mut self.editor_state,
-                    resolved.targets.primary,
-                    secondary,
-                );
-                self.scroll_layer_panel_selection_into_view(viewport_height);
-                self.mark_dirty();
-                return true;
-            }
-            if self
-                .editor_state
-                .start_text_edit(resolved.targets.primary.clone())
-            {
-                self.editor_state.ui.text_edit_input.touch(self.now_ms);
-                self.mark_dirty();
-                return true;
-            }
+        if resolved.is_double
+            && !text_edit_was_active
+            && resolved.selected_crop_is_deepest
+            && self.enter_selected_image_crop_edit()
+        {
+            return true;
         }
-        let should_start_drag = core_drag::apply_canvas_press_selection(
+        match drag_flow::resolve_canvas_press_action(
             &mut self.editor_state,
-            resolved.primary,
-            self.shift_held,
+            resolved,
             &hit_path,
-        );
-        self.scroll_layer_panel_selection_into_view(viewport_height);
-        if should_start_drag {
-            self.start_node_drag(x, y);
+            text_edit_was_active,
+            self.shift_held,
+            self.now_ms,
+        ) {
+            drag_flow::CanvasPressResolution::DeepestTextEdit
+            | drag_flow::CanvasPressResolution::EnteredChildScope => {
+                self.scroll_layer_panel_selection_into_view(viewport_height);
+                self.mark_dirty();
+            }
+            drag_flow::CanvasPressResolution::StartedPrimaryTextEdit => {
+                self.mark_dirty();
+            }
+            drag_flow::CanvasPressResolution::Selected { should_start_drag } => {
+                self.scroll_layer_panel_selection_into_view(viewport_height);
+                if should_start_drag {
+                    self.start_node_drag(x, y);
+                }
+                self.mark_dirty();
+            }
         }
-        self.mark_dirty();
         true
     }
 
@@ -219,39 +210,18 @@ impl WidgetHost {
         };
         self.refresh_layout_scene();
         let before_scene = self.layout_scene.clone();
-        let release_overlay = (self.editor_state.selection_count() == 1)
-            .then(|| {
-                drag.overlay_bounds
-                    .map(|bounds| (self.editor_state.selection.anchor.clone(), bounds))
-            })
-            .flatten();
-        let should_commit_drop = self
-            .editor_state
-            .editor_ui
-            .canvas_drop_indicator
-            .as_ref()
-            .map(|indicator| indicator.target.is_some())
-            .unwrap_or(false)
-            || self.editor_state.selection_count() != 1;
-        self.editor_state.editor_ui.active_guides.clear();
-        self.editor_state.editor_ui.canvas_drop_indicator = None;
-        if should_commit_drop {
-            // The commit result is deliberately dropped (native does the
-            // same in both of its release paths): `commit_node_drag`
-            // already invalidated the scene cache and marked dirty when it
-            // mutated, the unconditional `mark_dirty()` below covers the
-            // no-op drop, and the layout transition is chosen from
-            // `should_commit_drop` rather than from whether the tree
-            // actually changed.
+        let prep =
+            drag_flow::prepare_node_drag_release(&mut self.editor_state, drag.overlay_bounds);
+        if prep.should_commit_drop {
             let _ = self.commit_node_drag(&drag);
         }
         self.option_drag_source_ids.clear();
         self.mark_dirty();
-        if should_commit_drop {
+        if prep.should_commit_drop {
             self.start_layout_transition_from_scene(before_scene);
         } else {
             self.refresh_layout_scene();
-            if let Some((node_id, bounds)) = release_overlay {
+            if let Some((node_id, bounds)) = prep.release_overlay {
                 self.start_layout_transition_from_bounds(&node_id, bounds);
             }
         }

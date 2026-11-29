@@ -6,9 +6,9 @@
 //! desktop GUI design-session pumps (`design_session::{pump_commands,
 //! pump_progress}`, which take `&mut WidgetHostNative` — orphan rule) to
 //! prove the new-design route clears the agent frame indicators after the
-//! turn finishes. `op-host-services` links `op-host-native` with
-//! default-features off, so `WidgetHostNative` (gl-host gated) is absent
-//! there; the test therefore lives host-side.
+//! turn finishes. `op-host-services` does not enable `op-host-native`'s
+//! `desktop-host` feature, so `WidgetHostNative` is absent there; the test
+//! therefore lives host-side.
 
 use std::sync::mpsc;
 use std::thread;

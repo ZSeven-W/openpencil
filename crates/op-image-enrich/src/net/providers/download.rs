@@ -17,7 +17,7 @@ pub async fn fetch_image_data_url(client: &reqwest::Client, url: &str) -> Option
 
 /// Download `url` and return its normalized image mime + raw bytes, subject
 /// to `cap` (streaming abort). `None` for failures, empty bodies, and
-/// non-embeddable mimes. Shared with the desktop, which layers its skia
+/// non-embeddable mimes. Shared with the desktop, which layers its
 /// down-scale pass on the bytes before embedding.
 pub async fn fetch_image_bytes(
     client: &reqwest::Client,

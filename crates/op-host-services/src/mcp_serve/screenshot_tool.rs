@@ -6,7 +6,7 @@
 //! visually verify the result before proceeding to the next iteration.
 //!
 //! Layering note: this tool lives in `op-host-services` (not `op-mcp`)
-//! because rendering requires skia, which is only available here. The
+//! because rendering requires `op-render-export`, which is only linked here. The
 //! snapshot constructor takes `&EditorState` and derives the
 //! layout-resolved scene via `op_pen_loader::editor_state_to_layout_scene`
 //! at registration time, matching the pattern used by other read tools in
@@ -208,24 +208,16 @@ mod tests {
             panic!("expected exact brand screenshot");
         };
         let bytes = decode_base64(&image_base64);
-        let image = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&bytes))
-            .expect("decode screenshot PNG");
-        let info = skia_safe::ImageInfo::new(
-            (image.width(), image.height()),
-            skia_safe::ColorType::RGBA8888,
-            skia_safe::AlphaType::Unpremul,
-            None,
-        );
-        let stride = image.width() as usize * 4;
-        let mut pixels = vec![0u8; stride * image.height() as usize];
-        assert!(image.read_pixels(
-            &info,
-            pixels.as_mut_slice(),
-            stride,
-            (0, 0),
-            skia_safe::image::CachingHint::Allow,
-        ));
-        let painted = pixels.chunks_exact(4).filter(|rgba| rgba[3] > 0).count();
+        let decoder = png::Decoder::new(std::io::Cursor::new(&bytes));
+        let mut reader = decoder.read_info().expect("decode screenshot PNG");
+        let mut pixels = vec![0u8; reader.output_buffer_size().expect("PNG buffer size")];
+        let info = reader
+            .next_frame(&mut pixels)
+            .expect("read screenshot PNG pixels");
+        let painted = pixels[..info.buffer_size()]
+            .chunks_exact(4)
+            .filter(|rgba| rgba[3] > 0)
+            .count();
         assert!(
             painted > 120,
             "expected the WeChat silhouette rather than the small fallback dot, got {painted} pixels"

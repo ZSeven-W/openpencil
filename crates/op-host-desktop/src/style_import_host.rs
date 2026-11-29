@@ -48,14 +48,12 @@ fn drain_pending_file_pick(app: &mut DesktopApp) -> bool {
     // runs at the top of the redraw, before the frame. `rfd::FileDialog` then
     // blocks the loop, so without a synchronous frame here the button the user
     // just clicked stays un-pressed underneath the dialog for its whole life.
-    if let (Some(ctx), Some(backend)) = (app.ctx.as_mut(), app.backend.as_mut()) {
+    if let Some(renderer) = app.renderer.as_mut() {
         frame::paint(
-            ctx,
-            backend,
+            renderer,
             &mut app.host,
             app.viewport_width,
             app.viewport_height,
-            app.dpi,
         );
     }
     let locale = app.host.editor_state().editor_ui.locale;

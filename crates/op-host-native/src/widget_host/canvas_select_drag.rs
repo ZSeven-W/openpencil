@@ -71,52 +71,37 @@ impl WidgetHostNative {
             // continues through ordinary selection/drag routing.
             self.exit_image_crop_edit();
         }
-        if resolved.is_double && !text_edit_was_active {
-            if resolved.selected_crop_is_deepest && self.enter_selected_image_crop_edit() {
-                return true;
-            }
-            if core_drag::jump_to_deepest_text_edit(&mut self.editor_state, &hit_path) {
-                self.editor_state.ui.text_edit_input.touch(self.now_ms);
-                self.last_hover_probe = None;
-                self.scroll_layer_panel_selection_into_view(viewport_width, viewport_height);
-                self.mark_dirty();
-                return true;
-            }
-            if let Some(secondary) = resolved.targets.secondary_under_pointer {
-                core_drag::enter_child_scope(
-                    &mut self.editor_state,
-                    resolved.targets.primary,
-                    secondary,
-                );
-                // The native 3 px probe cache would otherwise retain the old
-                // level until the mouse moved again.
-                self.last_hover_probe = None;
-                self.scroll_layer_panel_selection_into_view(viewport_width, viewport_height);
-                self.mark_dirty();
-                return true;
-            }
-            if self
-                .editor_state
-                .start_text_edit(resolved.targets.primary.clone())
-            {
-                self.editor_state.ui.text_edit_input.touch(self.now_ms);
-                self.mark_dirty();
-                return true;
-            }
+        if resolved.is_double
+            && !text_edit_was_active
+            && resolved.selected_crop_is_deepest
+            && self.enter_selected_image_crop_edit()
+        {
+            return true;
         }
-        let should_start_drag = core_drag::apply_canvas_press_selection(
+        match drag_flow::resolve_canvas_press_action(
             &mut self.editor_state,
-            resolved.primary,
-            self.shift_held,
+            resolved,
             &hit_path,
-        );
-        self.scroll_layer_panel_selection_into_view(viewport_width, viewport_height);
-        if should_start_drag {
-            self.start_node_drag(x, y);
+            text_edit_was_active,
+            self.shift_held,
+            self.now_ms,
+        ) {
+            drag_flow::CanvasPressResolution::DeepestTextEdit
+            | drag_flow::CanvasPressResolution::EnteredChildScope => {
+                self.last_hover_probe = None;
+                self.scroll_layer_panel_selection_into_view(viewport_width, viewport_height);
+                self.mark_dirty();
+            }
+            drag_flow::CanvasPressResolution::StartedPrimaryTextEdit => {
+                self.mark_dirty();
+            }
+            drag_flow::CanvasPressResolution::Selected { should_start_drag } => {
+                self.scroll_layer_panel_selection_into_view(viewport_width, viewport_height);
+                if should_start_drag {
+                    self.start_node_drag(x, y);
+                }
+            }
         }
-        // Native deliberately does not `mark_dirty()` on a plain selection
-        // press (web does): the desktop runner already repaints off this
-        // `true` return and the selection wash needs no scene rebuild.
         true
     }
 
@@ -190,6 +175,29 @@ impl WidgetHostNative {
         if let Some(active_drag) = self.node_drag.as_mut() {
             active_drag.overlay_bounds = preview.overlay_bounds;
         }
+    }
+
+    /// Finalize a released node drag (drop commit + layout transition).
+    pub(in crate::widget_host) fn finish_node_drag_release(&mut self, drag: NodeDragState) {
+        self.canvas_drop_index = None;
+        self.refresh_layout_scene();
+        let before_scene = self.layout_scene.clone();
+        let prep =
+            drag_flow::prepare_node_drag_release(&mut self.editor_state, drag.overlay_bounds);
+        if prep.should_commit_drop {
+            let _ = self.commit_node_drag(&drag);
+        }
+        self.option_drag_source_ids.clear();
+        self.mark_dirty();
+        if prep.should_commit_drop {
+            self.start_layout_transition_from_scene(before_scene);
+        } else {
+            self.refresh_layout_scene();
+            if let Some((node_id, bounds)) = prep.release_overlay {
+                self.start_layout_transition_from_bounds(&node_id, bounds);
+            }
+        }
+        self.mark_dirty();
     }
 
     pub(in crate::widget_host) fn node_drag_overlay_for_paint(

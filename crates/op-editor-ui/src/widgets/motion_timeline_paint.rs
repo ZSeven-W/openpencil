@@ -5,7 +5,12 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::motion_timeline::{MotionTimelineView, TimelineLane, TimelineRow};
 use crate::widgets::motion_timeline_layout::{RowLayout, TimelineLayout, KEYFRAME_R, ROW_H};
 use crate::widgets::{text_metrics, PaintCx};
-use crate::{Color, Point2D, Rect, TextLayout};
+use crate::{Color, Density, Point2D, Rect, TextLayout};
+use jian_kit::paint_bridge::{paint_element_into, paint_element_with_app};
+use jian_kit::prelude::{
+    Badge, BadgeVariant, Button, ButtonSize, Keyframe, Separator, TimelineState, TimelineTrack,
+    TimelineView,
+};
 
 /// Tick spacings the ruler picks from: the first at least this many
 /// pixels apart.
@@ -19,24 +24,30 @@ pub fn paint_motion_timeline(
     view: &MotionTimelineView,
 ) {
     let layout = TimelineLayout::new(rect, view);
+    let kit_theme = theme.to_jian_kit_theme(Density::Compact, false);
     cx.backend.save();
     cx.backend.clip_rect(rect);
     cx.backend.fill_rect(rect, theme.background);
+    paint_kit_timeline_backdrop(cx, &kit_theme, &layout, view);
     cx.backend.fill_rect(layout.labels, theme.card);
-    line(
-        cx,
-        theme.border,
-        rect.origin,
-        Point2D::new(rect.origin.x + rect.size.x, rect.origin.y),
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(rect.origin.x, rect.origin.y, rect.size.x, 1.0),
+        &kit_theme,
+        Separator::horizontal("motion-timeline-top-sep")
+            .length(rect.size.x.max(1.0))
+            .theme(kit_theme),
     );
     let header_bottom = layout.header.origin.y + layout.header.size.y;
-    line(
-        cx,
-        theme.border,
-        Point2D::new(rect.origin.x, header_bottom),
-        Point2D::new(rect.origin.x + rect.size.x, header_bottom),
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(rect.origin.x, header_bottom, rect.size.x, 1.0),
+        &kit_theme,
+        Separator::horizontal("motion-timeline-header-sep")
+            .length(rect.size.x.max(1.0))
+            .theme(kit_theme),
     );
-    paint_header(cx, theme, &layout, view);
+    paint_header(cx, theme, &kit_theme, &layout, view);
     paint_ruler(cx, theme, &layout, view);
     paint_lanes(cx, theme, &layout, view);
     paint_playhead(cx, theme, &layout, view);
@@ -44,6 +55,55 @@ pub fn paint_motion_timeline(
     cx.backend.restore();
     // The screen dropdown rises over the canvas, outside the panel's clip.
     paint_scope_menu(cx, theme, &layout, view);
+}
+
+/// Renders the underlying `jian_kit::TimelineView` frame surface synced to the
+/// active clip duration, playhead, and keyframe tracks before OpenPencil paints
+/// its detailed lane strips and interactive diamond markers on top.
+fn paint_kit_timeline_backdrop(
+    cx: &mut PaintCx<'_>,
+    kit_theme: &jian_kit::Theme,
+    layout: &TimelineLayout,
+    view: &MotionTimelineView,
+) {
+    let body = Rect::xywh(
+        layout.rect.origin.x,
+        layout.ruler.origin.y,
+        layout.rect.size.x,
+        (layout.rect.origin.y + layout.rect.size.y - layout.ruler.origin.y).max(1.0),
+    );
+    if body.size.x <= 1.0 || body.size.y <= 1.0 {
+        return;
+    }
+    let tracks: Vec<TimelineTrack> = view
+        .rows
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, row)| {
+            let strip = row.strip()?;
+            let kfs = strip
+                .keyframe_ms
+                .iter()
+                .map(|&ms| Keyframe::new(ms, 1.0))
+                .collect();
+            Some(TimelineTrack::new(format!("track-{idx}"), &row.label, kfs))
+        })
+        .collect();
+    let mut state = TimelineState::new(view.clip_ms.max(1.0), tracks);
+    state.set_playhead_ms(view.playhead_ms);
+    state.px_per_sec = f64::from(view.zoom) * 1000.0;
+    state.pan_ms = f64::from(layout.scroll_x / view.zoom.max(0.001));
+    let mut app = jian_ui::App::new();
+    let entity = app.new_entity(|_| state);
+    let _ = paint_element_with_app(
+        cx.backend,
+        body,
+        kit_theme,
+        &mut app,
+        TimelineView::new("motion-timeline-kit-view", entity)
+            .height(body.size.y)
+            .theme(*kit_theme),
+    );
 }
 
 fn paint_scope_menu(
@@ -77,23 +137,28 @@ fn paint_scope_menu(
 fn paint_header(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
+    kit_theme: &jian_kit::Theme,
     layout: &TimelineLayout,
     view: &MotionTimelineView,
 ) {
-    for (rect, key) in [
-        (layout.audio_import, "audio.import"),
-        (layout.voiceover, "audio.generate"),
-        (layout.neural_voiceover, "audio.neural"),
+    for (id, rect, key) in [
+        ("timeline-audio-import", layout.audio_import, "audio.import"),
+        ("timeline-voiceover", layout.voiceover, "audio.generate"),
+        (
+            "timeline-neural-voiceover",
+            layout.neural_voiceover,
+            "audio.neural",
+        ),
     ] {
         if let Some(rect) = rect {
-            cx.backend.fill_round_rect(rect, 5.0, theme.muted);
-            text(
-                cx,
-                op_i18n::translate(view.locale, key),
-                rect.origin.x + 8.0,
+            let _ = paint_element_into(
+                cx.backend,
                 rect,
-                12.0,
-                theme.foreground,
+                kit_theme,
+                Button::new(id, op_i18n::translate(view.locale, key))
+                    .secondary()
+                    .size(ButtonSize::Sm)
+                    .theme(*kit_theme),
             );
         }
     }
@@ -104,13 +169,16 @@ fn paint_header(
             300.0,
             23.0,
         );
-        text(
-            cx,
-            op_i18n::translate(view.locale, "audio.busy"),
-            rect.origin.x,
+        let _ = paint_element_into(
+            cx.backend,
             rect,
-            12.0,
-            theme.muted_foreground,
+            kit_theme,
+            Badge::new(
+                "timeline-audio-busy",
+                op_i18n::translate(view.locale, "audio.busy"),
+            )
+            .variant(BadgeVariant::Outline)
+            .theme(*kit_theme),
         );
     }
     if let Some(scope) = &view.scope_label {

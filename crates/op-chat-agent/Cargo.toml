@@ -5,8 +5,8 @@
 # paths, so desktop/daemon call sites are unchanged.
 #
 # Dependency charter: native-only (reqwest/tokio transports), but free of the
-# daemon-only closure (no process spawn, no op-auth-bridge, no ACP, no PDF
-# skia) so iOS / Android / OHOS editor builds can link it.
+# daemon-only closure (no process spawn, no op-auth-bridge, no ACP, no skia)
+# so iOS / Android / OHOS editor builds can link it.
 [package]
 name = "op-chat-agent"
 version.workspace = true
@@ -63,8 +63,5 @@ tokio = { version = "1", default-features = false, features = [
   "time",
   "macros",
 ] }
-# Screenshot down-scaling for model context (`chat_agent_context`). Raster
-# core only — no gl, no pdf — so mobile hosts can link it.
-skia-safe = { version = "0.97.0", default-features = false, features = [
-  "textlayout",
-] }
+# Screenshot down-scaling for model context (`chat_agent_context`).
+image = { version = "0.25", default-features = false, features = ["png"] }

@@ -10,8 +10,8 @@
 //! `filter` keeps only the shots whose name contains it.
 
 use op_editor_core::{HomeDevice, HomeFamily, TaskDraft};
-use op_host_native::backend::{NativeBackend, NativeFrameBackend};
 use op_host_native::widget_host::WidgetHostNative;
+use op_host_native::{encode_rgba8_to_png, DecodedImageStore, WgpuDesktopRenderer};
 use op_i18n::Locale;
 
 #[path = "studio_shots_parts/tablet.rs"]
@@ -298,15 +298,13 @@ fn make_same_home(locale: Locale) -> WidgetHostNative {
 /// Paint a few frames (letting lazy image decodes land in between) and
 /// write the last one.
 fn shoot(host: &mut WidgetHostNative, w: f32, h: f32, out_dir: &str, name: &str) {
-    let mut backend = NativeBackend::with_dpi(2.0);
-    let mut surface =
-        skia_safe::surfaces::raster_n32_premul((w as i32, h as i32)).expect("raster surface");
+    let mut renderer =
+        WgpuDesktopRenderer::new_headless(w as u32, h as u32, 2.0).expect("wgpu renderer");
+    let mut store = DecodedImageStore::new();
+    let mut rgba = Vec::new();
     for frame in 0..6 {
         host.set_now_ms(10_000 + frame * 400);
-        {
-            let mut frame_backend = NativeFrameBackend::new(&mut backend, surface.canvas());
-            host.paint(&mut frame_backend, w, h);
-        }
+        rgba = renderer.paint_host_to_rgba8(host).expect("paint studio");
         for pending in
             op_editor_ui::widgets::canvas_viewport_image::take_pending_decodes(usize::MAX)
         {
@@ -314,7 +312,7 @@ fn shoot(host: &mut WidgetHostNative, w: f32, h: f32, out_dir: &str, name: &str)
                 .and_then(|bytes| op_host_native::decode_raster_capped(&bytes, pending.max_edge_px))
             {
                 Some((image, covers)) => {
-                    backend.install_raster_image(pending.id, image, covers);
+                    store.install_raster_image(pending.id, image, covers);
                     op_editor_ui::widgets::canvas_viewport_image::mark_decode_done(pending.id);
                 }
                 None => {
@@ -323,12 +321,10 @@ fn shoot(host: &mut WidgetHostNative, w: f32, h: f32, out_dir: &str, name: &str)
             }
         }
     }
-    let data = surface
-        .image_snapshot()
-        .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-        .expect("encode png");
+    let (pw, ph) = renderer.physical_size();
+    let data = encode_rgba8_to_png(&rgba, pw, ph).expect("encode png");
     let target = format!("{out_dir}/{name}.png");
-    std::fs::write(&target, data.as_bytes()).expect("write png");
+    std::fs::write(&target, &data).expect("write png");
     println!("studio-shots: wrote {target}");
 }
 

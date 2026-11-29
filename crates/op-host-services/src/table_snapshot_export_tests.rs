@@ -22,7 +22,7 @@ fn retained_reader_exports_match_initial_preview_after_save_and_reload() {
         0,
         false,
         false,
-        std::rc::Rc::new(jian_skia::SkiaMeasure::new()),
+        std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
         0,
     )
     .unwrap();

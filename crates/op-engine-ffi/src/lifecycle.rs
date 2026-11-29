@@ -6,25 +6,16 @@ use crate::desc::{Callbacks, CreateOptions};
 use crate::error::{FfiError, FfiResult};
 use crate::input::GestureTracker;
 use crate::pointer_gate::SafeAreaPointerGate;
-use crate::render::{fit_viewport, paint_frame};
+use crate::render::fit_viewport;
+use crate::render_backend::{
+    attach_native_surface, draw_gpu_frame, render_cpu_rgba8, MobileSurfaceSlot,
+};
 use crate::viewport::OpInsets;
 use crate::OpStatus;
 use op_editor_core::EditorState;
 use op_editor_ui::layout_scene::LayoutScene;
 use op_editor_ui::Point2D;
-use op_host_native::NativeBackend;
 use std::ffi::c_void;
-
-/// GPU surface slot. The shell's borrowed handle (CAMetalLayer /
-/// ANativeWindow) is released only after suspend/destroy returns, so the
-/// surface lives exactly as long as the borrow.
-pub(crate) enum SurfaceSlot {
-    None,
-    #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
-    Metal(jian_skia::surface::metal::MetalSurface),
-    #[cfg(all(feature = "gl", any(target_os = "android", target_env = "ohos")))]
-    Egl(jian_skia::surface::egl_android::EglSurface),
-}
 
 pub(crate) struct Session {
     /// Canonical editor state the scene was derived from. Held for the
@@ -33,13 +24,14 @@ pub(crate) struct Session {
     #[allow(dead_code)]
     pub state: EditorState,
     pub scene: LayoutScene,
-    pub backend: NativeBackend,
+    #[cfg(feature = "wgpu-backend")]
+    pub wgpu_engine: crate::wgpu_engine::WgpuMobileEngine,
     pub logical: (f32, f32),
     pub dpr: f32,
     pub insets: OpInsets,
     pub fold_preview: Option<op_editor_ui::Rect>,
     pub keyboard: f32,
-    pub surface: SurfaceSlot,
+    pub surface: MobileSurfaceSlot,
     /// Doc-space point at the viewport's top-left (logical points).
     pub viewport_origin: Point2D,
     pub zoom: f32,
@@ -52,6 +44,12 @@ pub(crate) struct Session {
     pub user_interacted: bool,
     /// Monotonic frame and pointer clock, in milliseconds.
     pub now_ms: u64,
+    /// Nested bidirectional text-edit batch depth (`begin_edit_batch` / `end_edit_batch`).
+    pub text_batch_depth: u8,
+    /// Deferred scene rebuild + redraw pending outermost text-edit batch close.
+    pub text_batch_dirty: bool,
+    /// Cross-platform accessibility focus, preferences, and live announcements.
+    pub(crate) a11y: crate::a11y_actions::MobileA11yState,
     /// Full-editor host (the complete desktop chrome) — `Some` only in
     /// editor mode (`OpCreateDesc.mode == 1`).
     #[cfg(feature = "editor")]
@@ -91,6 +89,18 @@ pub(crate) struct Session {
 
 impl Session {
     pub(crate) fn new(options: CreateOptions) -> FfiResult<Session> {
+        if let Some(asset_base) = options.asset_base.as_deref() {
+            let base = std::path::PathBuf::from(asset_base);
+            let templates_dir = base.join("scene_templates");
+            if templates_dir.is_dir() {
+                op_editor_core::scene_template_catalog::configure_scene_template_dir(templates_dir);
+            }
+            if base.join("scene_template_previews").is_dir()
+                || base.join("prompt_center_previews").is_dir()
+            {
+                op_editor_ui::preview_assets::configure_preview_dir(base);
+            }
+        }
         let src = options.document;
         // Where Save / Save As write. Kept off `storage_root` (the private
         // config root) so a shell can expose documents to its file browser
@@ -109,6 +119,8 @@ impl Session {
         };
         #[cfg(not(feature = "editor"))]
         let state = crate::lifecycle_initial_document::load_initial_state(&src)?;
+        #[cfg(feature = "wgpu-backend")]
+        let wgpu_engine = crate::wgpu_engine::WgpuMobileEngine::new();
         let scene = op_pen_loader::editor_state_to_active_page_layout_scene(&state);
         if scene.active_page().is_none() {
             return Err(FfiError::new(
@@ -116,7 +128,6 @@ impl Session {
                 "document has no renderable page",
             ));
         }
-        let backend = NativeBackend::with_dpi(options.dpr);
         #[cfg(feature = "editor")]
         let mut editor = if options.editor_mode {
             // The host seeds an empty starter doc; replace it with the
@@ -178,13 +189,14 @@ impl Session {
         let mut session = Session {
             state,
             scene,
-            backend,
+            #[cfg(feature = "wgpu-backend")]
+            wgpu_engine,
             logical: (options.width, options.height),
             dpr: options.dpr,
             insets: OpInsets::default(),
             fold_preview: None,
             keyboard: 0.0,
-            surface: SurfaceSlot::None,
+            surface: MobileSurfaceSlot::None,
             viewport_origin: Point2D::ZERO,
             zoom: 1.0,
             selected: None,
@@ -194,6 +206,9 @@ impl Session {
             suspended: false,
             user_interacted: false,
             now_ms: 0,
+            text_batch_depth: 0,
+            text_batch_dirty: false,
+            a11y: crate::a11y_actions::MobileA11yState::default(),
             asset_base: options.asset_base,
             #[cfg(feature = "editor")]
             editor,
@@ -349,13 +364,13 @@ impl Session {
     /// Attach a borrowed platform surface; only valid once (suspend
     /// before re-attaching).
     pub(crate) fn attach_surface(&mut self, handle: *mut c_void) -> FfiResult<()> {
-        if !matches!(self.surface, SurfaceSlot::None) {
+        if self.surface.is_attached() {
             return Err(FfiError::new(
                 OpStatus::Busy,
                 "a surface is already attached (suspend first)",
             ));
         }
-        let surface = build_surface(handle)?;
+        let surface = attach_native_surface(self, handle)?;
         self.surface = surface;
         self.suspended = false;
         Ok(())
@@ -383,7 +398,9 @@ impl Session {
         // doc that was never saved is left alone (no silent file invention).
         #[cfg(feature = "editor")]
         crate::editor_document::flush_on_suspend(self);
-        self.surface = SurfaceSlot::None;
+        #[cfg(feature = "wgpu-backend")]
+        self.wgpu_engine.detach_surface();
+        self.surface = MobileSurfaceSlot::None;
         self.suspended = true;
         self.gesture.reset();
         self.pointer_gate.reset();
@@ -394,7 +411,7 @@ impl Session {
         if let Some(handle) = handle {
             // Replace any stale surface synchronously (the shell has
             // already released its previous borrow).
-            self.surface = build_surface(handle)?;
+            self.surface = attach_native_surface(self, handle)?;
         }
         self.suspended = false;
         Ok(())
@@ -434,7 +451,14 @@ impl Session {
         self.logical = (width, height);
         self.dpr = dpr;
         self.insets = insets;
-        self.backend.set_dpi(dpr);
+        #[cfg(feature = "wgpu-backend")]
+        self.wgpu_engine.resize(
+            (
+                (width * dpr).round().max(1.0) as u32,
+                (height * dpr).round().max(1.0) as u32,
+            ),
+            dpr,
+        );
         // The host derives its canvas region from the responsive layout,
         // so update the size class before fitting the editor viewport.
         self.recompute_responsive_layout();
@@ -570,35 +594,8 @@ impl Session {
         let image_search_wake = self.pump_editor_image_search(now_ms);
         #[cfg(feature = "editor")]
         let collab_wake = self.pump_editor_collab();
-        let slot = std::mem::replace(&mut self.surface, SurfaceSlot::None);
-        let (restored, outcome) = match slot {
-            SurfaceSlot::None => (
-                None,
-                Err(FfiError::new(
-                    OpStatus::NotReady,
-                    "no GPU surface attached (call op_attach_surface)",
-                )),
-            ),
-            #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
-            SurfaceSlot::Metal(mut metal) => {
-                let result = metal.draw_frame(|skia| paint_frame(self, skia));
-                (
-                    Some(SurfaceSlot::Metal(metal)),
-                    result.map_err(|e| FfiError::new(OpStatus::GpuError, e)),
-                )
-            }
-            #[cfg(all(feature = "gl", any(target_os = "android", target_env = "ohos")))]
-            SurfaceSlot::Egl(mut egl) => {
-                let result = egl.draw_frame(|skia| paint_frame(self, skia));
-                if let Err(e) = &result {
-                    eprintln!("op-engine-ffi: EGL draw_frame error: {e}");
-                }
-                (
-                    Some(SurfaceSlot::Egl(egl)),
-                    result.map_err(|e| FfiError::new(OpStatus::GpuError, e.to_string())),
-                )
-            }
-        };
+        let slot = std::mem::replace(&mut self.surface, MobileSurfaceSlot::None);
+        let (restored, outcome) = draw_gpu_frame(self, slot);
         if let Some(surface) = restored {
             self.surface = surface;
         }
@@ -678,16 +675,8 @@ impl Session {
                 "frame buffer covers {buffer_len} bytes but {required} are required"
             )));
         }
-        let mut surface = jian_skia::SkiaSurface::new_raster(width, height);
-        paint_frame(self, &mut surface);
+        let rows = render_cpu_rgba8(self, width, height)?;
         crate::media::drain_remote_image_requests(self);
-        let mut rows = vec![0u8; row_bytes * height as usize];
-        if !surface.read_rgba8(&mut rows) {
-            return Err(FfiError::new(
-                OpStatus::GpuError,
-                "CPU frame readback failed",
-            ));
-        }
         #[cfg(feature = "editor")]
         {
             if let Some(deadline) = earliest_wake(
@@ -727,43 +716,6 @@ impl Session {
 #[cfg(feature = "editor")]
 pub(crate) fn settings_persistence_active() -> bool {
     op_config_store::configured_user_root().is_some()
-}
-
-/// Build the platform GPU surface from a borrowed handle.
-///
-/// # Safety
-///
-/// `handle` must point to a live platform layer/window the caller keeps
-/// alive until suspend/destroy.
-fn build_surface(handle: *mut c_void) -> FfiResult<SurfaceSlot> {
-    #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
-    {
-        // SAFETY: the handle contract is the caller's (see above); the
-        // surface borrows the layer and never retains it.
-        let metal = unsafe { jian_skia::surface::metal::MetalSurface::from_ca_metal_layer(handle) }
-            .map_err(|e| FfiError::new(OpStatus::GpuError, e))?;
-        return Ok(SurfaceSlot::Metal(metal));
-    }
-    #[cfg(all(feature = "gl", any(target_os = "android", target_env = "ohos")))]
-    {
-        // SAFETY: the handle contract is the caller's (see above); the
-        // surface borrows the window and never retains it.
-        let egl =
-            unsafe { jian_skia::surface::egl_android::EglSurface::from_native_window(handle) }
-                .map_err(|e| FfiError::new(OpStatus::GpuError, e))?;
-        return Ok(SurfaceSlot::Egl(egl));
-    }
-    #[cfg(not(any(
-        all(feature = "metal", any(target_os = "macos", target_os = "ios")),
-        all(feature = "gl", any(target_os = "android", target_env = "ohos"))
-    )))]
-    {
-        let _ = handle;
-        Err(FfiError::new(
-            OpStatus::NotReady,
-            "no GPU surface backend compiled for this target/features",
-        ))
-    }
 }
 
 // ABI handle + call/destroy dispatch live in a sibling (pure code

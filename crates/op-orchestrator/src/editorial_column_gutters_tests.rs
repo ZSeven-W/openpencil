@@ -254,7 +254,7 @@ fn isolated(test: &str) -> bool {
     if std::env::var(KEY).as_deref() == Ok(test) {
         let fonts =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/shared/fonts");
-        jian_skia::register_bundled_fonts(
+        op_pen_loader::register_bundled_fonts(
             [
                 "Archivo-VF.ttf",
                 "LibreCaslonText-VF.ttf",

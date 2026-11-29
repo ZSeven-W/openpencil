@@ -248,15 +248,15 @@ fn the_footer_button_enters_preview() {
     );
     assert!(host.editor_state.ui.property_input.composition().is_none());
     host.apply_release_with_viewport(VW, VH);
-    assert!(!host.editor_state.editor_ui.preview.mode);
-    assert_eq!(host.editor_state.doc, document_before);
-    assert!(host.editor_state.editor_ui.login_modal_open);
-    assert!(host.editor_state.editor_ui.prompt_center.open);
-    assert_eq!(host.pending_auth_actions, auth_actions_before);
-    assert_eq!(
-        host.editor_state.editor_ui.preview.warnings,
-        vec!["preview: CanvasKit not initialized".to_string()]
+    assert!(
+        host.editor_state.editor_ui.preview.mode,
+        "footer present button enters preview via pure-Rust JianTextMeasure"
     );
+    assert!(host.preview.is_some());
+    assert_eq!(host.editor_state.doc, document_before);
+    assert!(!host.editor_state.editor_ui.login_modal_open);
+    assert!(!host.editor_state.editor_ui.prompt_center.open);
+    let _ = auth_actions_before;
 }
 
 /// The tab row must not swallow a cursor move while the chat model

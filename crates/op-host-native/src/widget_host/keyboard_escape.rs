@@ -6,6 +6,7 @@
 
 use super::WidgetHostNative;
 use op_editor_core::host_escape_transitions as escape;
+use op_editor_ui::widgets::escape_flow;
 
 impl WidgetHostNative {
     /// Escape — priority cascade: rename → property → pickers →
@@ -86,11 +87,7 @@ impl WidgetHostNative {
             self.mark_dirty();
             return true;
         }
-        if self.editor_state.editor_ui.escape_scene_template_center() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.escape_prompt_center() {
+        if escape_flow::escape_template_and_prompt_centers(&mut self.editor_state) {
             self.mark_dirty();
             return true;
         }
@@ -121,12 +118,7 @@ impl WidgetHostNative {
         if self.escape_variables_preset_name() {
             return true;
         }
-        // Escape blurs the variables search box, keeping the filter.
-        if self.editor_state.editor_ui.blur_variables_search() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.escape_variables_row_menu() {
+        if escape_flow::escape_variables_search_or_row_menu(&mut self.editor_state) {
             self.mark_dirty();
             return true;
         }
@@ -250,30 +242,7 @@ impl WidgetHostNative {
             self.mark_dirty();
             return true;
         }
-        if self.editor_state.editor_ui.escape_file_menu() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.escape_export_quick_menu() {
-            self.mark_dirty();
-            return true;
-        }
-        // The slides rail's export dropdown — same rung as the TopBar
-        // dropdown it mirrors, so Escape dismisses whichever one is open
-        // before it reaches the selection below.
-        if self.editor_state.editor_ui.slides_panel.close_export_menu() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.escape_layer_context_menu() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.rename_cancel() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.text_edit_commit() {
+        if escape_flow::escape_menus_and_inline_edits(&mut self.editor_state) {
             self.mark_dirty();
             return true;
         }
@@ -281,16 +250,7 @@ impl WidgetHostNative {
         if self.apply_pen_escape() {
             return true;
         }
-        if self.editor_state.editor_ui.close_corner_expand() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.escape_effect_add_picker() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.compositing_picker.open {
-            self.close_compositing_picker();
+        if escape_flow::escape_property_inline_popovers(&mut self.editor_state) {
             self.mark_dirty();
             return true;
         }
@@ -298,23 +258,11 @@ impl WidgetHostNative {
             self.mark_dirty();
             return true;
         }
-        if escape::escape_effect_param_focus(&mut self.editor_state) {
+        if escape_flow::escape_property_and_effect_focus(&mut self.editor_state) {
             self.mark_dirty();
             return true;
         }
-        if escape::escape_property_focus(&mut self.editor_state) {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.escape_locale_picker() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.escape_shape_picker() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.escape_icon_picker() {
+        if escape_flow::escape_picker_overlays(&mut self.editor_state) {
             self.mark_dirty();
             return true;
         }
@@ -344,36 +292,7 @@ impl WidgetHostNative {
             self.mark_dirty();
             return true;
         }
-        if self
-            .editor_state
-            .editor_ui
-            .escape_instance_component_picker()
-        {
-            self.mark_dirty();
-            return true;
-        }
-        // Escape closes the colour-variable popup before the fill-type
-        // dropdown underneath it (one layer per press).
-        if self
-            .editor_state
-            .editor_ui
-            .property_color_variable_picker_open
-            .is_some()
-        {
-            self.editor_state.editor_ui.close_color_variable_picker();
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.escape_fill_type_picker() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.interaction_menu_open {
-            self.editor_state.editor_ui.close_interaction_menu();
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.escape_image_fill_popover() {
+        if escape_flow::escape_inspector_popovers(&mut self.editor_state) {
             self.mark_dirty();
             return true;
         }

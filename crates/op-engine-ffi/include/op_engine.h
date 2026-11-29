@@ -319,11 +319,48 @@ OpStatus op_text_get_state(OpEngine *engine, OpTextState *out);
 /* Caret rect in surface-logical points; `out` receives x, y, w, h. */
 OpStatus op_text_caret_rect(OpEngine *engine, float *out);
 
+/* Bidirectional UTF-16 TextInputClient ABI (iOS UITextInput, Android
+ * InputConnection, HarmonyOS InputMethodController, Web IME proxy). */
+OpStatus op_text_for_range(OpEngine *engine, uint32_t start_utf16, uint32_t end_utf16, uint8_t *buffer, size_t capacity, size_t *required, uint32_t *adjusted_start_out, uint32_t *adjusted_end_out);
+OpStatus op_text_selected_range(OpEngine *engine, bool ignore_disabled_input, uint32_t *out_start, uint32_t *out_end, bool *out_reversed, bool *out_has_selection);
+OpStatus op_text_marked_range(OpEngine *engine, uint32_t *out_start, uint32_t *out_end, bool *out_has_marked);
+OpStatus op_text_replace_in_range(OpEngine *engine, bool has_range, uint32_t start_utf16, uint32_t end_utf16, const uint8_t *text_ptr, size_t text_len);
+OpStatus op_text_delete_surrounding(OpEngine *engine, uint32_t before_utf16, uint32_t after_utf16);
+OpStatus op_text_replace_and_mark(OpEngine *engine, bool has_range, uint32_t start_utf16, uint32_t end_utf16, const uint8_t *text_ptr, size_t text_len, bool has_new_selection, uint32_t new_sel_start, uint32_t new_sel_end);
+OpStatus op_text_set_composing_region(OpEngine *engine, uint32_t start_utf16, uint32_t end_utf16);
+OpStatus op_text_bounds_for_range(OpEngine *engine, uint32_t start_utf16, uint32_t end_utf16, float *out_rect);
+OpStatus op_text_begin_batch(OpEngine *engine);
+OpStatus op_text_end_batch(OpEngine *engine);
+
+/* 7-platform accessibility actions (Focus/Click/Increment/Decrement/SetValue/
+ * ScrollIntoView/Dismiss) and OS accessibility preferences. */
+typedef enum OpA11yActionKind {
+    OpA11yAction_Focus = 0,
+    OpA11yAction_Click = 1,
+    OpA11yAction_Increment = 2,
+    OpA11yAction_Decrement = 3,
+    OpA11yAction_SetValue = 4,
+    OpA11yAction_ScrollIntoView = 5,
+    OpA11yAction_Dismiss = 6,
+} OpA11yActionKind;
+
+OpStatus op_a11y_dispatch_action(OpEngine *engine, int32_t action_kind, const uint8_t *node_id_ptr, size_t node_id_len, const uint8_t *value_ptr, size_t value_len);
+OpStatus op_a11y_set_preferences(OpEngine *engine, bool prefers_reduced_motion, bool prefers_high_contrast, float text_scale_factor);
+OpStatus op_a11y_focused_node(OpEngine *engine, uint8_t *buffer, size_t capacity, size_t *required);
+
 /* Push fetched remote-image bytes back into the engine (empty = failed). */
 OpStatus op_remote_image_result(OpEngine *engine, uint64_t request_id, const uint8_t *bytes_ptr, size_t bytes_len);
 
 /* Register an imported TTF/OTF font and re-layout the document. */
 OpStatus op_register_font(OpEngine *engine, const uint8_t *bytes_ptr, size_t bytes_len);
+
+/* Register a runtime-loaded shipped scene-template `.op` document (e.g. from
+ * HarmonyOS HAP rawfile/scene_templates/<id>.op). */
+OpStatus op_register_scene_template(OpEngine *engine, const uint8_t *id_ptr, size_t id_len, const uint8_t *bytes_ptr, size_t bytes_len);
+
+/* Register a runtime-loaded shipped preview JPEG (e.g. from HarmonyOS HAP
+ * rawfile/scene_template_previews/<id>.jpg or prompt_center_previews/<id>.jpg). */
+OpStatus op_register_preview_asset(OpEngine *engine, const uint8_t *route_ptr, size_t route_len, const uint8_t *bytes_ptr, size_t bytes_len);
 
 /* Number of document pages. */
 OpStatus op_get_page_count(OpEngine *engine, uint32_t *out);

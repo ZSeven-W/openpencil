@@ -1,10 +1,37 @@
 //! Current-account avatar overlay shared by account-facing widgets.
 
 use crate::collab_avatar_runtime::account_avatar_image;
+use crate::theme::Theme;
+use crate::widgets::button::kit_theme;
 use crate::widgets::canvas_viewport_image::{note_pending_decode, required_raster_edge};
 use crate::widgets::PaintCx;
 use crate::{ImageDrawMode, Rect};
+use jian_kit::{paint_element_into, Avatar};
 use op_editor_core::AccountState;
+
+/// Paint the signed-in account's initials avatar via [`jian_kit::Avatar`] +
+/// [`paint_element_into`], then overlay a decoded profile image when ready.
+pub(super) fn paint_account_avatar_initials(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    account: &AccountState,
+    rect: Rect,
+) {
+    let diameter = rect.size.x.min(rect.size.y).max(16.0);
+    let initial = account.initial().to_string();
+    let label = match account {
+        AccountState::SignedIn { display_name, .. } if !display_name.is_empty() => {
+            display_name.as_str()
+        }
+        _ => "Account",
+    };
+    let kt = kit_theme(theme);
+    let avatar = Avatar::new("top-bar-account-avatar", initial, label)
+        .size(diameter)
+        .background(theme.primary)
+        .theme(kt);
+    let _ = paint_element_into(cx.backend, rect, &kt, avatar);
+}
 
 /// Overlay a ready account image on top of the caller's initials fallback.
 ///

@@ -219,12 +219,6 @@ jobs:
           [[ "$($binary --version)" == 'Version: 2.45.4' ]]
           echo "binary=$binary" >> "$GITHUB_OUTPUT"
 
-      - name: Stage digest-pinned iOS Skia binary cache
-        shell: bash
-        run: >-
-          tools/pinned-release-tools.sh skia ios aarch64-apple-ios
-          "$RUNNER_TEMP/openpencil-skia-aarch64-apple-ios"
-
       - name: Validate iPhone Duo SDK and source before credentials are exposed
         shell: bash
         run: |

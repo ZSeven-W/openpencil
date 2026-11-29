@@ -9,10 +9,12 @@
 //! the canvas background, so the buttons the hit-test answered to were
 //! invisible.
 
-use super::paint::{fade_all, text, tr, SANS};
+use super::paint::{fade_all, text, tr, workspace_kit_theme, SANS};
 use super::{workspace_enter, StudioPalette, WorkspaceLayout, WorkspaceSurface};
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Button, ButtonSize, Separator};
 use op_editor_core::{WorkspaceHit, WorkspacePhase};
 
 impl WorkspaceSurface<'_> {
@@ -36,6 +38,7 @@ impl WorkspaceSurface<'_> {
 /// note centred in the band above the buttons (they sit at the canvas top
 /// + 28, see `banner_buttons` / `draft_banner_button`).
 fn paint_banner_strip(
+    surface: &WorkspaceSurface<'_>,
     cx: &mut PaintCx<'_>,
     layout: &WorkspaceLayout,
     first_button: Rect,
@@ -50,10 +53,16 @@ fn paint_banner_strip(
         layout.canvas.size.x,
         bottom - top,
     );
+    let mut sep_theme = workspace_kit_theme(surface);
+    sep_theme.border = palette.line;
     cx.backend.fill_rect(banner, palette.chip_bg);
-    cx.backend.fill_rect(
+    let _ = paint_element_into(
+        cx.backend,
         Rect::xywh(banner.origin.x, bottom - 1.0, banner.size.x, 1.0),
-        palette.line,
+        &sep_theme,
+        Separator::horizontal("ws-banner-sep")
+            .length(banner.size.x.max(1.0))
+            .theme(sep_theme),
     );
     let note_band = Rect::xywh(
         banner.origin.x,
@@ -74,7 +83,7 @@ fn paint_banner_strip(
     );
 }
 
-/// One banner button: filled primary or outlined secondary.
+/// One banner button: filled primary or outlined secondary via `jian_kit::Button`.
 fn paint_banner_button(
     surface: &WorkspaceSurface<'_>,
     cx: &mut PaintCx<'_>,
@@ -85,21 +94,35 @@ fn paint_banner_button(
     palette: StudioPalette,
 ) {
     let hovered = surface.state.hover == Some(hit);
-    cx.backend.fill_round_rect(
-        button,
-        8.0,
-        if filled {
-            if hovered {
-                palette.blue_hover
-            } else {
-                palette.blue
-            }
-        } else if hovered {
-            palette.button_hover
+    let fill = if filled {
+        if hovered {
+            palette.blue_hover
         } else {
-            palette.panel
-        },
-    );
+            palette.blue
+        }
+    } else if hovered {
+        palette.button_hover
+    } else {
+        palette.panel
+    };
+    let mut bt = workspace_kit_theme(surface);
+    bt.radius_md = 8.0;
+    bt.accent = fill;
+    bt.surface = fill;
+    bt.border_strong = palette.line;
+    let kit_btn = if filled {
+        Button::new("ws-banner-primary-btn", "")
+            .primary()
+            .size(ButtonSize::Sm)
+            .theme(bt)
+    } else {
+        Button::new("ws-banner-outline-btn", "")
+            .outline()
+            .size(ButtonSize::Sm)
+            .theme(bt)
+    };
+    let _ = paint_element_into(cx.backend, button, &bt, kit_btn);
+    cx.backend.fill_round_rect(button, 8.0, fill);
     if !filled {
         cx.backend.stroke_round_rect(button, 8.0, palette.line, 1.0);
     }
@@ -133,7 +156,7 @@ fn paint_failed_banner(
     } else {
         "workspace.failed.note"
     };
-    paint_banner_strip(cx, layout, retry, tr(locale, note), palette);
+    paint_banner_strip(surface, cx, layout, retry, tr(locale, note), palette);
     paint_banner_button(
         surface,
         cx,
@@ -171,7 +194,7 @@ fn paint_draft_banner(
     } else {
         ("workspace.draft.note", "home.submit.connect")
     };
-    paint_banner_strip(cx, layout, button, tr(locale, note), palette);
+    paint_banner_strip(surface, cx, layout, button, tr(locale, note), palette);
     paint_banner_button(
         surface,
         cx,
@@ -197,6 +220,7 @@ fn paint_make_same_banner(
     };
     let locale = surface.ui.locale;
     paint_banner_strip(
+        surface,
         cx,
         layout,
         button,

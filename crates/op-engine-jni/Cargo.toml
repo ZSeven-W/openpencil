@@ -12,17 +12,11 @@ description = "Android JNI marshalling layer for the OpenPencil engine player (o
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = []
-# EGL/GLES rendering on Android (jian-skia surface/egl_android).
-gl = ["op-engine-ffi/gl"]
-# Metal rendering on iOS — forwards to the engine so the cross-target
-# compile guard can pass the same platform feature on every mobile target.
-metal = ["op-engine-ffi/metal"]
+default = ["wgpu-backend"]
+# Pure-Rust wgpu + jian-render + jian-text + jian-platform + jian-a11y backend.
+wgpu-backend = ["op-engine-ffi/wgpu-backend"]
 # Full-editor mode (forwards to the engine's editor feature).
-editor = ["op-engine-ffi/editor"]
-# Production Android release lane: require the digest-pinned Skia archive
-# staged by the reviewed workflow instead of downloading or compiling one.
-pinned-skia-binaries = ["op-engine-ffi/pinned-skia-binaries"]
+editor = ["wgpu-backend", "op-engine-ffi/editor"]
 # Local-only authentication for Android editor builds. The underlying bridge
 # rejects unsigned archives outside Cargo's debug profile.
 mobile-auth-dev = ["op-engine-ffi/mobile-auth-dev"]
@@ -30,7 +24,8 @@ mobile-auth-dev = ["op-engine-ffi/mobile-auth-dev"]
 mobile-hosted-dev = ["op-engine-ffi/mobile-hosted-dev"]
 
 [dependencies]
-op-engine-ffi = { path = "../op-engine-ffi" }
+op-engine-ffi = { path = "../op-engine-ffi", default-features = false }
+jian-platform = { path = "../../vendor/jian/crates/jian-platform" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni     = "0.21"

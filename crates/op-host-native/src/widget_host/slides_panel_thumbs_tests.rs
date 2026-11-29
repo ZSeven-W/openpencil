@@ -6,7 +6,6 @@
 #![cfg(all(test, not(target_os = "windows")))]
 
 use super::*;
-use crate::backend::NativeBackend;
 use op_editor_core::EditorState;
 use op_editor_ui::layout_scene::ScenePage;
 
@@ -39,13 +38,9 @@ fn board_ids() -> Vec<String> {
     vec!["slide-1".into(), "slide-2".into(), "slide-3".into()]
 }
 
-/// Run `f` with a frame backend over a throwaway raster surface — the
-/// same shape the host's paint pass hands the cache.
-fn with_frame<R>(f: impl FnOnce(&mut NativeFrameBackend<'_>) -> R) -> R {
-    let mut backend = NativeBackend::with_dpi(1.0);
-    let mut surface =
-        skia_safe::surfaces::raster_n32_premul((240, 700)).expect("raster surface allocated");
-    let mut frame = NativeFrameBackend::new(&mut backend, surface.canvas());
+/// Run `f` with a `PainterSceneAdapter` (`RenderBackend`) matching the host's paint pass.
+fn with_frame<R>(f: impl FnOnce(&mut dyn RenderBackend) -> R) -> R {
+    let mut frame = jian_render::PainterSceneAdapter::new(240, 700, 1.0);
     f(&mut frame)
 }
 
@@ -109,7 +104,7 @@ fn a_frame_renders_at_most_the_budget_and_the_next_takes_over() {
     });
 
     for id in &ids {
-        assert!(cache.image(id).is_some(), "{id} has a raster");
+        assert!(cache.thumb(id).is_some(), "{id} has a raster");
     }
 }
 
@@ -152,7 +147,7 @@ fn a_resized_rail_re_renders_and_a_stale_raster_still_draws() {
         assert!(cache.has_pending(frame, &wider, 1));
         // Meanwhile the old raster is still there to paint, which is why
         // a resize does not blink the rail back to placeholders.
-        assert!(cache.image("slide-1").is_some());
+        assert!(cache.thumb("slide-1").is_some());
         cache.render_pending(frame, &wider, 1);
         assert_eq!(cache.renders, 2);
     });
@@ -169,11 +164,11 @@ fn boards_the_deck_no_longer_has_are_dropped() {
         cache.render_pending(frame, &want, 1);
         cache.render_pending(frame, &want, 1);
     });
-    assert!(cache.image("slide-3").is_some());
+    assert!(cache.thumb("slide-3").is_some());
     cache.retain_boards(&["slide-1".to_string()]);
-    assert!(cache.image("slide-1").is_some());
+    assert!(cache.thumb("slide-1").is_some());
     assert!(
-        cache.image("slide-3").is_none(),
+        cache.thumb("slide-3").is_none(),
         "a deleted slide's raster does not outlive it"
     );
 }
@@ -183,7 +178,6 @@ fn a_zero_sized_board_renders_nothing_rather_than_panicking() {
     use op_editor_ui::layout_scene::{NodeKind, SceneNode};
     let mut node = SceneNode::leaf("empty", NodeKind::Frame);
     node.bounds = Rect::xywh(0.0, 0.0, 0.0, 0.0);
-    with_frame(|frame| {
-        assert!(render_board(frame, &node, THUMB).is_none());
-    });
+    let mut cache = SlideThumbCache::default();
+    assert!(cache.render_board(&node, THUMB, 1.0).is_none());
 }

@@ -18,7 +18,7 @@ impl WidgetHostNative {
         // build would record the new generation against the pre-import scene
         // and skip the rebuild until an unrelated dirty event (same race we
         // fixed in `FontResolver` / `SkiaMeasure`).
-        let layout_scene_font_generation = jian_skia::font_generation();
+        let layout_scene_font_generation = jian_text::font_generation();
         // Seed the render scene once up front; subsequent frames
         // re-derive only when `editor_state_dirty` is set.
         let layout_scene = op_pen_loader::editor_state_to_active_page_layout_scene(&editor_state);
@@ -105,6 +105,7 @@ impl WidgetHostNative {
             reader_on_next_open_ms: None,
             reader_open_from_picker: false,
             reader_framed_stage: None,
+            kit_shell: None,
             auth_login_handle: None,
             auth_pending_browser_url: None,
             auth_browser_opened: false,

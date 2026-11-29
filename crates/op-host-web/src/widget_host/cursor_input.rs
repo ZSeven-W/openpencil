@@ -37,7 +37,7 @@ impl WidgetHost {
         // Comment popover button wash — non-consuming (native parity).
         self.hover_comment_popover(x, y);
         // Route canvas moves to preview when preview mode is active
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
             // Chrome hover first: both switchers maintain their own hover so
             // release can confirm the pointer never left the armed segment.

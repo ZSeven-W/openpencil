@@ -5,6 +5,7 @@
 use super::paint::paint_text;
 use super::*;
 use crate::widgets::button::paint_button_feedback_wash;
+use crate::widgets::property_panel_inputs::{paint_popover_card, paint_surface_pill};
 use crate::widgets::{draw_icon, Icon, PaintCx};
 use crate::{Point2D, Rect};
 use op_editor_core::variables_panel_state::PresetMenuButton;
@@ -44,8 +45,7 @@ pub(super) fn paint_menus(
     // `variable-row.tsx:183-211`). Painted manually instead of via
     // `paint_popover_rows` for the destructive tint on Delete.
     if let Some((_, menu)) = panel.row_menu_rect(rect) {
-        cx.backend.fill_round_rect(menu, 12.0, theme.popover);
-        cx.backend.stroke_round_rect(menu, 12.0, theme.border, 1.0);
+        paint_popover_card(cx, &theme, menu, 12.0);
         let rows = [
             (labels.rename, Icon::Pencil, theme.popover_foreground),
             (labels.delete, Icon::Trash, theme.destructive),
@@ -175,9 +175,7 @@ fn paint_axis_dropdown(panel: &VariablesPanel, cx: &mut PaintCx<'_>, rect: Rect)
         origin: Point2D::new(chip_rect.origin.x, menu_y),
         size: Point2D::new(DROPDOWN_WIDTH, DROPDOWN_ROW_HEIGHT * (values.len() as f32)),
     };
-    cx.backend.fill_round_rect(menu_rect, 12.0, theme.popover);
-    cx.backend
-        .stroke_round_rect(menu_rect, 12.0, theme.border, 1.0);
+    paint_popover_card(cx, &theme, menu_rect, 12.0);
     let active_value = panel
         .chips
         .iter()
@@ -201,7 +199,7 @@ fn paint_axis_dropdown(panel: &VariablesPanel, cx: &mut PaintCx<'_>, rect: Rect)
                 origin: Point2D::new(menu_rect.origin.x + 4.0, row_y + 3.0),
                 size: Point2D::new(menu_rect.size.x - 8.0, DROPDOWN_ROW_HEIGHT - 6.0),
             };
-            cx.backend.fill_round_rect(highlight, 8.0, theme.muted);
+            paint_surface_pill(cx, &theme, highlight, 8.0, theme.muted);
         }
         paint_text(
             cx,
@@ -222,8 +220,7 @@ fn paint_popover_rows(
     hover_row: Option<usize>,
     pressed_row: Option<usize>,
 ) {
-    cx.backend.fill_round_rect(rect, 12.0, theme.popover);
-    cx.backend.stroke_round_rect(rect, 12.0, theme.border, 1.0);
+    paint_popover_card(cx, &theme, rect, 12.0);
     for (idx, label) in rows.iter().enumerate() {
         let row_y = rect.origin.y + idx as f32 * ADD_VARIABLE_MENU_ROW_HEIGHT;
         let hovered = hover_row == Some(idx);

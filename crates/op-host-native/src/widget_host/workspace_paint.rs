@@ -10,9 +10,8 @@
 //! modal) paint after, exactly like over the ordinary editor.
 
 use super::WidgetHostNative;
-use crate::backend::NativeFrameBackend;
 use op_editor_ui::widgets::{Widget, WorkspaceSurface};
-use op_editor_ui::{Point2D, Rect};
+use op_editor_ui::{Point2D, Rect, RenderBackend};
 
 impl WidgetHostNative {
     /// Paint the workspace chrome (header / toolbar / dock background /
@@ -20,7 +19,7 @@ impl WidgetHostNative {
     /// first frame after a show.
     pub(in crate::widget_host) fn paint_workspace_chrome(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_w: f32,
         viewport_h: f32,
     ) {
@@ -40,9 +39,7 @@ impl WidgetHostNative {
         let Some(surface) = WorkspaceSurface::for_editor_at(&self.editor_state, self.now_ms) else {
             return;
         };
-        let mut cx = op_editor_ui::widgets::PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = op_editor_ui::widgets::PaintCx { backend: frame };
         surface.paint(&mut cx, Rect::xywh(0.0, 0.0, viewport_w, viewport_h));
     }
 
@@ -52,7 +49,7 @@ impl WidgetHostNative {
     /// strip and the canvas banners here. Hits keep the settled rect.
     pub(in crate::widget_host) fn paint_workspace_drawer(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_w: f32,
         viewport_h: f32,
     ) {
@@ -64,9 +61,7 @@ impl WidgetHostNative {
             if !surface.drawer_painting() {
                 return;
             }
-            let mut cx = op_editor_ui::widgets::PaintCx {
-                backend: &mut *frame,
-            };
+            let mut cx = op_editor_ui::widgets::PaintCx { backend: frame };
             surface.paint_drawer_sheet(&mut cx, Rect::xywh(0.0, 0.0, viewport_w, viewport_h));
             (
                 surface.drawer_offset_x(viewport_w),
@@ -86,13 +81,10 @@ impl WidgetHostNative {
             self.now_ms,
         )
         .owned_by(self.chat_panel_owner);
-        use op_editor_ui::RenderBackend;
         frame.save();
         frame.translate(Point2D::new(offset_x, 0.0));
         {
-            let mut cx = op_editor_ui::widgets::PaintCx {
-                backend: &mut *frame,
-            };
+            let mut cx = op_editor_ui::widgets::PaintCx { backend: frame };
             chat.paint(&mut cx, rect);
         }
         frame.restore();
@@ -101,7 +93,7 @@ impl WidgetHostNative {
     /// Paint the keyboard focus ring over everything the workspace paints.
     pub(in crate::widget_host) fn paint_workspace_focus_ring(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_w: f32,
         viewport_h: f32,
     ) {
@@ -111,9 +103,7 @@ impl WidgetHostNative {
         let Some(surface) = WorkspaceSurface::for_editor_at(&self.editor_state, self.now_ms) else {
             return;
         };
-        let mut cx = op_editor_ui::widgets::PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = op_editor_ui::widgets::PaintCx { backend: frame };
         surface.paint_focus_ring(&mut cx, Rect::xywh(0.0, 0.0, viewport_w, viewport_h));
     }
 
@@ -121,7 +111,7 @@ impl WidgetHostNative {
     /// docked chat. No-op while the chip is closed.
     pub(in crate::widget_host) fn paint_workspace_quality_overlay(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_w: f32,
         viewport_h: f32,
     ) {
@@ -131,9 +121,7 @@ impl WidgetHostNative {
         let Some(surface) = WorkspaceSurface::for_editor_at(&self.editor_state, self.now_ms) else {
             return;
         };
-        let mut cx = op_editor_ui::widgets::PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = op_editor_ui::widgets::PaintCx { backend: frame };
         surface.paint_quality_overlay(&mut cx, Rect::xywh(0.0, 0.0, viewport_w, viewport_h));
     }
 
@@ -142,16 +130,14 @@ impl WidgetHostNative {
     /// chrome they sat under the canvas background and could not be seen.
     pub(in crate::widget_host) fn paint_workspace_banners(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_w: f32,
         viewport_h: f32,
     ) {
         let Some(surface) = WorkspaceSurface::for_editor_at(&self.editor_state, self.now_ms) else {
             return;
         };
-        let mut cx = op_editor_ui::widgets::PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = op_editor_ui::widgets::PaintCx { backend: frame };
         surface.paint_canvas_banners(&mut cx, Rect::xywh(0.0, 0.0, viewport_w, viewport_h));
     }
 
@@ -161,7 +147,7 @@ impl WidgetHostNative {
     /// and the slides rail used).
     pub(in crate::widget_host) fn paint_workspace_strip(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_w: f32,
         viewport_h: f32,
     ) {
@@ -176,10 +162,8 @@ impl WidgetHostNative {
         };
         let _ = strip;
         let boards = &surface.boards;
-        // Blit whatever rasters are already cached (stale is fine — a
-        // board one edit behind reads far better than a hole).
         for (index, board_id) in boards.iter().enumerate() {
-            let Some(image) = self.slide_thumbs.image(board_id) else {
+            let Some(thumb_entry) = self.slide_thumbs.thumb(board_id) else {
                 continue;
             };
             let Some(thumb) = layout.thumb_rect(index) else {
@@ -191,8 +175,7 @@ impl WidgetHostNative {
                 thumb.size.x,
                 thumb.size.y - 16.0,
             );
-            let image = image.clone();
-            frame.draw_offscreen_layer_to(&image, plate, plate);
+            frame.draw_image(plate, thumb_entry.image_id, &thumb_entry.png);
         }
         // Top the cache up at the strip's raster size.
         let revision = self.editor_state.document_revision();

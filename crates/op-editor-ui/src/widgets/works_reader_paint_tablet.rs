@@ -6,11 +6,13 @@
 use super::super::{thumb_plate, ReaderForm, ReaderLayout, WorksReader, THUMB_LABEL_H};
 use super::{
     centered_label, fade, fit_text, inset, paint_actions, paint_arrows, paint_bar_background,
-    paint_status_line, text_weighted,
+    paint_status_line, reader_kit_theme, text_weighted,
 };
 use crate::widgets::home_surface::StudioPalette;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::Separator;
 use op_editor_core::ReaderHit;
 
 pub(super) fn paint_tablet_chrome(
@@ -44,12 +46,16 @@ fn paint_strip(
     let Some(row) = layout.strip else {
         return;
     };
+    let mut sep_theme = reader_kit_theme(reader);
+    sep_theme.border = palette.line;
     cx.backend.fill_rect(row, palette.page);
-    cx.backend.stroke_line(
-        Point2D::new(row.origin.x, row.origin.y),
-        Point2D::new(row.origin.x + row.size.x, row.origin.y),
-        palette.line,
-        1.0,
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(row.origin.x, row.origin.y, row.size.x.max(1.0), 1.0),
+        &sep_theme,
+        Separator::horizontal("works-reader-strip-sep")
+            .length(row.size.x.max(1.0))
+            .theme(sep_theme),
     );
     paint_arrows(reader, cx, layout, palette);
     let current = reader.current_index();
@@ -100,12 +106,16 @@ fn paint_side_panel(
         return;
     };
     let locale = reader.ui.locale;
+    let mut sep_theme = reader_kit_theme(reader);
+    sep_theme.border = palette.topbar_line;
     cx.backend.fill_rect(panel, palette.topbar);
-    cx.backend.stroke_line(
-        Point2D::new(panel.origin.x, panel.origin.y),
-        Point2D::new(panel.origin.x, panel.origin.y + panel.size.y),
-        palette.topbar_line,
-        1.0,
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(panel.origin.x, panel.origin.y, 1.0, panel.size.y.max(1.0)),
+        &sep_theme,
+        Separator::vertical("works-reader-side-sep")
+            .length(panel.size.y.max(1.0))
+            .theme(sep_theme),
     );
     // The chat opened into the panel: it paints over this surface, and
     // nothing of the panel's own content may show through it.

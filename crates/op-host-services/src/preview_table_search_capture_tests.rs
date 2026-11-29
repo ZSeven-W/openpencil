@@ -55,7 +55,7 @@ fn captured_search_input_composes_with_status_and_preserves_chrome() {
         0,
         false,
         false,
-        std::rc::Rc::new(jian_skia::SkiaMeasure::new()),
+        std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
         0,
     )
     .unwrap();

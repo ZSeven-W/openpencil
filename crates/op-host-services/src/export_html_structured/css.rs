@@ -232,9 +232,9 @@ pub fn effects(list: &[Effect]) -> EffectCss {
 /// `Normal` (which needs no declaration).
 ///
 /// Every scene mode has a CSS keyword, so nothing here forces a raster.
-/// The drift is one of SCOPE, not of maths: Skia blends against the
-/// accumulated canvas, while CSS blends against the nearest stacking
-/// context's backdrop. Slides pin position with `transform` on rotated
+/// The drift is one of SCOPE, not of maths: the GPU canvas renderer blends
+/// against the accumulated canvas, while CSS blends against the nearest
+/// stacking context's backdrop. Slides pin position with `transform` on rotated
 /// nodes and `opacity` on composited ones, both of which open a
 /// stacking context — so a blended node inside one of those composites
 /// against its container rather than the whole slide.

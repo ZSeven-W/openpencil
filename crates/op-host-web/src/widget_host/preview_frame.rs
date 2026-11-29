@@ -345,12 +345,12 @@ impl super::WidgetHost {
             return;
         };
 
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         let active_mode_transition = self
             .preview_mode_transition
             .as_ref()
             .filter(|t| t.is_active(self.now_ms));
-        #[cfg(not(feature = "canvaskit"))]
+        #[cfg(not(feature = "web"))]
         let active_mode_transition: Option<&op_preview_core::ModeTransition> = None;
 
         let interpolated;

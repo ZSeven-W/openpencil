@@ -285,7 +285,7 @@ fn replay_retained_fixed_board_drafts() {
     if std::env::var("OPENPENCIL_QA_NATIVE_BOARD_FONTS").as_deref() == Ok("1") {
         let fonts =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/shared/fonts");
-        jian_skia::register_bundled_fonts(
+        op_pen_loader::register_bundled_fonts(
             [
                 "Archivo-VF.ttf",
                 "LibreCaslonText-VF.ttf",

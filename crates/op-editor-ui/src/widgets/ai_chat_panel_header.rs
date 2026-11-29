@@ -234,14 +234,23 @@ pub(crate) fn paint_header_tabs(
 
         if is_active {
             // Rounded pill fill for the active tab.
-            cx.backend
-                .fill_round_rect(tr.body, PILL_RADIUS, theme.secondary);
-        } else if is_hovered {
-            // Subtle hover tint for inactive hovered tab.
-            cx.backend.fill_round_rect(
+            crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+                cx,
+                theme,
                 tr.body,
                 PILL_RADIUS,
-                chat_neutral_feedback_color(theme, false),
+                Some(theme.secondary),
+                None,
+            );
+        } else if is_hovered {
+            // Subtle hover tint for inactive hovered tab.
+            crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+                cx,
+                theme,
+                tr.body,
+                PILL_RADIUS,
+                Some(chat_neutral_feedback_color(theme, false)),
+                None,
             );
         }
 

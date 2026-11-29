@@ -16,14 +16,25 @@ use op_editor_core::TopBarButton;
 
 impl TopBar {
     pub(super) fn paint_chrome(&self, cx: &mut PaintCx<'_>, rect: Rect) {
-        cx.backend.fill_rect(rect, self.theme.background);
-        // Bottom hairline.
-        cx.backend.fill_rect(
-            Rect {
-                origin: Point2D::new(rect.origin.x, rect.origin.y + rect.size.y - 1.0),
-                size: Point2D::new(rect.size.x, 1.0),
-            },
-            self.theme.border,
+        let kt = crate::widgets::button::kit_theme(&self.theme);
+        crate::widgets::button::paint_kit_surface(
+            cx.backend,
+            &self.theme,
+            rect,
+            0.0,
+            Some(self.theme.background),
+            None,
+        );
+        // Bottom hairline via `jian_kit::Separator`.
+        let hairline = Rect {
+            origin: Point2D::new(rect.origin.x, rect.origin.y + rect.size.y - 1.0),
+            size: Point2D::new(rect.size.x, 1.0),
+        };
+        let _ = jian_kit::paint_element_into(
+            cx.backend,
+            hairline,
+            &kt,
+            jian_kit::Separator::horizontal("top-bar-bottom-border").theme(kt),
         );
 
         let center_y = rect.origin.y + rect.size.y / 2.0;
@@ -577,22 +588,11 @@ pub(crate) fn paint_account_button(
                 origin: Point2D::new(x + (ICON_BUTTON - AVATAR) / 2.0, center_y - AVATAR / 2.0),
                 size: Point2D::new(AVATAR, AVATAR),
             };
-            cx.backend.fill_oval(avatar_rect, theme.primary);
-            let letter = account.initial().to_string();
-            let letter_w = text_metrics::measure_chrome(cx.backend, &letter, 11.0);
-            let label = TextLayout::single_run(
-                &letter,
-                "system-ui",
-                11.0,
-                (theme.primary_foreground).to_jian(),
-                Point2D::new(0.0, 0.0),
-            );
-            cx.backend.draw_text(
-                &label,
-                Point2D::new(
-                    avatar_rect.origin.x + (AVATAR - letter_w) / 2.0,
-                    center_y + 4.0,
-                ),
+            crate::widgets::account_avatar_paint::paint_account_avatar_initials(
+                cx,
+                theme,
+                account,
+                avatar_rect,
             );
             crate::widgets::account_avatar_paint::paint_account_avatar_image(
                 cx,
@@ -603,9 +603,8 @@ pub(crate) fn paint_account_button(
     }
 }
 
-/// An icon button with hover/pressed background + foreground glyph.
-/// (Lives here, next to its only caller `paint_chrome`, to keep
-/// `top_bar.rs` under the 800-line cap.)
+/// An icon button with hover/pressed background + foreground glyph painted via
+/// `jian-kit`'s `paint_element_into` bridge.
 pub(super) fn paint_icon_button(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
@@ -619,18 +618,16 @@ pub(super) fn paint_icon_button(
         origin: Point2D::new(x, center_y - ICON_BUTTON / 2.0),
         size: Point2D::new(ICON_BUTTON, ICON_BUTTON),
     };
-    jian_widgets::components::icon_button::IconButton {
-        icon_paths: icon.paths(),
-        hovered,
-        pressed,
-        active: false,
-        enabled: true,
-        icon_size: ICON_SIZE,
-        stroke_width: 1.4,
-    }
-    .paint(
+    let color = paint_hover_bg(cx, theme, button_rect, hovered, pressed);
+    draw_icon(
         cx.backend,
-        button_rect,
-        &crate::widgets::button::tokens_from_theme(theme),
+        icon,
+        Point2D::new(
+            x + (ICON_BUTTON - ICON_SIZE) / 2.0,
+            glyph_top(center_y, ICON_SIZE),
+        ),
+        ICON_SIZE,
+        color,
+        1.4,
     );
 }

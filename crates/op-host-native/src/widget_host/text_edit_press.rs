@@ -13,50 +13,7 @@ use super::{TextEditSelectionDragState, WidgetHostNative};
 use op_editor_ui::layout_scene::SceneNode;
 use op_editor_ui::widgets::canvas_text_edit::{text_edit_layout, TextEditLayout};
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
-use op_editor_ui::{Color, Point2D, Rect, RenderBackend, TextLayout};
-
-/// Measure-only [`RenderBackend`] facade over a [`crate::NativeBackend`].
-/// Every paint primitive is a no-op (there is no canvas outside the
-/// paint pass); only the text measurement forwards to the real
-/// FontMgr-backed advance, which is what the layout helper needs.
-struct MeasureOnly<'a> {
-    inner: &'a mut crate::NativeBackend,
-}
-
-impl RenderBackend for MeasureOnly<'_> {
-    fn begin_frame(&mut self) {}
-    fn end_frame(&mut self) {}
-    fn fill_rect(&mut self, _: Rect, _: Color) {}
-    fn stroke_rect(&mut self, _: Rect, _: Color, _: f32) {}
-    fn draw_text(&mut self, _: &TextLayout, _: Point2D) {}
-    fn clip_rect(&mut self, _: Rect) {}
-    fn stroke_line(&mut self, _: Point2D, _: Point2D, _: Color, _: f32) {}
-    fn fill_round_rect(&mut self, _: Rect, _: f32, _: Color) {}
-    fn stroke_round_rect(&mut self, _: Rect, _: f32, _: Color, _: f32) {}
-    fn stroke_svg_path(&mut self, _: &str, _: Point2D, _: f32, _: Color, _: f32) {}
-    fn save(&mut self) {}
-    fn restore(&mut self) {}
-    fn translate(&mut self, _: Point2D) {}
-    fn resize(&mut self, _: u32, _: u32) {}
-    fn dpi_scale(&self) -> f32 {
-        1.0
-    }
-    fn measure_text(&mut self, text: &str, font_size: f32) -> f32 {
-        self.inner.measure_text(text, font_size)
-    }
-    fn measure_text_weighted(&mut self, text: &str, font_size: f32, weight: u16) -> f32 {
-        self.inner.measure_text_weighted(text, font_size, weight)
-    }
-    fn measure_text_family(&mut self, text: &str, font_size: f32, family: &str) -> f32 {
-        self.inner.measure_text_family(text, font_size, family)
-    }
-    fn text_ascent(&mut self, font_size: f32, weight: u16) -> f32 {
-        self.inner.text_ascent(font_size, weight)
-    }
-    fn text_ascent_family(&mut self, font_size: f32, family: &str, weight: u16) -> f32 {
-        self.inner.text_ascent_family(font_size, family, weight)
-    }
-}
+use op_editor_ui::{Point2D, Rect, RenderBackend};
 
 /// Inverse-rotate a doc point about the node's bounds centre so hit
 /// geometry tracks a rotated text node's painted glyphs. Mirroring
@@ -77,16 +34,21 @@ fn inverse_rotate_doc(p: Point2D, node: &SceneNode) -> Point2D {
 }
 
 impl WidgetHostNative {
-    fn with_measure_only<R>(&self, f: impl FnOnce(&mut MeasureOnly<'_>) -> R) -> R {
-        let mut measure = self
+    fn with_measure_only<R>(&self, f: impl FnOnce(&mut dyn RenderBackend) -> R) -> R {
+        let current_gen = jian_text::font_generation();
+        let mut entry = self
             .text_measure
             .borrow_mut()
             .take()
-            .unwrap_or_else(|| crate::NativeBackend::with_dpi(1.0));
-        let out = f(&mut MeasureOnly {
-            inner: &mut measure,
-        });
-        *self.text_measure.borrow_mut() = Some(measure);
+            .filter(|(gen, _)| *gen == current_gen)
+            .unwrap_or_else(|| {
+                (
+                    current_gen,
+                    jian_render::PainterSceneAdapter::new(1, 1, 1.0),
+                )
+            });
+        let out = f(&mut entry.1);
+        *self.text_measure.borrow_mut() = Some(entry);
         out
     }
 

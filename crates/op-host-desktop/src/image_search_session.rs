@@ -11,7 +11,7 @@ use op_editor_core::{walkers, EditorState, NodeId};
 // Provider plumbing shared with the web daemon (single-sourced in
 // op-host-services): keyword simplification, Openverse token exchange, and
 // image mime handling. The desktop keeps its own `fetch_image_data_url`
-// on top of `fetch_image_bytes` so the skia down-scale pass still runs.
+// on top of `fetch_image_bytes` so the pure-Rust `image` down-scale pass still runs.
 pub(crate) use op_host_services::web_image_search::WebOpenverseCredentials;
 // The provider fns themselves moved with the fetch ladder into
 // `op_image_enrich::net`; only the sibling test files still reach them

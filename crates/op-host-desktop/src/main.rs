@@ -1,5 +1,5 @@
-//! OpenPencil desktop runner — winit + skia-safe + WidgetHostNative.
-//! Owns the event loop, GL surface, DPI, animation timer + cursor input.
+//! OpenPencil desktop runner — `casement` (winit) + `wgpu` + `WidgetHostNative`.
+//! Owns the event loop, `wgpu` surface, DPI, animation timer + cursor input.
 
 #![cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 // Detach from the console subsystem in release builds so launching from
@@ -120,7 +120,7 @@ mod window_resize;
 mod window_state;
 mod workspace_phase;
 
-use op_host_native::{NativeBackend, SharedSkiaContext, SharedSkiaError, WidgetHostNative};
+use op_host_native::{DesktopRenderer, DesktopSurfaceError, RendererSelection, WidgetHostNative};
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -181,8 +181,10 @@ struct DesktopApp {
     /// `accesskit::TreeUpdate` to VoiceOver / Narrator / Orca and queues
     /// incoming action requests. `None` until the window is created.
     a11y: Option<a11y::DesktopA11y>,
-    ctx: Option<SharedSkiaContext>,
-    backend: Option<NativeBackend>,
+    /// Pure-Rust `wgpu` desktop renderer seam (`jian-gpu` + `jian-render`).
+    renderer: Option<DesktopRenderer>,
+    /// Active renderer selection captured at startup (`Wgpu`).
+    renderer_selection: RendererSelection,
     host: WidgetHostNative,
     /// Cached LOGICAL viewport size (refreshed on Resumed + Resized).
     viewport_width: f32,
@@ -245,7 +247,7 @@ struct DesktopApp {
     /// Generation-scoped Save-As requests started while collaboration was
     /// bound. A successful live acknowledgement detaches into the saved fork.
     collab_fork_saves: Vec<(u64, u64, u64, PathBuf)>,
-    error: Option<SharedSkiaError>,
+    error: Option<DesktopSurfaceError>,
     /// Design-loop canvas indicator — tracks the active agent epoch,
     /// colour/name identity, and initial frame set. `None` when no
     /// design-loop turn is running; populated by `pump_indicator` in
@@ -733,9 +735,8 @@ fn main() {
 // `WidgetHostNative` (absent from op-host-services's default-features-off
 // op-host-native dependency).
 //
-// The sibling test stays enabled on macOS + Linux. It is ignored on Windows
-// because the host-coupled `WidgetHostNative` path still aborts inside the
-// Windows CI Skia/DirectWrite stack before Rust can report a normal assertion.
+// The sibling test stays enabled on macOS + Linux and is ignored on Windows
+// CI to match historical host-coupled test isolation.
 #[cfg(test)]
 #[path = "chat_intent_host_tests.rs"]
 mod chat_intent_host_tests;

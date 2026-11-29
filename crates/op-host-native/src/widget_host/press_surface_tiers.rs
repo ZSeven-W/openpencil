@@ -163,9 +163,9 @@ impl WidgetHostNative {
                     self.mark_dirty();
                 }
                 op_editor_ui::widgets::AlignToolbarHit::Boolean(op) => {
-                    #[cfg(feature = "gl-host")]
+                    #[cfg(feature = "desktop-host")]
                     let _ = self.apply_boolean_op(op);
-                    #[cfg(not(feature = "gl-host"))]
+                    #[cfg(not(feature = "desktop-host"))]
                     let _ = op;
                 }
             }

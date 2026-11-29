@@ -8,7 +8,7 @@ fn turbulence_preset_teaching_resolves_complete_for_every_new_trigger() {
     let SkillTrigger::Keywords(keywords) = &source.meta.trigger else {
         panic!("shader-fill must be keyword-gated");
     };
-    for keyword in ["grain", "turbulence", "feTurbulence"] {
+    for keyword in ["wgsl", "grain", "turbulence", "feTurbulence"] {
         assert!(
             keywords.iter().any(|item| item == keyword),
             "missing `{keyword}` trigger"
@@ -17,8 +17,14 @@ fn turbulence_preset_teaching_resolves_complete_for_every_new_trigger() {
 
     assert!(source
         .content
+        .contains(r#"fill: [{ type: "shader", wgsl: "<WGSL source>""#));
+    assert!(source
+        .content
         .contains(r#"fill: [{ type: "shader", preset: "turbulence","#));
+    assert!(source.content.contains("legacy-compat"));
     assert!(!source.content.contains("float hash(float2 p)"));
+    assert!(schema.content.contains("canonical `wgsl`"));
+    assert!(schema.content.contains("legacy-compat only"));
     assert!(schema
         .content
         .contains(r#"turbulence preset example: `fill: [{ type: "shader", preset: "turbulence""#));
@@ -27,6 +33,7 @@ fn turbulence_preset_teaching_resolves_complete_for_every_new_trigger() {
         "add fine film grain to the background",
         "use turbulence for the hero texture",
         "use feTurbulence for the texture",
+        "create a custom wgsl aurora shader background",
     ] {
         let context = resolve_skills(Phase::Generation, prompt, &ResolveOptions::default());
         let resolved = context

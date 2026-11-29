@@ -62,9 +62,9 @@ mod app_mode;
 mod asset_sync;
 #[cfg(all(test, not(target_os = "windows")))]
 mod asset_sync_tests;
-#[cfg(feature = "gl-host")]
+#[cfg(feature = "desktop-host")]
 mod auto_wire;
-#[cfg(not(feature = "gl-host"))]
+#[cfg(not(feature = "desktop-host"))]
 mod auto_wire_stub;
 mod binding_overlay;
 mod binding_sites;
@@ -191,7 +191,7 @@ mod tests_input_trace;
 mod tests_interaction;
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests_interaction_state;
-#[cfg(all(test, feature = "gl-host", not(target_os = "windows")))]
+#[cfg(all(test, feature = "desktop-host", not(target_os = "windows")))]
 mod tests_local_pagination;
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests_motion;

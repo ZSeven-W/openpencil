@@ -6,8 +6,11 @@
 //! each section's radio size/gutter.
 
 use crate::theme::Theme;
+use crate::widgets::property_panel_inputs::{kit_theme, paint_popover_card, paint_surface_pill};
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
+use jian_kit::paint_element_into;
+use jian_ui::prelude::*;
 use op_editor_core::PaddingEditMode;
 
 const POPOVER_PAD: f32 = 6.0;
@@ -48,7 +51,7 @@ pub(crate) fn mode_popover_rows(pop_box: Rect, touch_controls: bool) -> [Rect; 3
     [row(0), row(1), row(2)]
 }
 
-/// Radio circle — a jian `Radio` (ring + selected dot) at `size` px.
+/// Radio circle — rendered via `jian-kit`'s `paint_element_into` bridge at `size` px.
 pub(crate) fn paint_radio_circle(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
@@ -57,17 +60,32 @@ pub(crate) fn paint_radio_circle(
     size: f32,
     selected: bool,
 ) {
-    jian_widgets::components::radio::Radio {
-        selected,
-        enabled: true,
-    }
-    .paint(
+    let kit = kit_theme(theme, false);
+    let radius = size * 0.5;
+    let dot = (size * 0.45).max(4.0);
+    let radio = h_flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .rounded(radius)
+        .bg(theme.card)
+        .border_width(if selected { 1.8 } else { 1.0 })
+        .border_color(if selected {
+            theme.primary
+        } else {
+            theme.border
+        })
+        .when(selected, |d| {
+            d.child(div().w(dot).h(dot).rounded(dot * 0.5).bg(theme.primary))
+        });
+    let _ = paint_element_into(
         cx.backend,
         Rect {
             origin: Point2D::new(x, y),
             size: Point2D::new(size, size),
         },
-        &crate::widgets::button::tokens_from_theme(theme),
+        &kit,
+        radio,
     );
 }
 
@@ -86,9 +104,7 @@ pub(crate) fn paint_mode_popover(
     radio_size: f32,
     radio_gutter: f32,
 ) {
-    cx.backend.fill_round_rect(pop_box, 8.0, theme.popover);
-    cx.backend
-        .stroke_round_rect(pop_box, 8.0, theme.border, 1.0);
+    paint_popover_card(cx, theme, pop_box, 8.0);
     let title = TextLayout::single_run(
         op_i18n::translate(locale, title_key),
         "system-ui",
@@ -103,8 +119,7 @@ pub(crate) fn paint_mode_popover(
     for (i, rect) in rows.iter().enumerate() {
         let mode = PaddingEditMode::ALL[i];
         if hover == Some(i) {
-            // jian-standard button_hover row wash, matching the other dropdowns.
-            cx.backend.fill_round_rect(*rect, 6.0, theme.button_hover);
+            paint_surface_pill(cx, theme, *rect, 6.0, theme.button_hover);
         }
         paint_radio_circle(
             cx,

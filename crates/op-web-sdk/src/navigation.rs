@@ -83,16 +83,16 @@ impl Viewer {
 // Mirrors the mark_dirty no-op pattern in lib.rs.
 // ---------------------------------------------------------------------------
 
-#[cfg(not(feature = "canvaskit"))]
+#[cfg(not(feature = "wgpu-backend"))]
 impl Viewer {
     pub(crate) fn push_viewport(&self) {}
 }
 
 // ---------------------------------------------------------------------------
-// Wheel + push_viewport — browser-only (canvaskit feature).
+// Wheel + push_viewport — browser-only (`wgpu-backend`).
 // ---------------------------------------------------------------------------
 
-#[cfg(feature = "canvaskit")]
+#[cfg(feature = "wgpu-backend")]
 #[wasm_bindgen]
 impl Viewer {
     /// Process a DOM `wheel` event from JS.
@@ -124,7 +124,7 @@ impl Viewer {
 
 // push_viewport stays out of the `#[wasm_bindgen]` impl (it is `pub(crate)`
 // internal plumbing, not part of the JS surface).
-#[cfg(feature = "canvaskit")]
+#[cfg(feature = "wgpu-backend")]
 impl Viewer {
     /// Push the current `self.viewport` into the live `RenderInner` so the
     /// RAF pump reads the updated value on the next frame.

@@ -35,8 +35,9 @@ impl DesktopApp {
     }
 
     pub(super) fn on_resized(&mut self, event_loop: &ActiveEventLoop, size: PhysicalSize<u32>) {
-        if let Some(ctx) = self.ctx.as_mut() {
-            if let Err(err) = ctx.resize(size.width, size.height) {
+        if let Some(renderer) = self.renderer.as_mut() {
+            use op_host_native::DesktopSurface as _;
+            if let Err(err) = renderer.resize(size.width, size.height) {
                 eprintln!("openpencil-desktop: resize failed: {err}");
                 self.error = Some(err);
                 event_loop.exit();
@@ -174,8 +175,9 @@ impl DesktopApp {
 
     pub(super) fn on_scale_factor_changed(&mut self, scale_factor: f64) {
         self.dpi = scale_factor as f32;
-        if let Some(backend) = self.backend.as_mut() {
-            backend.set_dpi(scale_factor as f32);
+        if let Some(renderer) = self.renderer.as_mut() {
+            use op_host_native::DesktopSurface as _;
+            renderer.set_dpi(scale_factor as f32);
         }
         // Logical = physical / dpi; refresh to keep input + paint coords in sync after a DPI flip.
         if let Some(window) = self.window.as_ref() {

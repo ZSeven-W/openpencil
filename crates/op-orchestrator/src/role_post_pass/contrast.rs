@@ -62,10 +62,8 @@ pub(super) fn fix_button_foreground_contrast(node: &mut Value) {
     };
     for child in children.iter_mut() {
         match child.get("type").and_then(Value::as_str) {
-            Some("text") => {
-                if !has_visible_fill(child) {
-                    child["fill"] = fg_fill.clone();
-                }
+            Some("text") if !has_visible_fill(child) => {
+                child["fill"] = fg_fill.clone();
             }
             Some("icon_font") => {
                 if !has_visible_fill(child) {

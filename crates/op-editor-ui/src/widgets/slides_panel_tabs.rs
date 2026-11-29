@@ -10,6 +10,8 @@
 //! is the flow's decision ([`SlidesTabRow`]): the Chat tab is
 //! desktop-only, the slides tab needs boards, Layers is always there.
 
+use jian_kit::paint_bridge::paint_element_with_app;
+use jian_kit::prelude::{TabItem, Tabs, TabsState};
 use op_editor_core::{LeftPanelTab, SlidesPanelTarget};
 
 use super::{
@@ -20,7 +22,7 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::text_metrics;
 use crate::widgets::top_bar_geometry::estimated_text_width;
 use crate::widgets::PaintCx;
-use crate::{Point2D, Rect, TextLayout, Theme};
+use crate::{Density, Point2D, Rect, TextLayout, Theme};
 
 /// The row's labels plus which of the optional tabs exist.
 ///
@@ -290,6 +292,35 @@ impl SlidesPanelTabs {
         hover: Option<SlidesPanelTarget>,
         tabs: &SlidesTabRow<'_>,
     ) {
+        // Emit the accessible `jian_kit::Tabs` chrome shell first, then paint
+        // the exact measured heading pills so hit-testing and visual labels
+        // stay aligned across locales and compact icon-only widths.
+        let density = if self.row.size.y > TAB_ROW_HEIGHT {
+            Density::Touch
+        } else {
+            Density::Compact
+        };
+        let mut kit_theme = theme.to_jian_kit_theme(density, false);
+        kit_theme.surface = theme.card;
+        kit_theme.border = theme.card;
+        let shown = tabs.tabs();
+        let active_idx = shown.iter().position(|t| *t == self.active).unwrap_or(0);
+        let mut tab_state = TabsState::new(
+            shown
+                .iter()
+                .map(|t| TabItem::new(format!("{t:?}"), ""))
+                .collect(),
+        );
+        let _ = tab_state.select(active_idx);
+        let mut app = jian_ui::App::new();
+        let entity = app.new_entity(|_| tab_state);
+        let _ = paint_element_with_app(
+            cx.backend,
+            self.row,
+            &kit_theme,
+            &mut app,
+            Tabs::new("slides-panel-tabs", entity).theme(kit_theme),
+        );
         cx.backend.fill_rect(self.row, theme.card);
         // No segmented track. The row is a set of headings on the rail's
         // own ground, and a filled track around them is precisely what

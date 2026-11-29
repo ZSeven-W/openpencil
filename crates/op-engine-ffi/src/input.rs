@@ -145,8 +145,13 @@ fn apply_tap(session: &mut Session, hit: Option<&str>, x: f32, y: f32) -> FfiRes
                 (x - session.viewport_origin.x) / session.zoom,
                 (y - session.viewport_origin.y) / session.zoom,
             );
+            #[cfg(feature = "wgpu-backend")]
             let mut measure = crate::measure::MeasureOnly {
-                inner: &mut session.backend,
+                inner: session.wgpu_engine.text_engine().as_ref(),
+            };
+            #[cfg(not(feature = "wgpu-backend"))]
+            let mut measure = crate::measure::MeasureOnly {
+                _marker: std::marker::PhantomData,
             };
             let layout =
                 op_editor_ui::widgets::canvas_text_edit::text_edit_layout(&mut measure, node);
@@ -359,6 +364,7 @@ mod tests;
 
 /// Cull rect covering the current viewport in doc space (with a small
 /// stroke margin so a node half-offscreen still paints).
+#[cfg_attr(not(feature = "wgpu-backend"), allow(dead_code))]
 pub(crate) fn viewport_cull(origin: Point2D, zoom: f32, logical: (f32, f32)) -> Rect {
     let (w, h) = logical;
     let margin = 64.0 / zoom.max(0.0001);

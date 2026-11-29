@@ -147,7 +147,7 @@ fn captured_local_pages_and_explicit_time_filters_are_consistent() {
             0,
             false,
             false,
-            std::rc::Rc::new(jian_skia::SkiaMeasure::new()),
+            std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
             0,
         )
         .unwrap();

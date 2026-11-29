@@ -359,14 +359,13 @@ fn reconcile_models_hides_cli_models_from_the_builtin_only_web_surface() {
 }
 
 #[test]
-fn canvaskit_reconciles_web_models_before_painting() {
-    // `CkInner` moved to the `canvaskit/` submodule split (spine + siblings).
-    let source = include_str!("canvaskit/inner.rs");
+fn web_shell_reconciles_web_models_before_painting() {
+    let source = include_str!("web_shell/inner.rs");
     let repaint = source
-        .split("impl CkInner {")
+        .split("impl ShellInner {")
         .nth(1)
         .and_then(|body| body.split("fn sync_a11y").next())
-        .expect("CkInner repaint source");
+        .expect("ShellInner repaint source");
     let reconcile = repaint
         .find("crate::web_chat::reconcile_models(self.host.editor_state_mut())")
         .expect("repaint reconciles the daemon and browser model catalogs");

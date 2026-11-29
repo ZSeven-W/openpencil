@@ -81,9 +81,14 @@ impl Widget for ImportProgressOverlay {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
-        cx.backend.fill_round_rect(rect, 12.0, self.theme.card);
-        cx.backend
-            .stroke_round_rect(rect, 12.0, self.theme.border, 1.0);
+        crate::kit_panels::overlays_chrome_panels::paint_kit_surface(
+            cx.backend,
+            &self.theme,
+            rect,
+            12.0,
+            self.theme.card,
+            self.theme.border,
+        );
 
         // Source glyph, top-centre of the card.
         let glyph_size = 32.0;
@@ -124,31 +129,22 @@ impl Widget for ImportProgressOverlay {
             ),
         );
 
-        // Animated dot spinner — three dots ticking in a 750 ms cycle.
-        // The active dot pops to `foreground`; idle dots sit at
-        // `muted_foreground`.
-        let dots_y = glyph_y + glyph_size + 42.0;
-        let dot_r = 3.5;
-        let dot_gap = 12.0;
-        let dot_count = 3.0;
-        let dots_w = dot_count * dot_r * 2.0 + (dot_count - 1.0) * dot_gap;
-        let dots_x = rect.origin.x + (rect.size.x - dots_w) / 2.0;
-        let active = ((self.now_ms / 250) % 3) as i32;
-        for i in 0..3 {
-            let cx_dot = dots_x + dot_r + i as f32 * (dot_r * 2.0 + dot_gap);
-            let color = if i == active {
-                self.theme.foreground
-            } else {
-                self.theme.muted_foreground
-            };
-            cx.backend.fill_oval(
-                Rect {
-                    origin: Point2D::new(cx_dot - dot_r, dots_y),
-                    size: Point2D::new(dot_r * 2.0, dot_r * 2.0),
-                },
-                color,
-            );
-        }
+        // Animated progress bar rendered through `jian_kit::Progress`.
+        let bar_w = (rect.size.x - 96.0).max(48.0);
+        let bar_rect = Rect::xywh(
+            rect.origin.x + (rect.size.x - bar_w) / 2.0,
+            glyph_y + glyph_size + 42.0,
+            bar_w,
+            6.0,
+        );
+        let phase = ((self.now_ms % 1500) as f32) / 1500.0;
+        crate::kit_panels::overlays_chrome_panels::paint_kit_progress(
+            cx.backend,
+            &self.theme,
+            bar_rect,
+            Some(0.2 + 0.65 * phase),
+            headline,
+        );
 
         // Subtitle below the dots.
         let sub = parsing_subtitle(self.locale, self.source);
@@ -162,7 +158,10 @@ impl Widget for ImportProgressOverlay {
         );
         cx.backend.draw_text(
             &sub_layout,
-            Point2D::new(rect.origin.x + (rect.size.x - sub_w) / 2.0, dots_y + 22.0),
+            Point2D::new(
+                rect.origin.x + (rect.size.x - sub_w) / 2.0,
+                bar_rect.origin.y + 22.0,
+            ),
         );
     }
 

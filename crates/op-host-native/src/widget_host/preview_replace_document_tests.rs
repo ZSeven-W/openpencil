@@ -1,6 +1,6 @@
 //! Preview teardown coverage for whole-document replacement.
 
-#![cfg(all(test, feature = "gl-host", not(target_os = "windows")))]
+#![cfg(all(test, feature = "desktop-host", not(target_os = "windows")))]
 
 use super::WidgetHostNative;
 use op_editor_core::EditorState;

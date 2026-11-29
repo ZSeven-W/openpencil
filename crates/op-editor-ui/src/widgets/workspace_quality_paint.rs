@@ -5,6 +5,7 @@
 //! Every rect comes from `workspace_quality.rs` through the surface — the
 //! same rows the hit-test walks.
 
+use super::paint::workspace_kit_theme;
 use super::{StudioPalette, WorkspaceLayout, WorkspaceSurface};
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::workspace_quality::{
@@ -12,6 +13,8 @@ use crate::widgets::workspace_quality::{
 };
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Badge, BadgeVariant, Progress, Separator};
 use op_editor_core::{QualityReport, WorkspaceHit};
 
 const SANS: &str = "system-ui";
@@ -67,25 +70,33 @@ pub(super) fn paint_quality_chip(
     };
     let hovered = surface.state.hover == Some(WorkspaceHit::QualityChip);
     let open = surface.state.quality_open;
-    cx.backend.fill_round_rect(
+    let mut badge_theme = workspace_kit_theme(surface);
+    badge_theme.surface_elevated = if open || hovered {
+        palette.button_hover
+    } else {
+        palette.chip_bg
+    };
+    badge_theme.border = if open || hovered {
+        palette.button_hover_line
+    } else {
+        palette.chip_line
+    };
+    let _ = paint_element_into(
+        cx.backend,
         chip,
-        chip.size.y / 2.0,
-        if open || hovered {
-            palette.button_hover
-        } else {
-            palette.chip_bg
-        },
+        &badge_theme,
+        Badge::new("ws-quality-chip", "")
+            .variant(if report.total_remaining() > 0 {
+                BadgeVariant::Warning
+            } else {
+                BadgeVariant::Success
+            })
+            .theme(badge_theme),
     );
-    cx.backend.stroke_round_rect(
-        chip,
-        chip.size.y / 2.0,
-        if open || hovered {
-            palette.button_hover_line
-        } else {
-            palette.chip_line
-        },
-        1.0,
-    );
+    cx.backend
+        .fill_round_rect(chip, chip.size.y / 2.0, badge_theme.surface_elevated);
+    cx.backend
+        .stroke_round_rect(chip, chip.size.y / 2.0, badge_theme.border, 1.0);
     let dot = Rect::xywh(
         chip.origin.x + QUALITY_CHIP_PAD_X,
         chip.origin.y + (chip.size.y - QUALITY_CHIP_DOT) / 2.0,
@@ -157,6 +168,30 @@ pub(super) fn paint_quality_panel(
         12.0,
         palette.muted,
     );
+    let total_topics = report.topics.len().max(1);
+    let passed_topics = report
+        .topics
+        .iter()
+        .filter(|t| t.remaining.is_empty())
+        .count();
+    let pass_ratio = passed_topics as f32 / total_topics as f32;
+    let mut prog_theme = workspace_kit_theme(surface);
+    prog_theme.accent = if report.total_remaining() > 0 {
+        ATTENTION
+    } else {
+        palette.status_green
+    };
+    let bar_w = panel.head.size.x.max(24.0);
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(panel.head.origin.x, panel.head.origin.y + 52.0, bar_w, 4.0),
+        &prog_theme,
+        Progress::new("ws-quality-progress", pass_ratio)
+            .label("Quality Pass Ratio")
+            .width(bar_w)
+            .height(4.0)
+            .theme(prog_theme),
+    );
 
     for row in &panel.rows {
         paint_row(surface, cx, row.kind, row.rect, report, palette);
@@ -188,11 +223,20 @@ fn paint_row(
             let Some(entry) = report.topics.get(topic) else {
                 return;
             };
-            cx.backend.stroke_line(
-                Point2D::new(rect.origin.x, rect.origin.y + 2.0),
-                Point2D::new(rect.origin.x + rect.size.x, rect.origin.y + 2.0),
-                palette.line,
-                1.0,
+            let mut sep_theme = workspace_kit_theme(surface);
+            sep_theme.border = palette.line;
+            let _ = paint_element_into(
+                cx.backend,
+                Rect::xywh(
+                    rect.origin.x,
+                    rect.origin.y + 2.0,
+                    rect.size.x.max(1.0),
+                    1.0,
+                ),
+                &sep_theme,
+                Separator::horizontal("ws-quality-topic-sep")
+                    .length(rect.size.x.max(1.0))
+                    .theme(sep_theme),
             );
             text_weighted(
                 cx,
@@ -322,11 +366,20 @@ fn paint_row(
             );
         }
         QualityRowKind::BoardsHeader => {
-            cx.backend.stroke_line(
-                Point2D::new(rect.origin.x, rect.origin.y + 2.0),
-                Point2D::new(rect.origin.x + rect.size.x, rect.origin.y + 2.0),
-                palette.line,
-                1.0,
+            let mut sep_theme = workspace_kit_theme(surface);
+            sep_theme.border = palette.line;
+            let _ = paint_element_into(
+                cx.backend,
+                Rect::xywh(
+                    rect.origin.x,
+                    rect.origin.y + 2.0,
+                    rect.size.x.max(1.0),
+                    1.0,
+                ),
+                &sep_theme,
+                Separator::horizontal("ws-quality-topic-sep")
+                    .length(rect.size.x.max(1.0))
+                    .theme(sep_theme),
             );
             text_weighted(
                 cx,

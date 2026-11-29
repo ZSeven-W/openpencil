@@ -1,26 +1,16 @@
 //! Exercise single-page scope through native chrome actions and cached pan frames.
 
 use super::*;
-use crate::backend::{NativeBackend, NativeFrameBackend};
-use op_editor_core::{EditorState, HomeFamily, Tool};
+use op_editor_core::{EditorState, HomeFamily, Tool, WorkspaceView};
 
-const W: i32 = 1440;
-const H: i32 = 900;
+const W: u32 = 1440;
+const H: u32 = 900;
 
-fn frame_colors(host: &mut WidgetHostNative, backend: &mut NativeBackend) -> (usize, usize) {
-    let mut surface = skia_safe::surfaces::raster_n32_premul((W, H)).unwrap();
-    {
-        let mut frame = NativeFrameBackend::new(backend, surface.canvas());
-        host.paint(&mut frame, W as f32, H as f32);
-    }
-    let mut pixels = vec![0; (W * H * 4) as usize];
-    let info = skia_safe::ImageInfo::new(
-        (W, H),
-        skia_safe::ColorType::RGBA8888,
-        skia_safe::AlphaType::Premul,
-        None,
-    );
-    assert!(surface.read_pixels(&info, &mut pixels, (W * 4) as usize, (0, 0)));
+fn frame_colors(
+    host: &mut WidgetHostNative,
+    renderer: &mut crate::WgpuDesktopRenderer,
+) -> (usize, usize) {
+    let pixels = renderer.paint_host_to_rgba8(host).expect("wgpu frame");
     let mut red = 0;
     let mut blue = 0;
     // Exclude chrome, thumbnails and the chat rail from the pixel probes.
@@ -62,38 +52,34 @@ fn native_single_page_pager_and_pan_cache_keep_neighbors_hidden() {
         state.chat.focused = false;
     }
     host.set_now_ms(2_000);
-    let mut backend = NativeBackend::with_dpi(1.0);
+    let mut renderer =
+        crate::WgpuDesktopRenderer::new_headless(W, H, 1.0).expect("headless wgpu renderer");
     action(
         &mut host,
         WorkspaceHit::View(WorkspaceView::Single { index: 0 }),
     );
-    let (red, blue) = frame_colors(&mut host, &mut backend);
+    let (red, blue) = frame_colors(&mut host, &mut renderer);
     assert!(red > 10_000);
     assert_eq!(blue, 0, "neighbor must not be painted in single-page mode");
-    let fonts_before_pan = jian_skia::font_generation();
     for delta in [12.0, 8.0] {
         assert!(host.apply_pan_gesture(800.0, 400.0, delta, 0.0, W as f32, H as f32));
-        let (red, blue) = frame_colors(&mut host, &mut backend);
+        let (red, blue) = frame_colors(&mut host, &mut renderer);
         assert!(red > 10_000);
-        assert_eq!(blue, 0, "a cached pan frame must retain its board scope");
-    }
-    // Other native tests install fonts globally and correctly invalidate the cache.
-    // An isolated run must prove that at least one frame actually used a cached blit.
-    if jian_skia::font_generation() == fonts_before_pan {
-        assert!(host.pan_cache_blits_for_test() > 0);
-    } else {
-        eprintln!("cache lifecycle inconclusive under concurrent font installs");
+        assert_eq!(blue, 0, "a panned frame must retain its board scope");
     }
     action(&mut host, WorkspaceHit::Next);
-    let (red, blue) = frame_colors(&mut host, &mut backend);
-    assert_eq!(red, 0, "paging must drop the previous board's cached paint");
+    let (red, blue) = frame_colors(&mut host, &mut renderer);
+    assert_eq!(
+        red, 0,
+        "paging must drop the previous board's painted content"
+    );
     assert!(blue > 10_000);
     action(&mut host, WorkspaceHit::Prev);
-    let (red, blue) = frame_colors(&mut host, &mut backend);
+    let (red, blue) = frame_colors(&mut host, &mut renderer);
     assert!(red > 10_000);
     assert_eq!(blue, 0);
     action(&mut host, WorkspaceHit::View(WorkspaceView::AllBoards));
-    let (red, blue) = frame_colors(&mut host, &mut backend);
+    let (red, blue) = frame_colors(&mut host, &mut renderer);
     assert!(red > 10_000 && blue > 10_000);
     assert_eq!(host.editor_state().doc, original);
 }

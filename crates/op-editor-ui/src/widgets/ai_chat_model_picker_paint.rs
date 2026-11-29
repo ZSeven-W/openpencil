@@ -248,10 +248,14 @@ pub fn paint_model_picker(
         32.0,
         tokens.shadow,
     );
-    cx.backend
-        .fill_round_rect(rect, POPOVER_RADIUS, tokens.card);
-    cx.backend
-        .stroke_round_rect(rect, POPOVER_RADIUS, tokens.border, 1.0);
+    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+        cx,
+        theme,
+        rect,
+        POPOVER_RADIUS,
+        Some(tokens.card),
+        Some(tokens.border),
+    );
     // Extreme keyboard occlusion can leave less than the fixed chrome's
     // natural height. Keep every painted control inside the resolved card.
     cx.backend.save();

@@ -10,7 +10,7 @@ fn replay_retained_glm_overprint_through_the_complete_generation_pipeline() {
     let root = std::path::PathBuf::from(std::env::var("OPENPENCIL_OVERPRINT_REPLAY_DIR").unwrap());
     let fonts =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/shared/fonts");
-    jian_skia::register_bundled_fonts(
+    op_pen_loader::register_bundled_fonts(
         [
             "Archivo-VF.ttf",
             "LibreCaslonText-VF.ttf",

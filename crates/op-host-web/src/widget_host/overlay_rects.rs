@@ -60,27 +60,17 @@ impl WidgetHost {
 
     /// The open File-menu dropdown rect, or `None` when closed.
     pub(in crate::widget_host) fn file_menu_rect(&self, viewport_w: f32) -> Option<Rect> {
-        use op_editor_ui::widgets::file_menu::FileMenu;
-        if !self.editor_state.editor_ui.file_menu_open {
-            return None;
-        }
-        let top_bar_rect = self.top_bar_rect(viewport_w);
-        let anchor = self.top_bar().file_menu_rect_for(top_bar_rect);
-        let menu = FileMenu::from_editor_ui(&self.editor_state.editor_ui, self.wall_now_secs);
-        Some(menu.rect_at(anchor))
+        overlay_geometry::file_menu_rect(&self.editor_state, viewport_w, false, self.wall_now_secs)
     }
 
     /// The export quick-menu dropdown rect — anchored under the TopBar
-    /// download button. Shared with paint + hit-test through
-    /// `host_overlay_geometry` so the three can never drift.
+    /// download button.
     pub(in crate::widget_host) fn export_quick_menu_rect(&self, viewport_w: f32) -> Rect {
         overlay_geometry::export_quick_menu_rect(&self.editor_state, viewport_w)
     }
 
     /// Whether `point` is inside an open chrome dropdown that paints
-    /// above floating panels. These dropdowns are visually topmost, so
-    /// their hover/click handling must win over the Variables panel
-    /// when their rects overlap.
+    /// above floating panels.
     pub(in crate::widget_host) fn over_dropdown_overlay(
         &self,
         x: f32,
@@ -88,17 +78,16 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let p = Point2D::new(x, y);
-        let ui = &self.editor_state.editor_ui;
-        (ui.shape_picker.open && (self.shape_picker_rect(viewport_w, viewport_h)).contains(p))
-            || (ui.locale_picker.open && (self.locale_picker_rect(viewport_w)).contains(p))
-            || (ui.import_menu_open && (self.import_menu_rect(viewport_w, viewport_h)).contains(p))
-            || self
-                .file_menu_rect(viewport_w)
-                .is_some_and(|r| (r).contains(p))
-            || (ui.export_quick_menu_open && (self.export_quick_menu_rect(viewport_w)).contains(p))
+        overlay_geometry::over_dropdown_overlay(
+            &self.editor_state,
+            Point2D::new(x, y),
+            viewport_w,
+            viewport_h,
+            false,
+        )
     }
 
+    #[cfg(test)]
     pub(in crate::widget_host) fn import_menu_rect(
         &self,
         viewport_w: f32,
@@ -170,6 +159,7 @@ impl WidgetHost {
     /// counts, not just the scrollable rows viewport: the header is
     /// opaque chrome and a wheel / press over it must not reach the
     /// canvas underneath. Mirrors the native host.
+    #[cfg(test)]
     pub(in crate::widget_host) fn html_import_diagnostics_rect(
         &self,
         viewport_w: f32,
@@ -196,45 +186,21 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let p = Point2D::new(x, y);
-        self.html_import_diagnostics_rect(viewport_w, viewport_h)
-            .is_some_and(|r| (r).contains(p))
-            || self
-                .design_md_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
-            || self
-                .variables_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
-            || self
-                .icon_picker_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
-            || self
-                .prompt_center_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
-            || self
-                .component_browser_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
+        overlay_geometry::over_topmost_panel(
+            &self.editor_state,
+            Point2D::new(x, y),
+            viewport_w,
+            viewport_h,
+        )
     }
 
-    /// Panels painted above Chat. Variables is intentionally excluded:
-    /// it sits below Chat even though [`Self::over_topmost_panel`] groups
-    /// it with floating chrome for canvas suppression.
+    /// Panels painted above Chat. Variables is intentionally excluded.
     pub(in crate::widget_host) fn over_true_topmost_panel(
         &self,
         point: Point2D,
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        self.design_md_panel_rect(viewport_w, viewport_h)
-            .is_some_and(|rect| rect.contains(point))
-            || self
-                .icon_picker_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|rect| rect.contains(point))
-            || self
-                .prompt_center_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|rect| rect.contains(point))
-            || self
-                .component_browser_panel_rect(viewport_w, viewport_h)
-                .is_some_and(|rect| rect.contains(point))
+        overlay_geometry::over_true_topmost_panel(&self.editor_state, point, viewport_w, viewport_h)
     }
 }

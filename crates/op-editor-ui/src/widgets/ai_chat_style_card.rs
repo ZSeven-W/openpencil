@@ -456,10 +456,14 @@ pub(crate) fn paint_style_card(
     locale: op_editor_core::Locale,
 ) -> Rect {
     let layout = layout_style_card(cx, card, chip, panel, locale);
-    cx.backend
-        .fill_round_rect(layout.rect, TOOLTIP_RADIUS, theme.popover);
-    cx.backend
-        .stroke_round_rect(layout.rect, TOOLTIP_RADIUS, theme.border, 1.0);
+    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+        cx,
+        theme,
+        layout.rect,
+        TOOLTIP_RADIUS,
+        Some(theme.popover),
+        Some(theme.border),
+    );
     // Nothing may spill past the rounded edge on a panel too short for the
     // whole card — the drop ladder in `layout_style_card` sizes for the space,
     // and this is the floor under it.

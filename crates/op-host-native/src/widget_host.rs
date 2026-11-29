@@ -165,6 +165,7 @@ mod keyboard_clipboard;
 mod keyboard_delete;
 mod keyboard_escape;
 mod keyboard_send;
+mod kit_shell;
 mod missing_fonts_dispatch;
 #[cfg(test)]
 mod mobile_touch_tests;
@@ -179,13 +180,8 @@ mod paint;
 mod paint_chrome_menus;
 mod paint_floating_panels;
 mod paint_mobile;
-mod paint_pan_cache;
 mod paint_rail;
 mod paint_topmost_overlays;
-#[cfg(test)]
-mod pan_cache_scroll_tests;
-#[cfg(test)]
-mod pan_cache_tests;
 #[cfg(test)]
 mod panel_history_tests;
 mod pen_press;
@@ -199,7 +195,7 @@ mod press_helpers;
 mod press_overlay_tiers;
 mod press_property_tiers;
 mod press_surface_tiers;
-#[cfg(all(test, feature = "gl-host", not(target_os = "windows")))]
+#[cfg(all(test, feature = "desktop-host", not(target_os = "windows")))]
 mod preview_asset_sync_tests;
 mod preview_edge_swipe;
 #[cfg(all(test, not(target_os = "windows")))]
@@ -209,12 +205,12 @@ mod preview_frame;
 #[cfg(test)]
 #[cfg(all(test, not(target_os = "windows")))]
 mod preview_frame_tests;
-#[cfg(all(test, feature = "gl-host", not(target_os = "windows")))]
+#[cfg(all(test, feature = "desktop-host", not(target_os = "windows")))]
 mod preview_hover_tests;
 mod preview_input;
-#[cfg(all(test, feature = "gl-host", not(target_os = "windows")))]
+#[cfg(all(test, feature = "desktop-host", not(target_os = "windows")))]
 mod preview_motion_clock_tests;
-#[cfg(all(test, feature = "gl-host", not(target_os = "windows")))]
+#[cfg(all(test, feature = "desktop-host", not(target_os = "windows")))]
 mod preview_replace_document_tests;
 mod preview_slideshow;
 #[cfg(test)]
@@ -425,13 +421,10 @@ pub struct WidgetHostNative {
     /// the edited Text node placed the caret; dragging extends the
     /// selection from the press offset.
     pub(in crate::widget_host) text_edit_selection_drag: Option<TextEditSelectionDragState>,
-    /// Lazily-created measure-only Skia backend for text-edit
-    /// hit-testing OUTSIDE the paint pass (press / drag / arrow-key
-    /// line mapping). Same `measure_text_weighted` implementation the
-    /// paint backend uses, so hit geometry matches painted glyphs. Interior
-    /// mutability also lets read-only TopBar geometry (hover + Git popover
-    /// placement) use the same metrics without widening those APIs to `&mut`.
-    pub(in crate::widget_host) text_measure: std::cell::RefCell<Option<crate::NativeBackend>>,
+    /// Lazily-created measure-only `PainterSceneAdapter` (`jian-text`) for
+    /// text-edit hit-testing OUTSIDE the paint pass.
+    pub(in crate::widget_host) text_measure:
+        std::cell::RefCell<Option<(u64, jian_render::PainterSceneAdapter)>>,
     /// Active panel-resize drag — set when the cursor is pressed
     /// within the resize gutter of LayerPanel's right edge or
     /// PropertyPanel's left edge.
@@ -660,6 +653,7 @@ pub struct WidgetHostNative {
     /// The reader stage the camera was last framed for (rotation, split
     /// view and the tablet chat resize it; the board is reframed then).
     pub(in crate::widget_host) reader_framed_stage: Option<(f32, f32, f32, f32)>,
+    pub(in crate::widget_host) kit_shell: Option<op_editor_ui::kit_panels::EditorKitHostMount>,
 }
 
 // Transient pointer-drag records that carry no platform types are
@@ -796,5 +790,6 @@ impl WidgetHostNative {
     pub(in crate::widget_host) fn sync_theme_from_editor(&mut self) {
         self.theme =
             op_editor_ui::widgets::editor_state_ext::theme_for(&self.editor_state.editor_ui);
+        self.sync_kit_shell_if_mounted();
     }
 }

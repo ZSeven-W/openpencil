@@ -108,14 +108,14 @@ case "$platform" in
     ios-simulator)
         target=aarch64-apple-ios-sim
         cargo build --locked -p op-engine-ffi --target "$target" \
-            --features "metal,editor,$feature"
+            --features "editor,$feature"
         printf 'built %s\n' "$repo_root/target/$target/debug/libop_engine_ffi.a"
         printf 'Xcode auth link input: OP_AUTH_ARCHIVE=%s\n' "$archive"
         ;;
     ios-device)
         target=aarch64-apple-ios
         cargo build --locked -p op-engine-ffi --target "$target" \
-            --features "metal,editor,$feature"
+            --features "editor,$feature"
         printf 'built %s\n' "$repo_root/target/$target/debug/libop_engine_ffi.a"
         printf 'Xcode auth link input: OP_AUTH_ARCHIVE=%s\n' "$archive"
         ;;
@@ -127,7 +127,7 @@ case "$platform" in
         configure_android_bindgen aarch64-linux-android
         cargo ndk -t arm64-v8a --platform 26 \
             -o packaging/android/app/src/debug/jniLibs \
-            build --locked -p op-engine-jni --features "gl,editor,$feature"
+            build --locked -p op-engine-jni --features "editor,$feature"
         ;;
     android-x86_64)
         command -v cargo-ndk >/dev/null 2>&1 || {
@@ -137,7 +137,7 @@ case "$platform" in
         configure_android_bindgen x86_64-linux-android
         cargo ndk -t x86_64 --platform 26 \
             -o packaging/android/app/src/debug/jniLibs \
-            build --locked -p op-engine-jni --features "gl,editor,$feature"
+            build --locked -p op-engine-jni --features "editor,$feature"
         ;;
     *)
         printf 'error: unsupported --platform: %s\n' "$platform" >&2

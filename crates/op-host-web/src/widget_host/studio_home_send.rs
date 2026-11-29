@@ -36,8 +36,8 @@ use op_editor_core::scene_template_append::template_boards;
 use op_editor_core::scene_template_catalog::{
     scene_template_by_id, scene_template_document, scene_template_document_route,
 };
-use op_editor_core::{ChatMessage, HomeSendMode, LaunchRoute, NodeId, SelectionState, Tool};
-use op_editor_ui::widgets::HomeSurface;
+use op_editor_core::{HomeSendMode, Tool};
+use op_editor_ui::widgets::studio_home_flow as home_flow;
 
 /// A Home send waiting for the user to agree to discard unsaved work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,17 +51,14 @@ pub enum HomeReplaceIntent {
 }
 
 impl WidgetHost {
-    /// The Send press (button or Enter on the example): one entry that
-    /// reads the same [`HomeSendMode`] the button paints.
     pub(in crate::widget_host) fn home_send(&mut self) -> bool {
         if self.editor_state.editor_ui.home.references_open {
             return false;
         }
-        let (mode, example) = {
-            let Some(home) = HomeSurface::for_editor_at(&self.editor_state, self.now_ms) else {
-                return false;
-            };
-            (home.send_mode(), home.example_prompt().to_string())
+        let Some((mode, example)) =
+            home_flow::home_send_mode_and_example(&self.editor_state, self.now_ms)
+        else {
+            return false;
         };
         match mode {
             HomeSendMode::Connect => {
@@ -70,16 +67,12 @@ impl WidgetHost {
             }
             HomeSendMode::Start => self.queue_home_send(),
             HomeSendMode::UseExample => self.start_home_from_example(&example),
-            // Offered only when the daemon reports `siteImport` (see
-            // `studio_web::probe_bound_file`); the fetch runs there.
             HomeSendMode::ImportSite => self.home_site_import_press(false),
         }
     }
 
-    /// Whether the Home box holds the unchanged example (or nothing).
     pub(in crate::widget_host) fn home_draft_uses_example(&self) -> bool {
-        HomeSurface::for_editor_at(&self.editor_state, self.now_ms)
-            .is_some_and(|home| home.state.draft_uses_example(home.example_prompt()))
+        home_flow::home_draft_uses_example(&self.editor_state, self.now_ms)
     }
 
     /// Queue the typed brief as a whole-design run in a fresh workspace.
@@ -293,30 +286,15 @@ impl WidgetHost {
         self.force_rotate_layer_panel_owner();
         self.scene_cache.invalidate();
 
-        let home = &self.editor_state.editor_ui.home;
-        let family = home.task;
-        let brief = home.draft.trim().to_string();
-        let options = home.task_draft().clone();
-        let previous_tool = Some(self.editor_state.tool);
-        self.editor_state.editor_ui.open_workspace_for_generation(
-            family,
-            brief.clone(),
-            options,
-            0,
+        let (refine_now, brief) = home_flow::enter_workspace_for_template_draft(
+            &mut self.editor_state,
+            template_id,
             self.now_ms,
-            previous_tool,
         );
-        self.editor_state.tool = Tool::Hand;
-        self.editor_state.editor_ui.home.hide();
-        let refine_now = self.editor_state.has_usable_chat_agent();
-        self.editor_state
-            .editor_ui
-            .workspace
-            .adopt_template_draft(template_id, refine_now);
         if refine_now {
             self.queue_draft_refine();
         } else {
-            self.note_draft_awaiting_model(template_id, &brief);
+            home_flow::note_draft_awaiting_model(&mut self.editor_state, template_id, &brief);
         }
         let (viewport_w, viewport_h) = (self.last_viewport_w, self.last_viewport_h);
         if viewport_w > 0.0 && viewport_h > 0.0 {
@@ -326,32 +304,12 @@ impl WidgetHost {
         true
     }
 
-    /// Queue the in-place refine of the workspace's template draft: select
-    /// its boards and send the refine brief pinned to [`LaunchRoute::Refine`].
     pub(in crate::widget_host) fn queue_draft_refine(&mut self) -> bool {
-        let workspace = &self.editor_state.editor_ui.workspace;
-        if !workspace.active || workspace.draft_template.is_none() {
-            return false;
-        }
-        let family = workspace.family;
-        let brief = workspace.brief.trim().to_string();
-        let boards = op_editor_core::preview_slideshow::active_page_boards(&self.editor_state);
-        let Some(anchor) = boards.last().cloned() else {
+        let Some(brief) = home_flow::prepare_draft_refine_chat(&mut self.editor_state, self.now_ms)
+        else {
             return false;
         };
-        self.editor_state.selection = SelectionState {
-            anchor: NodeId::new(anchor),
-            set: boards.into_iter().map(NodeId::new).collect(),
-        };
-        self.editor_state.editor_ui.workspace.begin_draft_refine();
-        let chat = &mut self.editor_state.chat;
-        chat.title_from_prompt_if_untitled(&brief);
-        chat.focus_input_at_end(self.now_ms);
-        chat.set_input_text(op_editor_core::refine_prompt(family, &brief));
-        chat.launch_route = LaunchRoute::Refine;
         let sent = self.begin_chat_send();
-        // The provider gets the engineered refine prompt; the bubble shows
-        // the brief the user asked for, in their own words.
         if sent {
             self.editor_state.chat.show_last_user_message_as(&brief);
         }
@@ -360,23 +318,6 @@ impl WidgetHost {
         sent
     }
 
-    /// No model: the draft IS the result for now. The conversation still
-    /// records what was asked and how to take it further.
-    fn note_draft_awaiting_model(&mut self, template_id: &str, brief: &str) {
-        let locale = self.editor_state.editor_ui.locale;
-        let name = scene_template_by_id(template_id)
-            .map(|template| template.title_for_locale(locale))
-            .unwrap_or(template_id);
-        let note = op_i18n::translate(locale, "workspace.draft.chatNote").replace("{{name}}", name);
-        let chat = &mut self.editor_state.chat;
-        chat.title_from_prompt_if_untitled(brief);
-        chat.messages.push(ChatMessage::user(brief));
-        chat.messages.push(ChatMessage::assistant(note));
-        chat.expand();
-    }
-
-    /// The draft banner's action: refine once a model can answer, else the
-    /// connect path (the Agents settings tab).
     pub(in crate::widget_host) fn run_workspace_draft_action(&mut self) {
         if self.editor_state.has_usable_chat_agent() {
             self.queue_draft_refine();

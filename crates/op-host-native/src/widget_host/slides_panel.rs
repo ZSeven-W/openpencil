@@ -14,18 +14,10 @@ use op_editor_core::size_class::MobileSheetKind;
 use op_editor_core::LeftPanelTab;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use op_editor_ui::widgets::slides_panel_flow as flow;
-use op_editor_ui::widgets::{BoardChip, SlidesPanelLayout, SlidesPanelTabs};
+use op_editor_ui::widgets::SlidesPanelTabs;
 use op_editor_ui::{Point2D, Rect, RenderBackend};
 
-use crate::backend::NativeFrameBackend;
-
-/// Everything an event or a paint needs about the panel: the slides,
-/// the one the camera is on, and where the rows are.
-pub(in crate::widget_host) struct SlidesFrame {
-    pub(in crate::widget_host) chips: Vec<BoardChip>,
-    pub(in crate::widget_host) active: Option<usize>,
-    pub(in crate::widget_host) layout: SlidesPanelLayout,
-}
+pub(in crate::widget_host) use flow::SlidesFrame;
 
 impl WidgetHostNative {
     /// Whether the left rail is actually visible on the current surface.
@@ -105,31 +97,21 @@ impl WidgetHostNative {
             return None;
         }
         let panel = self.slides_panel_rect(viewport_w, viewport_h);
-        let chips = flow::slides(&self.editor_state);
         self.refresh_layout_scene();
-        let layout = flow::layout(&self.editor_state, &chips, &self.layout_scene, panel)?;
-        let canvas = canvas_geometry::canvas_rect(&self.editor_state, viewport_w, viewport_h);
-        // "The board nearest the viewport centre" — the same answer the
-        // presentation starts from, so the rail can never highlight a
-        // different slide than the one Play would open on.
-        let active = op_editor_ui::widgets::deck_boards::active_chip_index(
-            &chips,
-            &self.layout_scene,
+        flow::resolve_frame(
             &self.editor_state,
-            canvas,
-        );
-        Some(SlidesFrame {
-            chips,
-            active,
-            layout,
-        })
+            &self.layout_scene,
+            panel,
+            viewport_w,
+            viewport_h,
+        )
     }
 
     /// Paint the panel and blit whatever thumbnails are cached, then
     /// render up to the per-frame budget of missing ones.
     pub(in crate::widget_host) fn paint_slides_panel(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         slides: &SlidesFrame,
     ) {
         use op_editor_ui::widgets::PaintCx;
@@ -140,9 +122,7 @@ impl WidgetHostNative {
         );
         let widget = flow::widget(slides.active, &self.editor_state, &desc, actions.labels());
         {
-            let mut cx = PaintCx {
-                backend: &mut *frame,
-            };
+            let mut cx = PaintCx { backend: frame };
             widget.paint(&mut cx, &slides.layout, &self.theme);
         }
         self.blit_slide_thumbnails(frame, slides);
@@ -150,9 +130,7 @@ impl WidgetHostNative {
         // row's ghost sit ON the picture, so painting them with the rest
         // of the widget would bury them under the rasters below.
         {
-            let mut cx = PaintCx {
-                backend: &mut *frame,
-            };
+            let mut cx = PaintCx { backend: frame };
             widget.paint_overlay(&mut cx, &slides.layout, &self.theme);
         }
     }
@@ -161,48 +139,31 @@ impl WidgetHostNative {
     /// the rest of the rail.
     pub(in crate::widget_host) fn paint_slides_tab_row(
         &self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         tabs: &SlidesPanelTabs,
     ) {
-        use op_editor_ui::widgets::PaintCx;
-        let desc = flow::tab_row_desc(&self.editor_state);
-        let mut cx = PaintCx { backend: frame };
-        tabs.paint(
-            &mut cx,
-            &self.theme,
-            self.editor_state.editor_ui.slides_panel.hover,
-            &desc,
-        );
+        flow::paint_tab_row(frame, &self.editor_state, &self.theme, tabs);
     }
 
     /// Draw the cached rasters over the placeholders, then top the cache
     /// up within this frame's budget.
-    fn blit_slide_thumbnails(&mut self, frame: &mut NativeFrameBackend<'_>, slides: &SlidesFrame) {
+    fn blit_slide_thumbnails(&mut self, frame: &mut dyn RenderBackend, slides: &SlidesFrame) {
         let visible = slides.layout.visible_rows();
-        // Blit first: a row that already has pixels shows them this
-        // frame, whether or not it is also due a re-render.
         for (index, _) in &visible {
             let Some(chip) = slides.chips.get(*index) else {
                 continue;
             };
-            let Some(image) = self.slide_thumbs.image(&chip.id) else {
+            let Some(thumb_entry) = self.slide_thumbs.thumb(&chip.id) else {
                 continue;
             };
             let Some(clip) = slides.layout.visible_thumb_rect(*index) else {
                 continue;
             };
-            // Clip to the band, draw at the full box: a half-scrolled row
-            // shows the top of its board rather than a squashed copy, and
-            // the last row's picture stops at the footer exactly where
-            // the widget's own placeholder does. The extra round clip is
-            // the plate's own corners — the blit covers the placeholder
-            // exactly, so without it a square picture would paint over
-            // the rounded plate the widget just drew.
-            let image = image.clone();
             let thumb = slides.layout.thumb_rect(*index);
             frame.save();
+            frame.clip_rect(clip);
             frame.clip_round_rect(thumb, op_editor_ui::widgets::SLIDE_THUMB_RADIUS);
-            frame.draw_offscreen_layer_to(&image, clip, thumb);
+            frame.draw_image(thumb, thumb_entry.image_id, &thumb_entry.png);
             frame.restore();
         }
 
@@ -267,32 +228,23 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let point = Point2D::new(x, y);
-        if let Some(slides) = self.slides_panel_frame(viewport_w, viewport_h) {
-            return match flow::press(&mut self.editor_state, &slides.layout, point) {
-                flow::SlidesPress::Missed => false,
-                flow::SlidesPress::Claimed(_) => {
-                    self.mark_dirty();
-                    true
-                }
-            };
+        let slides = self.slides_panel_frame(viewport_w, viewport_h);
+        let tabs = slides
+            .is_none()
+            .then(|| self.slides_tab_row(viewport_w, viewport_h))
+            .flatten();
+        if !flow::press_panel_or_tabs(
+            &mut self.editor_state,
+            slides.as_ref(),
+            tabs.as_ref(),
+            Point2D::new(x, y),
+        ) {
+            return false;
         }
-        // The Layers tab owns the rail: only the tab row itself is ours.
-        let Some(tabs) = self.slides_tab_row(viewport_w, viewport_h) else {
-            return false;
-        };
-        let Some(target) = tabs.hit(point) else {
-            return false;
-        };
-        self.editor_state.editor_ui.slides_panel.pressed = Some(target);
-        self.editor_state.editor_ui.slides_panel.hover = Some(target);
         self.mark_dirty();
         true
     }
 
-    /// Track the cursor over the panel. Returns whether the panel owns
-    /// the point (so lower hover tiers stop) and whether anything
-    /// visible changed.
     pub(in crate::widget_host) fn slides_panel_hover(
         &mut self,
         x: f32,
@@ -300,29 +252,21 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> (bool, bool) {
-        let point = Point2D::new(x, y);
-        if let Some(slides) = self.slides_panel_frame(viewport_w, viewport_h) {
-            let changed = flow::cursor_move(&mut self.editor_state, &slides.layout, point);
-            if changed {
-                self.mark_dirty();
-            }
-            let owns = slides.layout.contains_point(point)
-                || self.editor_state.editor_ui.slides_panel.drag.is_some();
-            return (owns, changed);
-        }
-        let Some(tabs) = self.slides_tab_row(viewport_w, viewport_h) else {
-            // No tab row on this document — drop any hover it left.
-            let changed = self.editor_state.editor_ui.slides_panel.clear_pointer();
-            if changed {
-                self.mark_dirty();
-            }
-            return (false, changed);
-        };
-        let changed = flow::tab_cursor_move(&mut self.editor_state, &tabs, point);
+        let slides = self.slides_panel_frame(viewport_w, viewport_h);
+        let tabs = slides
+            .is_none()
+            .then(|| self.slides_tab_row(viewport_w, viewport_h))
+            .flatten();
+        let (owns, changed) = flow::hover_panel_or_tabs(
+            &mut self.editor_state,
+            slides.as_ref(),
+            tabs.as_ref(),
+            Point2D::new(x, y),
+        );
         if changed {
             self.mark_dirty();
         }
-        (tabs.hit(point).is_some(), changed)
+        (owns, changed)
     }
 
     /// Close a slides-panel gesture. Returns whether one was in flight.

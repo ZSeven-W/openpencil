@@ -18,7 +18,6 @@ use crate::widgets::git_panel_ready::{MAX_COMMITS, MSG_X, READY_PAD, ROW_H};
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect};
-use jian_widgets::components::card::Card;
 use op_editor_core::CommitDiffSummary;
 use op_editor_core::CommitDiffView;
 
@@ -134,15 +133,13 @@ impl GitPanel<'_> {
     pub(super) fn paint_commit_card(&self, cx: &mut PaintCx<'_>, rect: Rect, card_top: f32) {
         let t = self.theme;
         let card = self.card_rect_at(rect, card_top);
-        Card {
-            fill: Some(alpha(t.muted, 0.55)),
-            border: Some(alpha(t.border, 0.60)),
-            radius: 8.0,
-        }
-        .paint(
-            cx.backend,
+        self.paint_git_kit_box(
+            cx,
             card,
-            &crate::widgets::button::tokens_from_theme(&t),
+            8.0,
+            Some(alpha(t.muted, 0.55)),
+            Some(alpha(t.border, 0.60)),
+            None,
         );
         let body_x = card.origin.x + 12.0;
         // Title — `text-[11px] font-medium`.

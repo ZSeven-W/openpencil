@@ -67,9 +67,9 @@ impl WidgetHostNative {
                 let _ = self.apply_group();
             }
             LayerContextStep::Boolean(op) => {
-                #[cfg(feature = "gl-host")]
+                #[cfg(feature = "desktop-host")]
                 let _ = self.apply_boolean_op(op);
-                #[cfg(not(feature = "gl-host"))]
+                #[cfg(not(feature = "desktop-host"))]
                 let _ = op;
             }
             LayerContextStep::Refit => {

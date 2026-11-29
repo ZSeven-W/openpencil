@@ -57,14 +57,10 @@ fn point_off_slot(host: &mut WidgetHostNative) -> (f32, f32) {
 /// A real 7×5 PNG on disk — the drop path decodes it for the fill's
 /// `originalSize`, so a fake byte blob would not exercise that.
 fn write_png(tag: &str) -> PathBuf {
-    let mut surface = skia_safe::surfaces::raster_n32_premul((7, 5)).expect("surface");
-    surface.canvas().clear(skia_safe::Color::BLUE);
-    let png = surface
-        .image_snapshot()
-        .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-        .expect("encode png");
+    let rgba: Vec<u8> = [0u8, 0, 255, 255].repeat(7 * 5);
+    let png = op_host_native::encode_rgba8_to_png(&rgba, 7, 5).expect("encode png");
     let path = std::env::temp_dir().join(format!("op-image-drop-{tag}-{}.png", std::process::id()));
-    std::fs::write(&path, png.as_bytes()).expect("write png");
+    std::fs::write(&path, &png).expect("write png");
     path
 }
 

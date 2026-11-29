@@ -36,25 +36,28 @@ pub(super) fn paint_tab_strip(
         let pill = layout.nav_item_rect(i, tabs.len());
         let selected = *tab == active_tab;
         let hovered = !selected && settings.hover_nav == Some(*tab);
+        let radius = if layout.vertical_navigation {
+            12.0
+        } else {
+            pill.size.y / 2.0
+        };
         if selected {
-            cx.backend.fill_round_rect(
+            crate::widgets::agent_settings_form_actions::paint_settings_kit_box(
+                cx,
+                theme,
                 pill,
-                if layout.vertical_navigation {
-                    12.0
-                } else {
-                    pill.size.y / 2.0
-                },
-                theme.muted,
+                radius,
+                Some(theme.muted),
+                None,
             );
         } else if hovered {
-            cx.backend.fill_round_rect(
+            crate::widgets::agent_settings_form_actions::paint_settings_kit_box(
+                cx,
+                theme,
                 pill,
-                if layout.vertical_navigation {
-                    12.0
-                } else {
-                    pill.size.y / 2.0
-                },
-                theme.accent,
+                radius,
+                Some(theme.accent),
+                None,
             );
         }
         let color = if selected {

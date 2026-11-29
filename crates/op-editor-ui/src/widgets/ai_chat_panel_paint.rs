@@ -82,10 +82,14 @@ pub(crate) fn paint_panel_surface(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rec
         .fill_round_rect(shadow_far, 14.0, (Color::BLACK).with_alpha(0.025));
     cx.backend
         .fill_round_rect(shadow_near, 14.0, (Color::BLACK).with_alpha(0.07));
-    cx.backend
-        .fill_round_rect(rect, 14.0, (theme.card).with_alpha(0.98));
-    cx.backend
-        .stroke_round_rect(rect, 14.0, (theme.border).with_alpha(0.82), 1.0);
+    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+        cx,
+        theme,
+        rect,
+        14.0,
+        Some((theme.card).with_alpha(0.98)),
+        Some((theme.border).with_alpha(0.82)),
+    );
 }
 
 /// Paint the message body's TS-style background and internal dividers.
@@ -94,7 +98,9 @@ pub(crate) fn paint_panel_surface(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rec
 pub(crate) fn paint_composer_divider(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, sep_y: f32) {
     let inner_x = rect.origin.x + 1.0;
     let inner_w = (rect.size.x - 2.0).max(0.0);
-    cx.backend.fill_rect(
+    crate::widgets::ai_chat_panel_controls::paint_kit_separator(
+        cx,
+        theme,
         Rect::xywh(inner_x, sep_y, inner_w, 1.0),
         (theme.border).with_alpha(0.75),
     );
@@ -103,9 +109,12 @@ pub(crate) fn paint_composer_divider(cx: &mut PaintCx<'_>, theme: &Theme, rect: 
 pub(crate) fn paint_panel_body_chrome(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, sep_y: f32) {
     let inner_x = rect.origin.x + 1.0;
     let inner_w = (rect.size.x - 2.0).max(0.0);
-    cx.backend.fill_rect(
+    let divider_color = (theme.border).with_alpha(0.75);
+    crate::widgets::ai_chat_panel_controls::paint_kit_separator(
+        cx,
+        theme,
         Rect::xywh(inner_x, rect.origin.y + HEADER_HEIGHT, inner_w, 1.0),
-        (theme.border).with_alpha(0.75),
+        divider_color,
     );
     let body_y = rect.origin.y + HEADER_HEIGHT + 1.0;
     if sep_y > body_y {
@@ -116,9 +125,11 @@ pub(crate) fn paint_panel_body_chrome(cx: &mut PaintCx<'_>, theme: &Theme, rect:
     }
     // Full-width divider above the input (TS `border-t` spans the whole
     // panel, not just the padded content column).
-    cx.backend.fill_rect(
+    crate::widgets::ai_chat_panel_controls::paint_kit_separator(
+        cx,
+        theme,
         Rect::xywh(inner_x, sep_y, inner_w, 1.0),
-        (theme.border).with_alpha(0.75),
+        divider_color,
     );
 }
 

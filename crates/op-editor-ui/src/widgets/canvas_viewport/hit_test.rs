@@ -227,6 +227,33 @@ pub fn selection_handle_at_point(
     state: &EditorState,
     point: Point2D,
 ) -> Option<SelectionHandle> {
+    selection_handle_at_point_with_slop(canvas_rect, scene, state, point, 6.0)
+}
+
+/// Density-aware variant of [`selection_handle_at_point`] (spec §4.6.3): uses
+/// `Density::Touch`'s `22px` handle touch radius while desktop densities keep
+/// tight pointer precision.
+pub fn selection_handle_at_point_for_density(
+    canvas_rect: Rect,
+    scene: &LayoutScene,
+    state: &EditorState,
+    point: Point2D,
+    density: crate::Density,
+) -> Option<SelectionHandle> {
+    let slop = match density {
+        crate::Density::Touch => density.metrics().canvas_handle_hit_radius_px,
+        crate::Density::Compact | crate::Density::Default => 6.0,
+    };
+    selection_handle_at_point_with_slop(canvas_rect, scene, state, point, slop)
+}
+
+fn selection_handle_at_point_with_slop(
+    canvas_rect: Rect,
+    scene: &LayoutScene,
+    state: &EditorState,
+    point: Point2D,
+    slop: f32,
+) -> Option<SelectionHandle> {
     // Handles are only painted on single-select (the multi-select
     // overlay is outline-only — Figma parity), so gate the hit-
     // test to match. Otherwise the "anchor's handles" would hit-
@@ -250,7 +277,6 @@ pub fn selection_handle_at_point(
     // Inverse-rotate the cursor so handle hit-test tracks rendered
     // (rotated) handle positions.
     let local = inverse_rotate(point, Point2D::new(mid_x, mid_y), node.rotation);
-    let slop = 6.0;
     let anchors = [
         (SelectionHandle::TopLeft, left, top),
         (SelectionHandle::Top, mid_x, top),

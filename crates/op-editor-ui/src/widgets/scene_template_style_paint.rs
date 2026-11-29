@@ -16,7 +16,9 @@ use crate::widgets::button::paint_button_feedback_wash;
 use crate::widgets::prompt_center_panel::estimated_text_width;
 use crate::widgets::scene_template_panel_paint::truncate_to_width;
 use crate::widgets::PaintCx;
-use crate::{Point2D, Rect};
+use crate::{Density, Point2D, Rect};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Badge, BadgeVariant, Button, ButtonSize};
 
 const CARD_RADIUS: f32 = 12.0;
 const NAME_SIZE: f32 = 13.5;
@@ -91,11 +93,22 @@ impl SceneTemplatePanel<'_> {
         let hovered =
             self.state.editor_ui.scene_template_center.hover == Some(SCENE_TEMPLATE_IMPORT_HOVER);
         let pressed = self.is_pressed(SCENE_TEMPLATE_IMPORT_HOVER);
-        cx.backend.fill_round_rect(
+        let mut kit_theme = self
+            .theme
+            .to_jian_kit_theme(Density::from_editor(self.state), false);
+        kit_theme.radius_md = CHIP_RADIUS;
+        kit_theme.surface = control_fill(self.theme.secondary, hovered, pressed);
+        let _ = paint_element_into(
+            cx.backend,
             rect,
-            CHIP_RADIUS,
-            control_fill(self.theme.secondary, hovered, pressed),
+            &kit_theme,
+            Button::new("asset-center-style-import-btn", "")
+                .outline()
+                .size(ButtonSize::Sm)
+                .theme(kit_theme),
         );
+        cx.backend
+            .fill_round_rect(rect, CHIP_RADIUS, kit_theme.surface);
         cx.backend
             .stroke_round_rect(rect, CHIP_RADIUS, self.theme.border, 1.0);
         let label = self.style_import_label();
@@ -179,6 +192,23 @@ impl SceneTemplatePanel<'_> {
         if delete_visible {
             self.paint_style_delete_button(cx, self.style_delete_rect_for(rect), index);
         } else if is_pinned {
+            let badge_rect = Rect::xywh(
+                rect.origin.x + rect.size.x - INSET - pin_w + 4.0,
+                rect.origin.y + 15.0,
+                pin_w.max(24.0),
+                18.0,
+            );
+            let kit_theme = self
+                .theme
+                .to_jian_kit_theme(Density::from_editor(self.state), false);
+            let _ = paint_element_into(
+                cx.backend,
+                badge_rect,
+                &kit_theme,
+                Badge::new(("style-pinned-badge", index), "")
+                    .variant(BadgeVariant::Outline)
+                    .theme(kit_theme),
+            );
             self.paint_text(
                 cx,
                 pin_label,

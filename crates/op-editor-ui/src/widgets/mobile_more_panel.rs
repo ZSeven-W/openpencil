@@ -629,8 +629,14 @@ pub fn paint_more_panel(cx: &mut PaintCx<'_>, state: &EditorState, theme: &Theme
         cx.backend
             .fill_round_rect_per_corner(panel, [24.0, 24.0, 0.0, 0.0], theme.card);
     } else {
-        cx.backend.fill_round_rect(panel, 18.0, theme.popover);
-        cx.backend.stroke_round_rect(panel, 18.0, theme.border, 1.0);
+        crate::kit_panels::overlays_chrome_panels::paint_kit_surface(
+            cx.backend,
+            theme,
+            panel,
+            18.0,
+            theme.popover,
+            theme.border,
+        );
     }
 
     let title = translate(&state.editor_ui, "git.header.overflowMoreActions");

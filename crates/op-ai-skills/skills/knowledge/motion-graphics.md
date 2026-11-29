@@ -10,7 +10,7 @@ category: domain
 ---
 
 Use these presets for cinematic charts, particles and rainbow glass surfaces.
-They work in native Skia and CanvasKit:
+They work across native and web `wgpu` renderers:
 
 ```
 fill: [{ type: "shader", preset: "candlesticks_3d", uniforms: {

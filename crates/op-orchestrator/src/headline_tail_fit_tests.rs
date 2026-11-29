@@ -7,7 +7,7 @@ fn actual_font_rects(state: &EditorState) -> HashMap<String, Rect> {
     // estimator. All repair probes use this same explicit backend.
     let loaded = op_pen_loader::pen_document_to_payload_with_measure(
         &state.doc,
-        std::rc::Rc::new(jian_skia::SkiaMeasure::new()),
+        std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
     );
     fn collect(nodes: &[op_pen_loader::NodePayload], out: &mut HashMap<String, Rect>) {
         for node in nodes {
@@ -40,7 +40,7 @@ fn isolated(test: &str) -> bool {
     if std::env::var(CHILD).as_deref() == Ok(test) {
         let root =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/shared/fonts");
-        jian_skia::register_bundled_fonts(
+        op_pen_loader::register_bundled_fonts(
             ["LibreCaslonText-VF.ttf", "NotoSerifSC-VF.ttf"]
                 .iter()
                 .map(|name| std::fs::read(root.join(name)).unwrap())

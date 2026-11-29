@@ -478,6 +478,27 @@ pub(crate) fn paint_swarm(
     }
 }
 
+/// Paint an accessible `jian_kit::Badge` status pill for an active agent swarm
+/// run (e.g., `"3 agents working"`).
+#[allow(dead_code)]
+pub(crate) fn paint_swarm_status_badge(
+    cx: &mut PaintCx<'_>,
+    rect: Rect,
+    label: &str,
+    theme: &crate::Theme,
+    density: crate::Density,
+) {
+    let kit_theme = theme.to_jian_kit_theme(density, false);
+    let _ = jian_kit::paint_bridge::paint_element_into(
+        cx.backend,
+        rect,
+        &kit_theme,
+        jian_kit::prelude::Badge::new("canvas-agent-swarm-badge", label)
+            .variant(jian_kit::prelude::BadgeVariant::Accent)
+            .theme(kit_theme),
+    );
+}
+
 #[cfg(test)]
 #[path = "canvas_agent_swarm_tests.rs"]
 mod tests;

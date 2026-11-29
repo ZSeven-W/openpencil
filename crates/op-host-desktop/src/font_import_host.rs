@@ -3,7 +3,7 @@
 //! `RemoveImportedFont`).
 //!
 //! The picker + registry live cross-platform (`op-editor-ui`,
-//! `jian-skia`), but the disk-backed [`crate::fonts::FontStore`] and the
+//! `jian-text`), but the disk-backed [`crate::fonts::FontStore`] and the
 //! native file dialog are desktop-only, so op-host-native surfaces the
 //! request via pending flags and this module performs the IO — the same
 //! delegation shape `theme_preset_host` uses for `.optheme` files.
@@ -59,7 +59,9 @@ fn import_missing_font_dialog(host: &mut WidgetHostNative, row: usize) {
             return;
         }
     };
-    let actual_family = jian_skia::parse_imported_font_meta(&bytes).map(|meta| meta.family);
+    let actual_family = jian_text::parse_font_meta(&bytes)
+        .ok()
+        .map(|meta| meta.family);
     let store = match FontStore::user() {
         Ok(store) => store,
         Err(error) => {
@@ -172,7 +174,7 @@ mod tests {
     #[test]
     fn supplied_font_with_another_family_records_a_mismatch_note() {
         let bytes = include_bytes!("../assets/fonts/InstrumentSerif-Regular.ttf");
-        let actual = jian_skia::parse_imported_font_meta(bytes)
+        let actual = jian_text::parse_font_meta(bytes)
             .expect("fixture metadata")
             .family;
         let mut host = WidgetHostNative::new();

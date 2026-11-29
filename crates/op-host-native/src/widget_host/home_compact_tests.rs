@@ -266,11 +266,7 @@ fn compact_home_paints_a_full_frame_without_panicking() {
         .home
         .set_draft("画一份周末咖啡店的促销海报");
     host.set_now_ms(5_000);
-    let mut backend = crate::backend::NativeBackend::with_dpi(1.0);
-    let mut surface =
-        skia_safe::surfaces::raster_n32_premul((390, 844)).expect("raster surface allocated");
-    surface.canvas().clear(skia_safe::Color::WHITE);
-    let mut frame = crate::backend::NativeFrameBackend::new(&mut backend, surface.canvas());
+    let mut frame = jian_render::PainterSceneAdapter::new(390, 844, 1.0);
     host.paint(&mut frame, 390.0, 844.0);
     assert_eq!(
         host.editor_state().editor_ui.home.shown_at_ms,

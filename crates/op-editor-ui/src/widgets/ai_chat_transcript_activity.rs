@@ -49,10 +49,14 @@ pub(crate) fn paint_activity_chrome(
     chrome: TranscriptActivityChrome<'_>,
     now_ms: u64,
 ) {
-    cx.backend
-        .fill_round_rect(chrome.rect, CARD_RADIUS, chrome.background);
-    cx.backend
-        .stroke_round_rect(chrome.rect, CARD_RADIUS, chrome.border, 1.0);
+    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+        cx,
+        theme,
+        chrome.rect,
+        CARD_RADIUS,
+        Some(chrome.background),
+        Some(chrome.border),
+    );
 
     let label_x = chrome.header.origin.x + LABEL_X;
     let label_w = (chrome.header.size.x - LABEL_X - chrome.right_reserve).max(1.0);

@@ -1,12 +1,13 @@
-//! C ABI boundary for native OpenPencil player shells (iOS / Android).
+//! C ABI boundary for native OpenPencil player shells (iOS / Android / HarmonyOS).
 //!
 //! The engine renders a canonical `.op` document with the exact painter
 //! the desktop editor canvas uses ([`op_editor_ui::widgets::canvas_viewport_paint`]
-//! over [`op_host_native::NativeFrameBackend`]), so a phone shows the
+//! over [`jian_render::PainterSceneAdapter`] + `wgpu`), so a phone shows the
 //! same pixels as the desktop. The shells stay thin: they own the
 //! platform surface (a `CAMetalLayer` on iOS, an `ANativeWindow` on
-//! Android), pump frames on their display/Choreographer clock, forward
-//! raw touches, and react to the callback table.
+//! Android, an `OHNativeWindow` on HarmonyOS), pump frames on their
+//! display/Choreographer clock, forward raw touches, and react to the
+//! callback table.
 //!
 //! ## Threading contract
 //!
@@ -51,6 +52,7 @@
 //! tail-growable: missing trailing fields read as zero/null; a size
 //! larger than the current `sizeof` is invalid.
 
+mod a11y_actions;
 mod background;
 mod desc;
 #[cfg(feature = "editor")]
@@ -130,10 +132,18 @@ mod media;
 mod pages;
 mod pointer_gate;
 mod render;
+pub mod render_backend;
 mod system_chrome;
 mod text;
+mod text_input_client;
 mod viewport;
+#[cfg(feature = "wgpu-backend")]
+mod wgpu_engine;
 
+pub use a11y_actions::{
+    op_a11y_dispatch_action, op_a11y_focused_node, op_a11y_set_preferences, A11yDispatchError,
+    MobileA11yAction, OpA11yActionKind,
+};
 pub use background::{op_background_tick, op_cancel_background_work, op_has_background_work};
 pub use desc::{
     OpCallbacks, OpCreateDesc, OpCredentialLoad, OpCredentialStoreIfAbsent, OpPointerPhase,
@@ -185,8 +195,11 @@ pub use editor_pointer::{
 #[cfg(feature = "editor")]
 pub use editor_transform::{op_editor_begin_transform, op_editor_hover, op_editor_wheel};
 pub use lifecycle::OpEngine;
-pub use media::{op_register_font, op_remote_image_result};
+pub use media::{
+    op_register_font, op_register_preview_asset, op_register_scene_template, op_remote_image_result,
+};
 pub use pages::{op_get_page_count, op_set_active_page};
+pub use render_backend::{MobileBackendError, MobileBackendKind};
 #[cfg(feature = "editor")]
 pub use system_chrome::op_editor_set_touch_chrome;
 pub use system_chrome::op_prefers_light_system_icons;
@@ -194,6 +207,11 @@ pub use text::{
     op_ime_cancel_composition, op_ime_commit_composition, op_ime_set_composing_text,
     op_text_backspace, op_text_begin, op_text_caret_rect, op_text_delete_forward, op_text_end,
     op_text_get_state, op_text_insert, op_text_select_range, op_text_set_caret,
+};
+pub use text_input_client::{
+    op_text_begin_batch, op_text_bounds_for_range, op_text_delete_surrounding, op_text_end_batch,
+    op_text_for_range, op_text_marked_range, op_text_replace_and_mark, op_text_replace_in_range,
+    op_text_selected_range, op_text_set_composing_region,
 };
 #[cfg(feature = "editor")]
 pub use viewport::{

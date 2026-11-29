@@ -14,10 +14,9 @@
 //! rotation, viewport fits, chat transport) stays here.
 
 use super::WidgetHostNative;
-use op_editor_core::host_press_transitions as core_press;
 use op_editor_ui::widgets::chat_click_flow::{self, ChatClickStep, ChatHostAction};
 use op_editor_ui::widgets::press_flow::{self, LayerPanelClick};
-use op_editor_ui::widgets::{AIChatPlaceholder, Toolbar};
+use op_editor_ui::widgets::AIChatPlaceholder;
 use op_editor_ui::Point2D;
 
 impl WidgetHostNative {
@@ -33,23 +32,23 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        if !self.editor_state.editor_ui.chat_model_picker.open {
-            return false;
-        }
-        let Some(chat_rect) = self.ai_chat_rect(viewport_width, viewport_height) else {
-            self.editor_state.editor_ui.close_chat_model_picker();
-            self.mark_dirty();
-            return true;
+        use op_editor_ui::widgets::floating_panel_hover_flow::{
+            probe_chat_model_picker_overlay, ChatModelPickerOverlayProbe,
         };
-        let over_picker = AIChatPlaceholder::from_editor(&self.editor_state)
-            .model_picker_bounds(chat_rect)
-            .is_some_and(|picker| picker.contains(Point2D::new(x, y)));
-        if !over_picker {
-            return false;
+        let chat_rect = self.ai_chat_rect(viewport_width, viewport_height);
+        match probe_chat_model_picker_overlay(&mut self.editor_state, chat_rect, Point2D::new(x, y))
+        {
+            ChatModelPickerOverlayProbe::NotClaimed => false,
+            ChatModelPickerOverlayProbe::ClosedStale => {
+                self.mark_dirty();
+                true
+            }
+            ChatModelPickerOverlayProbe::DispatchClick => {
+                let handled = self.apply_click(x, y, viewport_width, viewport_height);
+                debug_assert!(handled, "a visible model-picker press must be handled");
+                true
+            }
         }
-        let handled = self.apply_click(x, y, viewport_width, viewport_height);
-        debug_assert!(handled, "a visible model-picker press must be handled");
-        true
     }
 
     /// Layer drag release → reorder_before/after/into.
@@ -143,27 +142,24 @@ impl WidgetHostNative {
         // input behind this block's early-consume return.
         let was_focused = self.blur_text_inputs_on_blank_press();
         let toolbar_rect = self.toolbar_rect(viewport_width, viewport_height);
-        let toolbar = Toolbar::for_editor(&self.editor_state);
         if !self.editor_state.editor_ui.touch_chrome() {
-            if let Some(hit) = toolbar.hit_test(toolbar_rect, Point2D::new(x, y)) {
-                self.editor_state.editor_ui.pressed_button =
-                    Some(op_editor_core::ButtonPressTarget::Toolbar(
-                        op_editor_ui::widgets::editor_state_ext::toolbar_hover(hit),
-                    ));
-                match hit {
-                    op_editor_ui::widgets::ToolbarHit::Tool(tool) => {
+            use op_editor_ui::widgets::floating_panel_hover_flow::{
+                press_toolbar, ToolbarPressOutcome,
+            };
+            if let Some(outcome) =
+                press_toolbar(&mut self.editor_state, toolbar_rect, Point2D::new(x, y))
+            {
+                return match outcome {
+                    ToolbarPressOutcome::SetTool(tool) => {
                         self.apply_set_tool(tool);
-                        return true;
+                        true
                     }
-                    op_editor_ui::widgets::ToolbarHit::Action(action) => {
-                        return self.dispatch_toolbar_action(action);
-                    }
-                    op_editor_ui::widgets::ToolbarHit::ToggleShapePicker => {
-                        core_press::toggle_shape_picker(&mut self.editor_state.editor_ui);
+                    ToolbarPressOutcome::Action(action) => self.dispatch_toolbar_action(action),
+                    ToolbarPressOutcome::ShapePickerToggled => {
                         self.mark_dirty();
-                        return true;
+                        true
                     }
-                }
+                };
             }
         }
         // Panel hits only when sidebar is open.

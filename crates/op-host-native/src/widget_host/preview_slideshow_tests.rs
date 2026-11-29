@@ -495,45 +495,31 @@ fn a_press_over_the_hidden_layer_rail_advances_the_deck() {
 /// band shows the slide while presenting, and the panel again after exit.
 #[test]
 fn the_rails_are_not_painted_while_presenting() {
-    use crate::backend::{NativeBackend, NativeFrameBackend};
-
     let _guard = test_lock();
-    const W: i32 = 800;
-    const H: i32 = 600;
+    const W: u32 = 800;
+    const H: u32 = 600;
 
-    fn rail_pixel(host: &mut WidgetHostNative, backend: &mut NativeBackend) -> [u8; 3] {
-        let mut surface =
-            skia_safe::surfaces::raster_n32_premul((W, H)).expect("raster surface allocated");
-        surface.canvas().clear(skia_safe::Color::BLACK);
-        {
-            let mut frame = NativeFrameBackend::new(backend, surface.canvas());
-            host.paint(&mut frame, W as f32, H as f32);
-        }
-        let stride = (W * 4) as usize;
-        let mut pixels = vec![0u8; stride * H as usize];
-        let info = skia_safe::ImageInfo::new(
-            (W, H),
-            skia_safe::ColorType::RGBA8888,
-            skia_safe::AlphaType::Premul,
-            None,
-        );
-        assert!(surface.read_pixels(&info, &mut pixels, stride, (0, 0)));
-        // Inside the left rail, well below the TopBar.
-        let offset = 300 * stride + 40 * 4;
-        [pixels[offset], pixels[offset + 1], pixels[offset + 2]]
+    fn rail_pixel(
+        host: &mut WidgetHostNative,
+        renderer: &mut crate::WgpuDesktopRenderer,
+    ) -> [u8; 3] {
+        let pixels = renderer.paint_host_to_rgba8(host).expect("wgpu frame");
+        let px = crate::sample_rgba8_pixel(&pixels, W, 40, 300);
+        [px[0], px[1], px[2]]
     }
 
-    let mut backend = NativeBackend::with_dpi(1.0);
+    let mut renderer =
+        crate::WgpuDesktopRenderer::new_headless(W, H, 1.0).expect("headless wgpu renderer");
     let mut host = host_with(THREE_BOARD_DECK, Some(TemplateScene::Slides));
     host.last_viewport_w = W as f32;
     host.last_viewport_h = H as f32;
     host.enter_preview((W as f32, H as f32));
     host.mark_paint_dirty_for_test();
-    let presenting = rail_pixel(&mut host, &mut backend);
+    let presenting = rail_pixel(&mut host, &mut renderer);
 
     host.apply_escape();
     host.mark_paint_dirty_for_test();
-    let editing = rail_pixel(&mut host, &mut backend);
+    let editing = rail_pixel(&mut host, &mut renderer);
 
     // The deck's slides are white; the layer rail is not.
     assert!(
@@ -548,7 +534,6 @@ fn the_rails_are_not_painted_while_presenting() {
 
 #[test]
 fn touch_account_and_collaboration_overlays_are_neither_painted_nor_hit_while_presenting() {
-    use crate::backend::{NativeBackend, NativeFrameBackend};
     use op_editor_ui::widgets::login_modal::LoginModal;
     use op_editor_ui::widgets::CollabPanel;
 
@@ -557,26 +542,12 @@ fn touch_account_and_collaboration_overlays_are_neither_painted_nor_hit_while_pr
     host.editor_state.editor_ui.touch = true;
     host.editor_state.editor_ui.size_class = op_editor_core::size_class::EditorSizeClass::Compact;
 
-    fn center_pixel(host: &mut WidgetHostNative) -> [u8; 4] {
-        let mut surface = skia_safe::surfaces::raster_n32_premul((VW as i32, VH as i32))
-            .expect("raster surface allocated");
-        let mut backend = NativeBackend::with_dpi(1.0);
-        {
-            let mut frame = NativeFrameBackend::new(&mut backend, surface.canvas());
-            host.paint(&mut frame, VW, VH);
-        }
-        let stride = VW as usize * 4;
-        let mut pixels = vec![0u8; stride * VH as usize];
-        let info = skia_safe::ImageInfo::new(
-            (VW as i32, VH as i32),
-            skia_safe::ColorType::RGBA8888,
-            skia_safe::AlphaType::Premul,
-            None,
-        );
-        assert!(surface.read_pixels(&info, &mut pixels, stride, (0, 0)));
-        let offset = VH as usize / 2 * stride + VW as usize / 2 * 4;
-        pixels[offset..offset + 4].try_into().unwrap()
-    }
+    let mut renderer = crate::WgpuDesktopRenderer::new_headless(VW as u32, VH as u32, 1.0)
+        .expect("headless wgpu renderer");
+    let mut center_pixel = |host: &mut WidgetHostNative| -> [u8; 4] {
+        let pixels = renderer.paint_host_to_rgba8(host).expect("wgpu frame");
+        crate::sample_rgba8_pixel(&pixels, VW as u32, VW as u32 / 2, VH as u32 / 2)
+    };
 
     let baseline = center_pixel(&mut host);
     host.editor_state.editor_ui.login_modal_open = true;
@@ -755,7 +726,7 @@ fn preview_builder_reads_committed_rename_text_and_property_drafts() {
                 state.ui.active_page_index,
                 state.editor_ui.preserve_authored_geometry,
                 presenting,
-                std::rc::Rc::new(jian_skia::SkiaMeasure::new()),
+                std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
                 0,
             )
         })

@@ -18,7 +18,7 @@ impl WidgetHostNative {
         // the early-out below skips the rebuild and the open document keeps
         // its stale fallback-font layout. Reuses the same generation the
         // scene cache measures against, so the two stay consistent.
-        let font_generation = jian_skia::font_generation();
+        let font_generation = jian_text::font_generation();
         let font_changed = font_generation != self.layout_scene_font_generation;
         if self.editor_state_dirty || font_changed {
             let active_page_index = self

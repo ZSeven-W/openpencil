@@ -179,6 +179,129 @@ pub fn scroll_chat_input(
     Some(state.chat.set_input_scroll(next))
 }
 
+/// Scroll the chat transcript message list when a wheel / trackpad pan lands
+/// over the panel body. The body swallows the event so a wheel over a long
+/// reply never zooms the canvas beneath, and reaching the bottom re-pins
+/// auto-follow.
+pub fn scroll_chat_transcript(
+    state: &mut EditorState,
+    chat_rect: Option<Rect>,
+    chat_panel_owner: u64,
+    now_ms: u64,
+    point: Point2D,
+    delta_y: f32,
+) -> Option<bool> {
+    use crate::widgets::AIChatPlaceholder;
+    if state.chat.messages.is_empty() {
+        return None;
+    }
+    let chat_rect = chat_rect?;
+    let (body, max) = {
+        let panel = AIChatPlaceholder::from_editor_at(state, now_ms).owned_by(chat_panel_owner);
+        (
+            panel.body_rect(chat_rect),
+            panel.transcript_scroll_max(chat_rect),
+        )
+    };
+    if !body.contains(point) {
+        return None;
+    }
+    let chat = &mut state.chat;
+    if max <= 0.0 {
+        if !chat.transcript_pinned || chat.transcript_scroll.offset != 0.0 {
+            chat.transcript_pinned = true;
+            chat.transcript_scroll.offset = 0.0;
+            return Some(true);
+        }
+        return Some(false);
+    }
+    let cur = if chat.transcript_pinned {
+        max
+    } else {
+        chat.transcript_scroll.offset.clamp(0.0, max)
+    };
+    let next = (cur - delta_y).clamp(0.0, max);
+    let pinned = next >= max - 0.5;
+    if (next - chat.transcript_scroll.offset).abs() > f32::EPSILON
+        || chat.transcript_pinned != pinned
+    {
+        chat.transcript_scroll.offset = next;
+        chat.transcript_pinned = pinned;
+        return Some(true);
+    }
+    Some(false)
+}
+
+/// Scroll the open Typography font-family picker popup when the pointer lands
+/// over it. Returns `None` when closed or outside the popup.
+pub fn scroll_font_picker(
+    state: &mut EditorState,
+    panel: &crate::widgets::PropertyPanel,
+    property_rect: Rect,
+    point: Point2D,
+    delta_y: f32,
+) -> Option<bool> {
+    if !state.editor_ui.font_picker.open || !panel.font_picker_contains(property_rect, point) {
+        return None;
+    }
+    let max = panel.font_picker_max_scroll(property_rect);
+    let ui = &mut state.editor_ui;
+    let next = (ui.font_picker.scroll.offset - delta_y).clamp(0.0, max);
+    if next != ui.font_picker.scroll.offset {
+        ui.font_picker.scroll.offset = next;
+        ui.font_picker.hover = None;
+        ui.font_picker_import_hover = false;
+        Some(true)
+    } else {
+        Some(false)
+    }
+}
+
+/// Scroll the Agent-Settings embedded font picker popup when the pointer lands
+/// over it. Returns `None` when outside `popup`.
+pub fn scroll_settings_font_picker(
+    state: &mut EditorState,
+    popup: Rect,
+    max_scroll: f32,
+    point: Point2D,
+    delta_y: f32,
+) -> Option<bool> {
+    if !popup.contains(point) {
+        return None;
+    }
+    let ui = &mut state.editor_ui;
+    let next = (ui.font_picker.scroll.offset - delta_y).clamp(0.0, max_scroll);
+    if next != ui.font_picker.scroll.offset {
+        ui.font_picker.scroll.offset = next;
+        ui.font_picker.hover = None;
+        ui.font_picker_import_hover = false;
+        Some(true)
+    } else {
+        Some(false)
+    }
+}
+
+/// Scroll the right-rail PropertyPanel body, giving open inspector popovers
+/// (compositing picker, colour-variable picker, font picker) first refusal.
+pub fn scroll_property_panel_with_popovers_2d(
+    state: &mut EditorState,
+    panel: &crate::widgets::PropertyPanel,
+    property_rect: Rect,
+    point: Point2D,
+    delta_x: f32,
+    delta_y: f32,
+) -> Option<bool> {
+    if state.editor_ui.compositing_picker.open
+        && panel.compositing_picker_contains(property_rect, point)
+    {
+        return Some(false);
+    }
+    if let Some(dirty) = scroll_font_picker(state, panel, property_rect, point, delta_y) {
+        return Some(dirty);
+    }
+    scroll_property_panel_body_2d(state, panel, property_rect, point, delta_x, delta_y)
+}
+
 /// Scroll the right-rail PropertyPanel body once the hosts' own
 /// popover-priority preamble has declined the event: the Code tab's
 /// horizontal framework strip, the Code preview box, then the panel's

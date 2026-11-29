@@ -27,7 +27,13 @@ const SCENE_TEMPLATES_TOML: &str = concat!(
 
 #[path = "scene_template_documents.rs"]
 mod documents;
-pub use documents::{scene_template_document, scene_template_document_route};
+#[cfg(not(target_arch = "wasm32"))]
+pub use documents::configure_scene_template_dir;
+pub use documents::{
+    clear_scene_template_loader, install_scene_template_document, load_external_template_document,
+    register_scene_template_loader, scene_template_document, scene_template_document_route,
+    templates_embedded, SceneTemplateLoader,
+};
 
 /// The scene a template belongs to — the filter row in the template center.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

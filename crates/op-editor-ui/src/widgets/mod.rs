@@ -232,23 +232,36 @@ pub mod screen_switcher_pills;
 pub mod editor_state_ext;
 
 // Host-shared press/click dispatch flows (native + web widget hosts).
+pub mod agent_settings_hover_flow;
 pub mod chat_click_flow;
+pub mod chrome_menu_flow;
 mod collab_avatar_paint;
 pub mod collab_panel;
 pub mod collab_ui;
 pub mod cursor_hover_flow;
 pub mod drag_flow;
 mod drag_flow_index;
+pub mod escape_flow;
+pub mod file_ingest_flow;
+pub mod floating_panel_hover_flow;
 pub mod host_canvas_geometry;
 pub mod host_frame_bookkeeping;
 pub mod host_overlay_geometry;
+pub mod hover_clear_flow;
 pub mod image_crop_flow;
+pub mod image_panel_flow;
 pub mod image_popover_input_flow;
+pub mod keyboard_shortcut_flow;
 mod layer_context_flow;
+pub mod pen_press_flow;
 pub mod press_flow;
+pub mod preview_slideshow_flow;
 mod prompt_center_press_flow;
 mod scene_template_press_flow;
 pub mod scroll_flow;
+pub mod studio_home_flow;
+pub mod variables_row_flow;
+pub mod workspace_flow;
 
 // Step 4 — icon glyph drawer for editor chrome (lucide-flavored line art).
 pub mod icon_catalog;
@@ -371,6 +384,7 @@ pub mod color_picker;
 pub mod comment_flow;
 pub mod comment_pins;
 pub mod comment_popover;
+pub mod component_browser_flow;
 mod component_browser_kits;
 pub mod component_browser_panel;
 pub mod deck_boards;
@@ -412,6 +426,7 @@ pub mod html_import_diagnostics_flow;
 pub mod html_import_diagnostics_panel;
 #[cfg(test)]
 mod html_import_diagnostics_panel_tests;
+pub mod icon_picker_flow;
 pub mod icon_picker_panel;
 pub mod ime_preedit_overlay;
 pub mod import_menu;
@@ -431,6 +446,8 @@ pub mod motion_timeline_flow;
 pub mod motion_timeline_layout;
 pub mod motion_timeline_paint;
 pub(crate) mod motion_timeline_rows;
+pub mod overlay_hover_flow;
+pub mod overlay_press_flow;
 pub mod property_panel_color_variables;
 #[cfg(test)]
 mod property_panel_color_variables_tests;
@@ -459,7 +476,9 @@ mod top_bar_tooltip_tests;
 mod top_bar_vscode_tests;
 mod top_bar_window_control;
 pub mod variables_panel;
+pub mod variables_panel_flow;
 pub mod variables_panel_geometry_flow;
+pub mod variables_preset_flow;
 mod variables_preset_menu;
 
 // Test-support: shared RenderBackend stubs (never ships in non-test builds).
@@ -482,7 +501,8 @@ pub use toolbar::Toolbar;
 pub use canvas_layout_transition::{CanvasLayoutTransition, CANVAS_LAYOUT_TRANSITION_MS};
 pub use canvas_viewport::{
     arc_handle_positions, path_handle_positions, rotate_point, rotation_corner_at_point,
-    selection_handle_at_point, ArcHandle, CanvasNodeDragOverlay, CanvasViewport, SelectionHandle,
+    selection_handle_at_point, selection_handle_at_point_for_density, ArcHandle,
+    CanvasNodeDragOverlay, CanvasViewport, SelectionHandle,
 };
 pub use canvas_viewport_paint::{paint_scene_page, paint_scene_page_without_video_badge};
 pub use canvas_viewport_widget::widget_text_inset_left;

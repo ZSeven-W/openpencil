@@ -23,66 +23,12 @@ impl WidgetHost {
     /// redirect, so the doc write lands on the anchor directly and the
     /// anchor is exactly what is patched.
     fn try_patch_color_drag(&mut self) -> bool {
-        use op_editor_core::ui_draft::ColorTarget;
-        use op_editor_ui::widgets::color_picker::hsv_to_rgb;
-        if self.editor_state_dirty {
-            return false;
-        }
-        let (hue, sat, val, is_fill) = {
-            let Some(state) = self.editor_state.ui.color_picker.as_ref() else {
-                return false;
-            };
-            if state.variable.is_some() {
-                return false;
-            }
-            let is_fill = match state.target {
-                ColorTarget::Fill => true,
-                ColorTarget::Stroke => false,
-                _ => return false,
-            };
-            (state.hue, state.sat, state.val, is_fill)
-        };
-        let anchor = self.editor_state.selection.anchor.clone();
-        if !anchor.is_real() || !self.editor_state.is_editable(&anchor) {
-            return false;
-        }
-        let Some(node) = self.editor_state.selected_node() else {
-            return false;
-        };
-        // The picker write only lands when the anchor carries a writable
-        // solid paint slot. A Ref anchor has none, so `set_selected_color`
-        // is a no-op — patching the scene would then show a colour the doc
-        // never received (and snap back on release). Require the
-        // freshly-written hex to be present; this is the web's guard
-        // against Ref anchors (no instance redirect runs on this path) and
-        // also screens out gradient-only / slotless nodes.
-        //
-        // The loader also bakes the paint body's own opacity into the
-        // resolved scene alpha; `set_node_*` bakes node opacity on top.
-        // Fold the body opacity in so a fill / stroke authored below 100 %
-        // does not paint too opaque on every drag frame.
-        let (wrote_paint, body_opacity) = if is_fill {
-            (
-                op_editor_core::fills::first_solid_fill_hex(node).is_some(),
-                op_editor_core::fills::first_solid_fill_opacity(node),
-            )
-        } else {
-            (
-                op_editor_core::fills::first_solid_stroke_hex(node).is_some(),
-                op_editor_core::fills::first_solid_stroke_opacity(node),
-            )
-        };
-        if !wrote_paint {
-            return false;
-        }
-        let mut color = hsv_to_rgb(hue, sat, val);
-        color.a *= body_opacity.clamp(0.0, 1.0);
-        let ids = [anchor.as_str().to_string()];
-        let patched = if is_fill {
-            self.layout_scene.set_node_fill(&ids, color)
-        } else {
-            self.layout_scene.set_node_stroke_color(&ids, color)
-        };
+        let patched = op_editor_ui::widgets::drag_flow::try_patch_color_drag(
+            &self.editor_state,
+            &mut self.layout_scene,
+            false,
+            self.editor_state_dirty,
+        );
         if patched {
             self.scene_cache.invalidate();
         }
@@ -127,7 +73,7 @@ impl WidgetHost {
                 // live-canvas push, but skip the scene rebuild (this is
                 // `mark_dirty` minus `editor_state_dirty`).
                 if self.try_patch_color_drag() {
-                    #[cfg(feature = "canvaskit")]
+                    #[cfg(feature = "web")]
                     {
                         self.doc_sync_dirty = true;
                     }
@@ -146,96 +92,68 @@ impl WidgetHost {
                 return true;
             }
         }
-        // Top-most floating panel drags own cursor movement.
+        use op_editor_ui::widgets::floating_panel_hover_flow::{
+            self as panel_hover, FloatingHoverOutcome,
+        };
+        let point = Point2D::new(x, y);
+        let (vw, vh) = (self.last_viewport_w, self.last_viewport_h);
         if let Some(d) = self.design_md_drag {
             self.editor_state.editor_ui.design_md_panel.pos = Some((x - d.grab_dx, y - d.grab_dy));
             self.mark_dirty();
             return true;
         }
-        // Design-MD panel hover (close / import / export / remove /
-        // section headers).
         if self.editor_state.editor_ui.design_md_panel.open {
-            use op_editor_ui::widgets::design_md_panel::DesignMdPanel;
-            if let Some(panel_rect) =
-                self.design_md_panel_rect(self.last_viewport_w, self.last_viewport_h)
-            {
-                let point = Point2D::new(x, y);
-                let new_hover = DesignMdPanel::for_editor(&self.editor_state)
-                    .and_then(|p| p.hover_at(panel_rect, point));
-                let changed = new_hover != self.editor_state.editor_ui.design_md_panel.hover;
-                if changed {
-                    self.editor_state.editor_ui.design_md_panel.hover = new_hover;
-                    self.mark_dirty();
+            if let Some(rect) = self.design_md_panel_rect(vw, vh) {
+                match panel_hover::hover_design_md(&mut self.editor_state, rect, point) {
+                    FloatingHoverOutcome::Claimed { dirty } => {
+                        if dirty {
+                            self.mark_dirty();
+                        }
+                        self.clear_hover_below_topmost_panel();
+                        return true;
+                    }
+                    FloatingHoverOutcome::OutsideChanged => {
+                        self.mark_dirty();
+                        if !chat_or_picker_owns_point {
+                            return true;
+                        }
+                        *upper_hover_changed = true;
+                    }
+                    FloatingHoverOutcome::OutsideUnchanged => {}
                 }
-                if panel_rect.contains(point) {
-                    if self
-                        .editor_state
-                        .editor_ui
-                        .prompt_center
-                        .hover
-                        .take()
-                        .is_some()
-                    {
+            }
+        }
+        if let Some(rect) = self.scene_template_panel_rect(vw, vh) {
+            match panel_hover::hover_scene_template(&mut self.editor_state, rect, point) {
+                FloatingHoverOutcome::Claimed { dirty } => {
+                    if dirty {
                         self.mark_dirty();
                     }
                     self.clear_hover_below_topmost_panel();
                     return true;
                 }
-                if changed && !chat_or_picker_owns_point {
+                FloatingHoverOutcome::OutsideChanged => self.mark_dirty(),
+                FloatingHoverOutcome::OutsideUnchanged => {}
+            }
+        }
+        if let Some(rect) = self.prompt_center_panel_rect(vw, vh) {
+            match panel_hover::hover_prompt_center(&mut self.editor_state, rect, point) {
+                FloatingHoverOutcome::Claimed { dirty } => {
+                    if dirty {
+                        self.mark_dirty();
+                    }
+                    self.clear_hover_below_topmost_panel();
                     return true;
                 }
-                *upper_hover_changed |= changed;
-            }
-        }
-        if let Some(panel_rect) =
-            self.scene_template_panel_rect(self.last_viewport_w, self.last_viewport_h)
-        {
-            let (owns_point, changed) =
-                op_editor_ui::widgets::press_flow::hover_scene_template_center(
-                    &mut self.editor_state,
-                    panel_rect,
-                    Point2D::new(x, y),
-                );
-            if changed {
-                self.mark_dirty();
-            }
-            if owns_point {
-                // Clear hover in every layer beneath before claiming the
-                // pointer. Skipping this is what let the colour-variable
-                // popover leak hover to the layer underneath (2026-07-29).
-                self.clear_hover_below_topmost_panel();
-                return true;
-            }
-        }
-        if let Some(panel_rect) =
-            self.prompt_center_panel_rect(self.last_viewport_w, self.last_viewport_h)
-        {
-            let (owns_point, changed) =
-                op_editor_ui::widgets::cursor_hover_flow::prompt_center_hover(
-                    &mut self.editor_state,
-                    panel_rect,
-                    Point2D::new(x, y),
-                );
-            if changed {
-                self.mark_dirty();
-            }
-            if owns_point {
-                if self
-                    .editor_state
-                    .editor_ui
-                    .component_browser_hover
-                    .take()
-                    .is_some()
-                {
+                FloatingHoverOutcome::OutsideChanged => {
                     self.mark_dirty();
+                    if !chat_or_picker_owns_point {
+                        return true;
+                    }
+                    *upper_hover_changed = true;
                 }
-                self.clear_hover_below_topmost_panel();
-                return true;
+                FloatingHoverOutcome::OutsideUnchanged => {}
             }
-            if changed && !chat_or_picker_owns_point {
-                return true;
-            }
-            *upper_hover_changed |= changed;
         }
         if let Some(d) = self.component_browser_drag {
             self.editor_state.editor_ui.component_browser_pos =
@@ -243,28 +161,25 @@ impl WidgetHost {
             self.mark_dirty();
             return true;
         }
-        // Component-browser panel hover (close / category pills / cards).
         if self.editor_state.editor_ui.component_browser_open {
-            use op_editor_ui::widgets::component_browser_panel::ComponentBrowserPanel;
-            if let Some(panel_rect) =
-                self.component_browser_panel_rect(self.last_viewport_w, self.last_viewport_h)
-            {
-                let point = Point2D::new(x, y);
-                let new_hover = ComponentBrowserPanel::for_editor(&self.editor_state)
-                    .and_then(|p| p.hover_at(panel_rect, point));
-                let changed = new_hover != self.editor_state.editor_ui.component_browser_hover;
-                if changed {
-                    self.editor_state.editor_ui.component_browser_hover = new_hover;
-                    self.mark_dirty();
+            if let Some(rect) = self.component_browser_panel_rect(vw, vh) {
+                match panel_hover::hover_component_browser(&mut self.editor_state, rect, point) {
+                    FloatingHoverOutcome::Claimed { dirty } => {
+                        if dirty {
+                            self.mark_dirty();
+                        }
+                        self.clear_hover_below_topmost_panel();
+                        return true;
+                    }
+                    FloatingHoverOutcome::OutsideChanged => {
+                        self.mark_dirty();
+                        if !chat_or_picker_owns_point {
+                            return true;
+                        }
+                        *upper_hover_changed = true;
+                    }
+                    FloatingHoverOutcome::OutsideUnchanged => {}
                 }
-                if panel_rect.contains(point) {
-                    self.clear_hover_below_topmost_panel();
-                    return true;
-                }
-                if changed && !chat_or_picker_owns_point {
-                    return true;
-                }
-                *upper_hover_changed |= changed;
             }
         }
         if let Some(d) = self.icon_picker_drag {
@@ -273,34 +188,27 @@ impl WidgetHost {
             self.mark_dirty();
             return true;
         }
-        // Icon-picker panel hover (close / icon rows / load-more).
         if self.editor_state.editor_ui.icon_picker.open {
-            use op_editor_ui::widgets::icon_picker_panel::IconPickerPanel;
-            if let Some(panel_rect) =
-                self.icon_picker_panel_rect(self.last_viewport_w, self.last_viewport_h)
-            {
-                let point = Point2D::new(x, y);
-                let new_hover = IconPickerPanel::for_editor(&self.editor_state)
-                    .and_then(|p| p.hover_at(panel_rect, point));
-                let changed = new_hover != self.editor_state.editor_ui.icon_picker.hover;
-                if changed {
-                    self.editor_state.editor_ui.icon_picker.hover = new_hover;
-                    self.mark_dirty();
+            if let Some(rect) = self.icon_picker_panel_rect(vw, vh) {
+                match panel_hover::hover_icon_picker(&mut self.editor_state, rect, point) {
+                    FloatingHoverOutcome::Claimed { dirty } => {
+                        if dirty {
+                            self.mark_dirty();
+                        }
+                        self.clear_hover_below_topmost_panel();
+                        return true;
+                    }
+                    FloatingHoverOutcome::OutsideChanged => {
+                        self.mark_dirty();
+                        if !chat_or_picker_owns_point {
+                            return true;
+                        }
+                        *upper_hover_changed = true;
+                    }
+                    FloatingHoverOutcome::OutsideUnchanged => {}
                 }
-                if panel_rect.contains(point) {
-                    self.clear_hover_below_topmost_panel();
-                    return true;
-                }
-                if changed && !chat_or_picker_owns_point {
-                    return true;
-                }
-                *upper_hover_changed |= changed;
             }
         }
-        // Collaboration paints above the remaining dropdown/property
-        // overlays. Defer this point until path/layer menus have had first
-        // refusal in the caller.
-        let point = Point2D::new(x, y);
         if self
             .collab_panel_probe_at(point)
             .is_some_and(|(rect, _)| rect.contains(point))
@@ -373,31 +281,40 @@ impl WidgetHost {
         chat_or_picker_owns_point: bool,
         upper_hover_changed: &mut bool,
     ) -> bool {
+        use op_editor_ui::widgets::floating_panel_hover_flow::{
+            self as panel_hover, FloatingHoverOutcome,
+        };
         if !self.editor_state.editor_ui.collab.panel.open {
             return false;
         }
         let point = Point2D::new(x, y);
-        let probe = self.collab_panel_probe_at(point);
-        let Some((panel_rect, new_hover)) = probe else {
+        let Some((panel_rect, _)) = self.collab_panel_probe_at(point) else {
             return false;
         };
-        let changed = new_hover != self.editor_state.editor_ui.collab.panel.hover;
-        if changed {
-            self.editor_state.editor_ui.collab.panel.hover = new_hover;
-            self.mark_dirty();
-        }
-        if panel_rect.contains(point) {
-            self.clear_hover_below_collab_panel();
-            return true;
-        }
-        if changed {
-            if chat_or_picker_owns_point {
-                *upper_hover_changed = true;
-            } else {
-                return true;
+        let Some(outcome) =
+            panel_hover::hover_collab_panel(&mut self.editor_state, panel_rect, point)
+        else {
+            return false;
+        };
+        match outcome {
+            FloatingHoverOutcome::Claimed { dirty } => {
+                if dirty {
+                    self.mark_dirty();
+                }
+                self.clear_hover_below_collab_panel();
+                true
             }
+            FloatingHoverOutcome::OutsideChanged => {
+                self.mark_dirty();
+                if chat_or_picker_owns_point {
+                    *upper_hover_changed = true;
+                    false
+                } else {
+                    true
+                }
+            }
+            FloatingHoverOutcome::OutsideUnchanged => false,
         }
-        false
     }
 
     fn collab_panel_probe_at(
@@ -420,41 +337,10 @@ impl WidgetHost {
         &mut self,
         preserve_property_dropdown_hover: bool,
     ) -> bool {
-        let mut changed = false;
-        {
-            let ui = &mut self.editor_state.editor_ui;
-            changed |= ui.canvas_hover_node.take().is_some();
-            changed |= ui.hovered_layer_id.take().is_some();
-            changed |= ui.hovered_page_index.take().is_some();
-            if !preserve_property_dropdown_hover {
-                changed |= ui.fill_type_picker.hover.take().is_some();
-                changed |= ui.effect_add_menu_hover.take().is_some();
-                changed |= ui.compositing_picker.hover.take().is_some();
-            }
-            changed |= ui.toolbar_hover.take().is_some();
-            changed |= ui.align_toolbar_hover.take().is_some();
-            changed |= ui.statusbar_hover.take().is_some();
-            changed |= ui.topbar_button_hover.take().is_some();
-            changed |= ui.chat_model_picker.hover.take().is_some();
-            changed |= ui.chat_header_hover.take().is_some();
-            changed |= ui.chat_tab_hover.take().is_some();
-            changed |= ui.chat_design_block_hover.take().is_some();
-            changed |= ui.chat_footer_hover.take().is_some();
-            changed |= ui.clear_chat_style_chip_hover();
-            changed |= ui.chat_example_hover.take().is_some();
-            changed |= ui.parallel_agents_picker_hover.take().is_some();
-            changed |= ui.export_picker_hover.take().is_some();
-            changed |= ui.property_action_hover.take().is_some();
-            changed |= ui.property_tab_hover.take().is_some();
-            if let Some(menu) = ui.layer_context_menu.as_mut() {
-                changed |= menu.menu.hover.take().is_some();
-            }
-        }
-        if let Some(menu) = self.editor_state.ui.path_anchor_menu.as_mut() {
-            changed |= menu.menu.hover.take().is_some();
-        }
-        changed |= self.editor_state.codegen.framework_hover.take().is_some();
-        changed |= self.editor_state.codegen.action_hover.take().is_some();
+        let changed = op_editor_ui::widgets::hover_clear_flow::clear_hover_under_dropdown_overlay(
+            &mut self.editor_state,
+            preserve_property_dropdown_hover,
+        );
         if changed {
             self.mark_dirty();
         }
@@ -481,44 +367,41 @@ impl WidgetHost {
             return false;
         }
         if self.editor_state.editor_ui.file_menu_open {
-            use op_editor_ui::widgets::file_menu::FileMenu;
             self.refresh_layout_scene();
             let top_bar_rect = self.top_bar_rect(self.last_viewport_w);
             let anchor = self.top_bar().file_menu_rect_for(top_bar_rect);
-            let menu = FileMenu::from_editor_ui(&self.editor_state.editor_ui, self.wall_now_secs);
-            let panel = menu.rect_at(anchor);
-            let new_hover = menu.hovered_at(panel, Point2D::new(x, y));
-            if new_hover != self.editor_state.editor_ui.file_menu.hover {
-                self.editor_state.editor_ui.file_menu.hover = new_hover;
+            if op_editor_ui::widgets::overlay_hover_flow::update_file_menu_hover(
+                &mut self.editor_state,
+                anchor,
+                point,
+                self.wall_now_secs,
+            ) {
                 self.mark_dirty();
                 return true;
             }
         }
         if self.editor_state.editor_ui.export_quick_menu_open {
-            use op_editor_ui::widgets::ExportQuickMenu;
             self.refresh_layout_scene();
             let panel = self.export_quick_menu_rect(self.last_viewport_w);
-            let menu = ExportQuickMenu::for_editor_ui(&self.editor_state.editor_ui);
-            let new_hover = menu.hovered_at(panel, Point2D::new(x, y));
-            if new_hover != self.editor_state.editor_ui.export_quick_menu_hover {
-                self.editor_state.editor_ui.export_quick_menu_hover = new_hover;
+            if op_editor_ui::widgets::overlay_hover_flow::update_export_quick_menu_hover(
+                &mut self.editor_state,
+                panel,
+                point,
+            ) {
                 self.mark_dirty();
                 return true;
             }
         }
         if self.editor_state.editor_ui.import_menu_open {
-            use op_editor_ui::widgets::ImportMenu;
             self.refresh_layout_scene();
             let (anchor, viewport) =
                 self.import_menu_anchor(self.last_viewport_w, self.last_viewport_h);
-            let menu = ImportMenu::for_editor_ui(&self.editor_state.editor_ui);
-            let new_hover = match menu.hit(anchor, viewport, Point2D::new(x, y)) {
-                op_editor_ui::widgets::import_menu::SelectHit::Row(idx) => Some(idx),
-                op_editor_ui::widgets::import_menu::SelectHit::Inside
-                | op_editor_ui::widgets::import_menu::SelectHit::Outside => None,
-            };
-            if new_hover != self.editor_state.editor_ui.import_menu.hover {
-                self.editor_state.editor_ui.import_menu.hover = new_hover;
+            if op_editor_ui::widgets::overlay_hover_flow::update_import_menu_hover(
+                &mut self.editor_state,
+                anchor,
+                viewport,
+                point,
+            ) {
                 self.mark_dirty();
                 return true;
             }
@@ -527,89 +410,67 @@ impl WidgetHost {
             && op_editor_ui::widgets::locale_picker::update_locale_picker_hover(
                 &mut self.editor_state,
                 self.last_viewport_w,
-                Point2D::new(x, y),
+                point,
             )
         {
             self.mark_dirty();
             return true;
         }
         if self.editor_state.editor_ui.shape_picker.open {
-            use op_editor_ui::widgets::shape_picker::ShapePicker;
             self.refresh_layout_scene();
             let panel = self.shape_picker_rect(self.last_viewport_w, self.last_viewport_h);
-            let picker = ShapePicker::for_editor_ui(&self.editor_state.editor_ui);
-            let new_hover = match picker.hit_popup(panel, Point2D::new(x, y)) {
-                op_editor_ui::widgets::shape_picker::SelectHit::Row(idx) => Some(idx),
-                op_editor_ui::widgets::shape_picker::SelectHit::Inside
-                | op_editor_ui::widgets::shape_picker::SelectHit::Outside => None,
-            };
-            if new_hover != self.editor_state.editor_ui.shape_picker.hover {
-                self.editor_state.editor_ui.shape_picker.hover = new_hover;
+            if op_editor_ui::widgets::overlay_hover_flow::update_shape_picker_hover(
+                &mut self.editor_state,
+                panel,
+                point,
+            ) {
                 self.mark_dirty();
                 return true;
             }
         }
-        if self.editor_state.editor_ui.fill_type_picker.open {
-            use op_editor_ui::widgets::TOP_BAR_HEIGHT;
-            self.refresh_layout_scene();
-            if let Some(panel) = property_panel {
-                let property_rect = op_editor_ui::Rect {
-                    origin: Point2D::new(
-                        self.last_viewport_w - self.editor_state.editor_ui.property_panel_width,
-                        TOP_BAR_HEIGHT,
-                    ),
-                    size: Point2D::new(
-                        self.editor_state.editor_ui.property_panel_width,
-                        (self.last_viewport_h - TOP_BAR_HEIGHT).max(0.0),
-                    ),
-                };
-                let new_hover = panel.fill_type_picker_row_at(property_rect, Point2D::new(x, y));
-                if new_hover != self.editor_state.editor_ui.fill_type_picker.hover {
-                    self.editor_state.editor_ui.fill_type_picker.hover = new_hover;
+        let property_rect = Rect {
+            origin: Point2D::new(
+                self.last_viewport_w - self.editor_state.editor_ui.property_panel_width,
+                TOP_BAR_HEIGHT,
+            ),
+            size: Point2D::new(
+                self.editor_state.editor_ui.property_panel_width,
+                (self.last_viewport_h - TOP_BAR_HEIGHT).max(0.0),
+            ),
+        };
+        if let Some(panel) = property_panel {
+            if self.editor_state.editor_ui.fill_type_picker.open {
+                self.refresh_layout_scene();
+                if op_editor_ui::widgets::overlay_hover_flow::update_fill_type_picker_hover(
+                    &mut self.editor_state,
+                    panel,
+                    property_rect,
+                    point,
+                ) {
                     self.mark_dirty();
                     return true;
                 }
             }
-        }
-        if self.editor_state.editor_ui.compositing_picker.open {
-            use op_editor_ui::widgets::TOP_BAR_HEIGHT;
-            self.refresh_layout_scene();
-            if let Some(panel) = property_panel {
-                let property_rect = op_editor_ui::Rect {
-                    origin: Point2D::new(
-                        self.last_viewport_w - self.editor_state.editor_ui.property_panel_width,
-                        TOP_BAR_HEIGHT,
-                    ),
-                    size: Point2D::new(
-                        self.editor_state.editor_ui.property_panel_width,
-                        (self.last_viewport_h - TOP_BAR_HEIGHT).max(0.0),
-                    ),
-                };
-                let new_hover = panel.compositing_picker_row_at(property_rect, Point2D::new(x, y));
-                if new_hover != self.editor_state.editor_ui.compositing_picker.hover {
-                    self.editor_state.editor_ui.compositing_picker.hover = new_hover;
+            if self.editor_state.editor_ui.compositing_picker.open {
+                self.refresh_layout_scene();
+                if op_editor_ui::widgets::overlay_hover_flow::update_compositing_picker_hover(
+                    &mut self.editor_state,
+                    panel,
+                    property_rect,
+                    point,
+                ) {
                     self.mark_dirty();
                     return true;
                 }
             }
-        }
-        if self.editor_state.editor_ui.effect_add_picker_open {
-            use op_editor_ui::widgets::TOP_BAR_HEIGHT;
-            self.refresh_layout_scene();
-            if let Some(panel) = property_panel {
-                let property_rect = op_editor_ui::Rect {
-                    origin: Point2D::new(
-                        self.last_viewport_w - self.editor_state.editor_ui.property_panel_width,
-                        TOP_BAR_HEIGHT,
-                    ),
-                    size: Point2D::new(
-                        self.editor_state.editor_ui.property_panel_width,
-                        (self.last_viewport_h - TOP_BAR_HEIGHT).max(0.0),
-                    ),
-                };
-                let new_hover = panel.effect_add_menu_row_at(property_rect, Point2D::new(x, y));
-                if new_hover != self.editor_state.editor_ui.effect_add_menu_hover {
-                    self.editor_state.editor_ui.effect_add_menu_hover = new_hover;
+            if self.editor_state.editor_ui.effect_add_picker_open {
+                self.refresh_layout_scene();
+                if op_editor_ui::widgets::overlay_hover_flow::update_effect_add_menu_hover(
+                    &mut self.editor_state,
+                    panel,
+                    property_rect,
+                    point,
+                ) {
                     self.mark_dirty();
                     return true;
                 }

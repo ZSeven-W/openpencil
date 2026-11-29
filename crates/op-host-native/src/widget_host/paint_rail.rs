@@ -2,9 +2,8 @@
 //! out of `paint.rs` for the 800-line ceiling.
 
 use super::WidgetHostNative;
-use crate::NativeFrameBackend;
 use op_editor_ui::widgets::{LayerPanel, PaintCx, Widget};
-use op_editor_ui::Point2D;
+use op_editor_ui::{Point2D, RenderBackend};
 
 impl WidgetHostNative {
     /// The left rail (slides navigator, Pages + Layers tree, or the
@@ -13,7 +12,7 @@ impl WidgetHostNative {
     /// rail overlays the canvas).
     pub(in crate::widget_host) fn paint_left_rail(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
         viewport_height: f32,
     ) {
@@ -43,7 +42,6 @@ impl WidgetHostNative {
             && op_editor_ui::widgets::slides_panel_flow::chat_tab_active(&self.editor_state);
         if chat_owns_rail {
             let panel = self.layers_content_rect(viewport_width, viewport_height);
-            use op_editor_ui::RenderBackend;
             frame.fill_rect(panel, self.theme.card);
             // The dock always shows the EXPANDED chat — a minimized bar
             // carried in from a floating session has no working expand
@@ -122,9 +120,7 @@ impl WidgetHostNative {
             }
             layer_panel.now_ms = self.now_ms;
             {
-                let mut cx = PaintCx {
-                    backend: &mut *frame,
-                };
+                let mut cx = PaintCx { backend: frame };
                 layer_panel.paint(&mut cx, layer_panel_rect);
             }
             // The tab row heads the rail in BOTH tabs — it is how the
@@ -145,7 +141,7 @@ impl WidgetHostNative {
     /// the light theme that the seam read as a smudge without it.
     pub(in crate::widget_host) fn paint_rail_canvas_edge(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_height: f32,
     ) {
         if !self.editor_state.editor_ui.sidebar_open
@@ -157,7 +153,6 @@ impl WidgetHostNative {
         {
             return;
         }
-        use op_editor_ui::RenderBackend;
         let panel = op_editor_ui::widgets::host_canvas_geometry::layer_panel_rect(
             &self.editor_state,
             viewport_height,

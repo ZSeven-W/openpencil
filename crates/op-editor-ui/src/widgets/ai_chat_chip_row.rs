@@ -157,7 +157,14 @@ fn paint_selection_chip(cx: &mut PaintCx<'_>, theme: &Theme, label: &str, chip: 
 /// The chip's background. Shared so both chips cannot drift in radius or
 /// fill the way two separately-written painters would.
 pub(crate) fn fill_chip(cx: &mut PaintCx<'_>, theme: &Theme, chip: Rect) {
-    cx.backend.fill_round_rect(chip, CHIP_RADIUS, theme.muted);
+    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+        cx,
+        theme,
+        chip,
+        CHIP_RADIUS,
+        Some(theme.muted),
+        None,
+    );
 }
 
 /// A chip's ✕, centred in the clear column.

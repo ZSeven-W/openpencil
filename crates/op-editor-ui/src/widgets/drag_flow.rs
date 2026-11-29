@@ -508,3 +508,132 @@ fn overlay_rect(rect: Rect) -> CanvasOverlayRect {
         rect.size.y as f64,
     )
 }
+
+/// Outcome of resolving double-click drill/text-edit vs plain selection on a
+/// canvas node press (after image-crop edit checks).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CanvasPressResolution {
+    /// Deepest text node entered inline text edit (caller scrolls layer panel & marks dirty).
+    DeepestTextEdit,
+    /// Double-click entered a direct child scope (caller clears hover probe, scrolls & marks dirty).
+    EnteredChildScope,
+    /// Double-click started text edit on the primary target (caller marks dirty).
+    StartedPrimaryTextEdit,
+    /// Selection updated; `should_start_drag` tells host whether to begin a node drag.
+    Selected { should_start_drag: bool },
+}
+
+/// Apply double-click text-edit / child-scope drill or ordinary selection on a
+/// resolved canvas press.
+pub fn resolve_canvas_press_action(
+    state: &mut EditorState,
+    resolved: op_editor_core::host_drag_transitions::CanvasPressResolve,
+    hit_path: &[NodeId],
+    text_edit_was_active: bool,
+    shift_held: bool,
+    now_ms: u64,
+) -> CanvasPressResolution {
+    use op_editor_core::host_drag_transitions as core_drag;
+    if resolved.is_double && !text_edit_was_active {
+        if core_drag::jump_to_deepest_text_edit(state, hit_path) {
+            state.ui.text_edit_input.touch(now_ms);
+            return CanvasPressResolution::DeepestTextEdit;
+        }
+        if let Some(secondary) = resolved.targets.secondary_under_pointer {
+            core_drag::enter_child_scope(state, resolved.targets.primary, secondary);
+            return CanvasPressResolution::EnteredChildScope;
+        }
+        if state.start_text_edit(resolved.targets.primary) {
+            state.ui.text_edit_input.touch(now_ms);
+            return CanvasPressResolution::StartedPrimaryTextEdit;
+        }
+    }
+    let should_start_drag =
+        core_drag::apply_canvas_press_selection(state, resolved.primary, shift_held, hit_path);
+    CanvasPressResolution::Selected { should_start_drag }
+}
+
+/// Bookkeeping computed at the start of releasing a node drag.
+pub struct NodeDragReleasePrep {
+    pub release_overlay: Option<(NodeId, Rect)>,
+    pub should_commit_drop: bool,
+}
+
+/// Clear transient drag guides/drop-indicator and decide whether a drop commit
+/// is needed plus which single-node overlay bounds need a settle transition.
+pub fn prepare_node_drag_release(
+    state: &mut EditorState,
+    overlay_bounds: Option<Rect>,
+) -> NodeDragReleasePrep {
+    let release_overlay = (state.selection_count() == 1)
+        .then(|| overlay_bounds.map(|bounds| (state.selection.anchor.clone(), bounds)))
+        .flatten();
+    let should_commit_drop = state
+        .editor_ui
+        .canvas_drop_indicator
+        .as_ref()
+        .is_some_and(|indicator| indicator.target.is_some())
+        || state.selection_count() != 1;
+    state.editor_ui.active_guides.clear();
+    state.editor_ui.canvas_drop_indicator = None;
+    NodeDragReleasePrep {
+        release_overlay,
+        should_commit_drop,
+    }
+}
+
+/// Patch the live `layout_scene` fill or stroke colour directly during an active
+/// solid colour-picker drag without rebuilding the scene. Returns `true` when
+/// patched (caller invalidates `scene_cache` and skips `mark_dirty`).
+pub fn try_patch_color_drag(
+    state: &EditorState,
+    layout_scene: &mut LayoutScene,
+    is_instance: bool,
+    editor_state_dirty: bool,
+) -> bool {
+    use crate::widgets::color_picker::hsv_to_rgb;
+    use op_editor_core::ui_draft::ColorTarget;
+    if is_instance || editor_state_dirty {
+        return false;
+    }
+    let Some(picker) = state.ui.color_picker.as_ref() else {
+        return false;
+    };
+    if picker.variable.is_some() {
+        return false;
+    }
+    let is_fill = match picker.target {
+        ColorTarget::Fill => true,
+        ColorTarget::Stroke => false,
+        _ => return false,
+    };
+    let anchor = &state.selection.anchor;
+    if !anchor.is_real() || !state.is_editable(anchor) {
+        return false;
+    }
+    let Some(node) = state.selected_node() else {
+        return false;
+    };
+    let (wrote_paint, body_opacity) = if is_fill {
+        (
+            op_editor_core::fills::first_solid_fill_hex(node).is_some(),
+            op_editor_core::fills::first_solid_fill_opacity(node),
+        )
+    } else {
+        (
+            op_editor_core::fills::first_solid_stroke_hex(node).is_some(),
+            op_editor_core::fills::first_solid_stroke_opacity(node),
+        )
+    };
+    if !wrote_paint {
+        return false;
+    }
+    let mut color = hsv_to_rgb(picker.hue, picker.sat, picker.val);
+    color.a *= body_opacity.clamp(0.0, 1.0);
+    let ids = [anchor.as_str().to_string()];
+    if is_fill {
+        layout_scene.set_node_fill(&ids, color)
+    } else {
+        layout_scene.set_node_stroke_color(&ids, color)
+    }
+}

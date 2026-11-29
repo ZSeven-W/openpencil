@@ -10,8 +10,16 @@ use super::host_canvas_geometry;
 use super::mobile_chrome::MobileAppBar;
 use super::top_bar::TopBar;
 use super::{CollabPanel, TOP_BAR_HEIGHT};
-use crate::{Point2D, Rect};
+use crate::{Density, Point2D, Rect};
 use op_editor_core::EditorState;
+
+/// Minimum touch overlay anchor target aligned with `jian_kit::TOUCH_MIN_HIT_TARGET_PX` (`44px`).
+pub const TOUCH_OVERLAY_MIN_TARGET_PX: f32 = jian_kit::TOUCH_MIN_HIT_TARGET_PX;
+
+/// Resolve the active `jian_kit::Density` for touch overlay anchors.
+pub fn overlay_density(state: &EditorState) -> jian_kit::Density {
+    Density::from_editor(state).to_jian_kit_density()
+}
 
 pub fn account_anchor(state: &EditorState, viewport_w: f32) -> Rect {
     if state.editor_ui.touch_chrome() {

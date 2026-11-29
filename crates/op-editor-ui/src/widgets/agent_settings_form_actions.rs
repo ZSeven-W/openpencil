@@ -1,18 +1,185 @@
-//! Shared Save / Cancel row for settings draft forms.
+//! Shared Save / Cancel row and `jian-kit` paint helpers for settings forms.
 
 use crate::theme::Theme;
 use crate::widgets::agent_settings_i18n::t as t_settings;
-use crate::widgets::button::{paint_ghost_button_feedback, tokens_from_theme};
+use crate::widgets::button::paint_ghost_button_feedback;
+use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect, TextLayout};
-use jian_widgets::components::button::{Button, ButtonVariant};
+use crate::{Color, Density, Point2D, Rect, TextLayout};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::ButtonVariant;
+use jian_ui::accesskit::Role;
+use jian_ui::prelude::*;
 use op_editor_core::editor_ui_state::EditorUiState;
 
 const FORM_BTN_W: f32 = 68.0;
 const FORM_BTN_H: f32 = 26.0;
 const TOUCH_FORM_BTN_W: f32 = 92.0;
 const TOUCH_FORM_BTN_H: f32 = 44.0;
+
+/// Paint a themed rounded card/panel/pill surface via `jian-kit`'s embedded paint bridge.
+pub(crate) fn paint_settings_kit_box(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    rect: Rect,
+    radius: f32,
+    fill: Option<Color>,
+    border: Option<Color>,
+) {
+    if rect.size.x <= 0.0 || rect.size.y <= 0.0 {
+        return;
+    }
+    let kit_theme = theme.to_jian_kit_theme(Density::Default, false);
+    let mut el = div().w(rect.size.x).h(rect.size.y).rounded(radius);
+    if let Some(bg) = fill {
+        el = el.bg(bg);
+    }
+    if let Some(stroke) = border {
+        el = el.border_1().border_color(stroke);
+    }
+    let _ = paint_element_into(cx.backend, rect, &kit_theme, el);
+}
+
+/// Paint a themed `jian-kit` button chrome + optional centered label into `rect`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint_settings_kit_button(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    rect: Rect,
+    label: &str,
+    variant: ButtonVariant,
+    enabled: bool,
+    hovered: bool,
+    pressed: bool,
+    font_size: f32,
+    destructive_outline: bool,
+) {
+    if rect.size.x <= 0.0 || rect.size.y <= 0.0 {
+        return;
+    }
+    let kit_theme = theme.to_jian_kit_theme(Density::Default, false);
+    let (fill, border, fg) = if destructive_outline {
+        (
+            if hovered {
+                Some(theme.destructive.with_alpha(0.08))
+            } else {
+                None
+            },
+            Some(theme.destructive),
+            theme.destructive,
+        )
+    } else {
+        match (variant, enabled) {
+            (ButtonVariant::Primary, true) => (Some(theme.primary), None, theme.primary_foreground),
+            (ButtonVariant::Primary, false) => (
+                Some(theme.muted),
+                Some(theme.border),
+                theme.muted_foreground,
+            ),
+            (ButtonVariant::Outline, _) => (
+                if hovered && enabled {
+                    Some(theme.button_hover)
+                } else {
+                    None
+                },
+                Some(theme.border),
+                if enabled {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                },
+            ),
+            (ButtonVariant::Destructive, _) => {
+                (Some(theme.destructive), None, theme.destructive_foreground)
+            }
+            _ => (
+                Some(theme.muted),
+                Some(theme.border),
+                if enabled {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                },
+            ),
+        }
+    };
+    let mut el = div()
+        .w(rect.size.x)
+        .h(rect.size.y)
+        .rounded(6.0)
+        .a11y_role(Role::Button)
+        .a11y_disabled(!enabled);
+    if !label.is_empty() {
+        el = el.a11y_label(label.to_owned());
+    }
+    if let Some(bg) = fill {
+        el = el.bg(bg);
+    }
+    if let Some(stroke) = border {
+        el = el.border_1().border_color(stroke);
+    }
+    let _ = paint_element_into(cx.backend, rect, &kit_theme, el);
+    if enabled && pressed {
+        paint_ghost_button_feedback(cx.backend, theme, rect, false, true);
+    }
+    if !label.is_empty() {
+        let tw = text_metrics::measure_chrome(cx.backend, label, font_size);
+        draw_text(
+            cx,
+            label,
+            font_size,
+            fg,
+            rect.origin.x + (rect.size.x - tw) / 2.0,
+            jian_widgets::centered_text_baseline_y(rect, font_size),
+        );
+    }
+}
+
+/// Paint a `jian-kit` Combobox/Select trigger surface + label + chevron into `rect`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint_settings_kit_select_trigger(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    rect: Rect,
+    label: &str,
+    hovered: bool,
+    pressed: bool,
+    font_size: f32,
+) {
+    let bg = if hovered {
+        theme.button_hover
+    } else {
+        theme.background
+    };
+    paint_settings_kit_box(cx, theme, rect, 6.0, Some(bg), Some(theme.border));
+    if pressed {
+        paint_ghost_button_feedback(cx.backend, theme, rect, false, true);
+    }
+    let pad_x = 10.0;
+    let chevron = 12.0;
+    let avail = (rect.size.x - pad_x - chevron - 12.0).max(0.0);
+    let fitted = text_metrics::fit_chrome(cx.backend, label, avail, font_size);
+    draw_text(
+        cx,
+        &fitted,
+        font_size,
+        theme.foreground,
+        rect.origin.x + pad_x,
+        jian_widgets::centered_text_baseline_y(rect, font_size),
+    );
+    draw_icon(
+        cx.backend,
+        Icon::ChevronDown,
+        Point2D::new(
+            rect.origin.x + rect.size.x - chevron - 8.0,
+            rect.origin.y + (rect.size.y - chevron) / 2.0,
+        ),
+        chevron,
+        theme.muted_foreground,
+        1.5,
+    );
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn paint_form_actions(
@@ -120,32 +287,29 @@ fn paint_text_button(
     touch: bool,
 ) {
     let is_primary = matches!(variant, ButtonVariant::Primary);
-    // A disabled primary CTA renders as a neutral Outline (border + no fill →
-    // white in light mode) rather than a washed-out pale-primary fill.
     let effective_variant = if is_primary && !enabled {
         ButtonVariant::Outline
     } else {
         variant
     };
-    Button {
-        label: "",
-        icon_paths: None,
-        variant: effective_variant,
+    let font_size = if touch { 15.0 } else { 11.0 };
+    paint_settings_kit_button(
+        cx,
+        theme,
+        rect,
+        "",
+        effective_variant,
         enabled,
-        hovered: !is_primary,
+        !is_primary,
         pressed,
-        font_size: if touch { 15.0 } else { 11.0 },
-    }
-    .paint(cx.backend, rect, &tokens_from_theme(theme));
-    if is_primary && enabled && pressed {
-        paint_ghost_button_feedback(cx.backend, theme, rect, false, true);
-    }
+        font_size,
+        false,
+    );
     let fg = match (is_primary, enabled) {
         (true, true) => theme.primary_foreground,
         (_, true) => theme.foreground,
         _ => theme.muted_foreground,
     };
-    let font_size = if touch { 15.0 } else { 11.0 };
     let tw = text_metrics::measure_chrome(cx.backend, label, font_size);
     draw_text(
         cx,

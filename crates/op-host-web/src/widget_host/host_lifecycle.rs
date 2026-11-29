@@ -24,7 +24,7 @@ impl WidgetHost {
             layout_transition: None,
             scene_cache: op_pen_loader::SceneBuildCache::new(),
             editor_state_dirty: false,
-            #[cfg(feature = "canvaskit")]
+            #[cfg(feature = "web")]
             doc_sync_dirty: false,
             document_epoch: 0,
             document_import_generation: 0,
@@ -67,7 +67,7 @@ impl WidgetHost {
             chat_panel_owner: op_editor_ui::widgets::AIChatPlaceholder::next_owner(),
             layer_panel_owner: op_editor_ui::widgets::LayerPanel::next_layer_panel_owner(),
             last_chat_session_index,
-            #[cfg(feature = "canvaskit")]
+            #[cfg(feature = "web")]
             preview: None,
             preview_device_frame: None,
             preview_scroll_y: 0.0,
@@ -78,9 +78,7 @@ impl WidgetHost {
             preview_edge_swipe_start_x: None,
             preview_edge_swipe_pid: None,
             preview_frame_viewport: None,
-            #[cfg(feature = "canvaskit")]
-            op_ck: None,
-            #[cfg(feature = "canvaskit")]
+            #[cfg(feature = "web")]
             preview_mode_transition: None,
             slideshow_cursor: None,
             slideshow_press_screen: None,
@@ -89,6 +87,7 @@ impl WidgetHost {
             daemon_file_unbind_pending: false,
             workspace_dock_drag: None,
             workspace_idle_since_ms: None,
+            kit_shell: None,
         }
     }
 
@@ -235,22 +234,10 @@ impl WidgetHost {
     /// `self.editor_state`.
     pub(in crate::widget_host) fn mark_dirty(&mut self) {
         self.editor_state_dirty = true;
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         {
             self.doc_sync_dirty = true;
         }
-    }
-
-    #[cfg(all(feature = "canvaskit", target_arch = "wasm32"))]
-    pub(crate) fn motion_export_canvas(&self) -> Option<crate::canvaskit::OpCk> {
-        self.op_ck.clone()
-    }
-
-    /// Share the initialized CanvasKit bridge with preview and local export.
-    #[cfg(feature = "canvaskit")]
-    pub(crate) fn set_op_ck(&mut self, op_ck: &crate::canvaskit::OpCk) {
-        self.op_ck = Some(op_ck.clone());
-        self.editor_state.editor_ui.motion_export.mp4_available = cfg!(target_arch = "wasm32");
     }
 }
 

@@ -155,7 +155,7 @@ fn enter(state: &EditorState) -> PreviewSession {
         state.ui.active_page_index,
         state.editor_ui.preserve_authored_geometry,
         false,
-        std::rc::Rc::new(jian_skia::SkiaMeasure::new()),
+        std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
         0,
     )
     .expect("production Preview entry")

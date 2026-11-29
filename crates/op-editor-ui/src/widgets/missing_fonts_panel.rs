@@ -482,9 +482,14 @@ impl Widget for MissingFontsPanel<'_> {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, panel: Rect) {
-        cx.backend.fill_round_rect(panel, 14.0, self.theme.card);
-        cx.backend
-            .stroke_round_rect(panel, 14.0, self.theme.border, 1.0);
+        crate::kit_panels::overlays_chrome_panels::paint_kit_surface(
+            cx.backend,
+            &self.theme,
+            panel,
+            14.0,
+            self.theme.card,
+            self.theme.border,
+        );
 
         paint_text(
             cx,
@@ -733,33 +738,26 @@ mod tests {
             .iter()
             .position(|entry| entry.family == "Arial")
             .expect("Arial entry");
+        let center = |r: Rect| Point2D::new(r.origin.x + 12.0, r.origin.y + r.size.y / 2.0);
         let arial_rect = layout
             .rows
             .iter()
-            .find_map(|(row, rect)| {
-                matches!(row, FontPickerRow::Entry(index) if *index == arial).then_some(*rect)
+            .find_map(|(row, r)| {
+                matches!(row, FontPickerRow::Entry(i) if *i == arial).then_some(*r)
             })
             .expect("Arial row");
-        let arial_point = Point2D::new(
-            arial_rect.origin.x + 12.0,
-            arial_rect.origin.y + arial_rect.size.y / 2.0,
-        );
         assert_eq!(
-            panel.hit_test(rect, viewport(), arial_point),
+            panel.hit_test(rect, viewport(), center(arial_rect)),
             MissingFontsHit::SelectFont(arial)
         );
 
         let import_rect = layout
             .rows
             .iter()
-            .find_map(|(row, rect)| matches!(row, FontPickerRow::ImportAction).then_some(*rect))
+            .find_map(|(row, r)| matches!(row, FontPickerRow::ImportAction).then_some(*r))
             .expect("import row");
-        let import_point = Point2D::new(
-            import_rect.origin.x + 12.0,
-            import_rect.origin.y + import_rect.size.y / 2.0,
-        );
         assert_eq!(
-            panel.hit_test(rect, viewport(), import_point),
+            panel.hit_test(rect, viewport(), center(import_rect)),
             MissingFontsHit::ImportFont(0)
         );
     }

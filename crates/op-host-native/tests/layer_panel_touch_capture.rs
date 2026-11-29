@@ -3,13 +3,12 @@
 //! Set `OPENPENCIL_LAYER_PANEL_SHOT_DIR` to keep the rendered PNGs. Without
 //! it, the test still paints every viewport and verifies non-empty output.
 
-#![cfg(all(feature = "gl-host", not(target_os = "windows")))]
+#![cfg(all(feature = "desktop-host", not(target_os = "windows")))]
 
 use std::path::{Path, PathBuf};
 
 use op_editor_core::size_class::{size_class, MobileSheetKind};
-use op_host_native::backend::{NativeBackend, NativeFrameBackend};
-use op_host_native::WidgetHostNative;
+use op_host_native::{encode_rgba8_to_png, WgpuDesktopRenderer, WidgetHostNative};
 
 const VIEWPORTS: [(&str, i32, i32); 3] = [
     ("compact.png", 390, 844),
@@ -43,38 +42,21 @@ fn paint_viewport(file_name: &str, width: i32, height: i32, shot_dir: Option<&Pa
     }
     host.mark_editor_state_dirty();
 
-    let mut backend = NativeBackend::with_dpi(1.0);
-    let mut surface = skia_safe::surfaces::raster_n32_premul((width, height))
-        .expect("allocate Layers raster surface");
-    {
-        let mut frame = NativeFrameBackend::new(&mut backend, surface.canvas());
-        host.paint(&mut frame, width as f32, height as f32);
-    }
-
-    let stride = width as usize * 4;
-    let mut pixels = vec![0u8; stride * height as usize];
-    let info = skia_safe::ImageInfo::new(
-        (width, height),
-        skia_safe::ColorType::RGBA8888,
-        skia_safe::AlphaType::Premul,
-        None,
-    );
-    assert!(
-        surface.read_pixels(&info, &mut pixels, stride, (0, 0)),
-        "read {file_name} raster pixels"
-    );
+    let mut renderer = WgpuDesktopRenderer::new_headless(width as u32, height as u32, 1.0)
+        .expect("initialize Layers wgpu renderer");
+    let pixels = renderer
+        .paint_host_to_rgba8(&mut host)
+        .expect("paint Layers frame");
     assert!(
         pixels.chunks_exact(4).any(|pixel| pixel[3] != 0),
         "{file_name} must contain at least one non-transparent pixel"
     );
 
     if let Some(dir) = shot_dir {
-        let data = surface
-            .image_snapshot()
-            .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-            .expect("encode Layers PNG");
+        let data =
+            encode_rgba8_to_png(&pixels, width as u32, height as u32).expect("encode Layers PNG");
         let path = dir.join(file_name);
-        std::fs::write(&path, data.as_bytes()).expect("write Layers PNG");
+        std::fs::write(&path, &data).expect("write Layers PNG");
         eprintln!("Layers shot written to {}", path.display());
     }
 }

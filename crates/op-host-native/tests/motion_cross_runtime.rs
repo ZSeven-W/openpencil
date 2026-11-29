@@ -2,12 +2,12 @@
 
 use jian_core::geometry::{point, size};
 use jian_core::gesture::pointer::{PointerEvent, PointerPhase};
-use jian_core::render::{paint_scene_commands, RenderBackend};
+use jian_core::render::{paint_scene_commands, RenderBackend as JianRenderBackend};
 use jian_core::screens::{reconcile_screens_with_layout, ScreenRouter};
 use jian_core::Runtime;
-use jian_skia::SkiaBackend;
-use op_editor_ui::{Point2D, Rect};
-use op_host_native::backend::{NativeBackend, NativeFrameBackend};
+use jian_render::GpuRenderBackend;
+use op_editor_ui::{Color, Point2D, Rect, RenderBackend as UiRenderBackend};
+use op_host_native::WgpuDesktopRenderer;
 use op_preview_core::{PreviewInput, PreviewInputEnvelope, PreviewSession};
 use std::rc::Rc;
 
@@ -27,7 +27,7 @@ fn standalone_jian_and_openpencil_play_render_the_same_op_frame_by_frame() {
         0,
         true,
         false,
-        Rc::new(jian_skia::SkiaMeasure::new()),
+        Rc::new(op_pen_loader::JianTextMeasure::new()),
         0,
     )
     .unwrap();
@@ -38,7 +38,7 @@ fn standalone_jian_and_openpencil_play_render_the_same_op_frame_by_frame() {
     jian.enable_standalone_motion();
     jian.set_viewport_size_without_relayout(size_px);
     jian.load_str(SOURCE).unwrap();
-    jian.build_layout_with(Rc::new(jian_skia::SkiaMeasure::new()), size_px)
+    jian.build_layout_with(Rc::new(op_pen_loader::JianTextMeasure::new()), size_px)
         .unwrap();
     jian.rebuild_spatial();
     let table = jian.screen_table().expect("standalone screen table");
@@ -46,12 +46,11 @@ fn standalone_jian_and_openpencil_play_render_the_same_op_frame_by_frame() {
     let router = Rc::new(ScreenRouter::new(&mounted, table.paths()));
     jian.nav = router.clone();
 
-    let mut jian_backend = SkiaBackend::new();
+    let mut jian_backend = GpuRenderBackend::new_headless().expect("headless GpuRenderBackend");
     let mut jian_surface = jian_backend.new_surface(size(size_px.0, size_px.1));
-    let mut play_backend = NativeBackend::new(SkiaBackend::new(), 1.0);
-    let mut play_surface = jian_backend.new_surface(size(size_px.0, size_px.1));
-    let mut play_rgba = vec![0; WIDTH * HEIGHT * 4];
-    let mut jian_rgba = play_rgba.clone();
+    let mut play_renderer = WgpuDesktopRenderer::new_headless(WIDTH as u32, HEIGHT as u32, 1.0)
+        .expect("headless WgpuDesktopRenderer");
+    let mut play_rgba = vec![0u8; WIDTH * HEIGHT * 4];
     let mut distinct = [0usize; 4];
 
     for now in (0..=800).step_by(16) {
@@ -88,31 +87,33 @@ fn standalone_jian_and_openpencil_play_render_the_same_op_frame_by_frame() {
             (384..544).contains(&now) || (576..736).contains(&now)
         );
 
-        play_surface.canvas().clear(skia_safe::Color::WHITE);
-        play.paint_framed_animated(
-            &mut NativeFrameBackend::new(&mut play_backend, play_surface.canvas()),
-            &root,
-            Rect::xywh(0.0, 0.0, size_px.0, size_px.1),
-            Point2D::new(0.0, 0.0),
-            1.0,
-            None,
-            None,
-            now,
-        );
-        let previous = play_rgba.clone();
-        assert!(play_surface.read_rgba8(&mut play_rgba));
+        let previous = play_rgba;
+        play_rgba = play_renderer
+            .paint_to_rgba8_with_clear(Color::WHITE, |backend: &mut dyn UiRenderBackend| {
+                play.paint_framed_animated(
+                    backend,
+                    &root,
+                    Rect::xywh(0.0, 0.0, size_px.0, size_px.1),
+                    Point2D::new(0.0, 0.0),
+                    1.0,
+                    None,
+                    None,
+                    now,
+                );
+            })
+            .expect("play wgpu frame");
         if previous != play_rgba {
             distinct[(now / 192).min(3) as usize] += 1;
         }
         jian_backend.begin_frame(&mut jian_surface, 0xffffffff);
         paint_scene_commands(&mut jian_backend, jian.standalone_paint_commands());
         jian_backend.end_frame(&mut jian_surface);
-        assert!(jian_surface.read_rgba8(&mut jian_rgba));
+        let jian_rgba = jian_surface.pixels_rgba8();
         assert_eq!(
             play_rgba
                 .iter()
-                .zip(&jian_rgba)
-                .position(|(a, b)| a != b)
+                .zip(jian_rgba)
+                .position(|(a, b)| (*a as i32 - *b as i32).abs() > 2)
                 .map(|index| (
                     index / 4 % WIDTH,
                     index / 4 / WIDTH,

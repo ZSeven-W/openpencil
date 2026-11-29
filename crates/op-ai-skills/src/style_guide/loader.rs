@@ -20,10 +20,8 @@ fn parse_frontmatter(content: &str) -> Option<(StyleGuideMeta, String)> {
         let value = line[colon + 1..].trim();
         match key {
             "name" => name = unquote(value),
-            "tags" => {
-                if value.starts_with('[') {
-                    tags = parse_array(value);
-                }
+            "tags" if value.starts_with('[') => {
+                tags = parse_array(value);
             }
             "platform" => platform = Platform::from_str(&unquote(value)),
             _ => {}

@@ -295,7 +295,7 @@ fn normalize_path(value: &str) -> String {
 // parsing, thumbnail materialization) is single-sourced in
 // `op_host_services::web_image_search`. The desktop supplies its own
 // client (desktop user-agent) and its own thumbnail fetcher so each
-// downloaded thumb still goes through the skia down-scale pass before it
+// downloaded thumb still goes through the pure-Rust `image` down-scale pass before it
 // becomes a `data:` URL the panel painter renders (and writes into
 // `ImageNode.src` on select).
 

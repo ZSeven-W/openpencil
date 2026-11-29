@@ -7,10 +7,12 @@
 //! answers a press; the rest of the pill lets presses through to the
 //! canvas, so a stray click on a label never keeps a direction.
 
-use super::paint::{fade, text, tr, SANS};
+use super::paint::{fade, text, tr, workspace_kit_theme, SANS};
 use super::{StudioPalette, WorkspaceLayout, WorkspaceSurface};
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Button, ButtonSize};
 use op_editor_core::WorkspaceHit;
 
 const PILL_H: f32 = 40.0;
@@ -162,15 +164,25 @@ pub(super) fn paint_variant_bar(
             palette.ink,
         );
         let hovered = surface.state.hover == Some(WorkspaceHit::UseVariant(item.index));
-        cx.backend.fill_round_rect(
+        let fill = if hovered {
+            palette.blue_hover
+        } else {
+            palette.blue
+        };
+        let mut bt = workspace_kit_theme(surface);
+        bt.radius_md = BUTTON_H / 2.0;
+        bt.accent = fill;
+        let _ = paint_element_into(
+            cx.backend,
             item.button,
-            BUTTON_H / 2.0,
-            if hovered {
-                palette.blue_hover
-            } else {
-                palette.blue
-            },
+            &bt,
+            Button::new(("ws-variant-use", item.index), "")
+                .primary()
+                .size(ButtonSize::Sm)
+                .theme(bt),
         );
+        cx.backend
+            .fill_round_rect(item.button, BUTTON_H / 2.0, fill);
         let label_w = cx.backend.measure_text_family(use_label, BUTTON_FONT, SANS);
         text(
             cx,

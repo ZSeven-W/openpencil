@@ -10,17 +10,11 @@ use std::path::Path;
 
 fn capture(host: &mut WidgetHostNative, folder: &Path, name: &str) {
     host.set_now_ms(2_000);
-    let mut backend = crate::backend::NativeBackend::with_dpi(1.0);
-    let mut surface = skia_safe::surfaces::raster_n32_premul((W as i32, H as i32)).unwrap();
-    {
-        let mut frame = crate::backend::NativeFrameBackend::new(&mut backend, surface.canvas());
-        host.paint(&mut frame, W, H);
-    }
-    let image = surface
-        .image_snapshot()
-        .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-        .unwrap();
-    std::fs::write(folder.join(format!("{name}.png")), image.as_bytes()).unwrap();
+    let mut renderer = crate::WgpuDesktopRenderer::new_headless(W as u32, H as u32, 1.0)
+        .expect("headless wgpu renderer");
+    let rgba = renderer.paint_host_to_rgba8(host).expect("wgpu frame");
+    let png = crate::encode_rgba8_to_png(&rgba, W as u32, H as u32).expect("encode png");
+    std::fs::write(folder.join(format!("{name}.png")), png).unwrap();
 }
 
 fn pick(host: &mut WidgetHostNative, index: usize) {

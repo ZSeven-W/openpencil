@@ -1,6 +1,8 @@
 //! Scene Template Center chrome painting, split from geometry to keep both
 //! compact. The cards themselves live in `scene_template_card_paint.rs`.
 
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Badge, BadgeVariant, Separator};
 use op_editor_core::SceneTemplateFocus;
 
 use super::asset_center_style_layout::STYLE_SECTION_HEADER_H;
@@ -19,7 +21,7 @@ use crate::widgets::button::paint_button_feedback_wash;
 use crate::widgets::prompt_center_panel::estimated_text_width;
 use crate::widgets::property_panel_text_input::paint_text_input_view;
 use crate::widgets::{draw_icon, Icon, PaintCx};
-use crate::{Color, Point2D, Rect, TextLayout};
+use crate::{Color, Density, Point2D, Rect, TextLayout};
 
 /// Corner radius of the gallery frame itself. Larger than a dropdown's
 /// because the shape is read at canvas scale, not at menu scale.
@@ -116,14 +118,21 @@ impl SceneTemplatePanel<'_> {
             &crate::widgets::button::tokens_from_theme(&self.theme),
         );
 
-        cx.backend.fill_rect(
+        let kit_theme = self
+            .theme
+            .to_jian_kit_theme(Density::from_editor(self.state), false);
+        let _ = paint_element_into(
+            cx.backend,
             Rect::xywh(
                 panel.origin.x,
                 panel.origin.y + self.header_height_for(panel),
                 panel.size.x,
                 1.0,
             ),
-            self.theme.border,
+            &kit_theme,
+            Separator::horizontal("scene-template-hdr-sep")
+                .length(panel.size.x.max(1.0))
+                .theme(kit_theme),
         );
     }
 
@@ -334,6 +343,17 @@ impl SceneTemplatePanel<'_> {
         // and one that painted itself differently would read as a different
         // kind of object standing in the control row.
         let radius = CHIP_RADIUS;
+        let kit_theme = self
+            .theme
+            .to_jian_kit_theme(Density::from_editor(self.state), false);
+        let _ = paint_element_into(
+            cx.backend,
+            chip,
+            &kit_theme,
+            Badge::new("scene-template-basis-chip", "")
+                .variant(BadgeVariant::Outline)
+                .theme(kit_theme),
+        );
         cx.backend
             .fill_round_rect(chip, radius, self.theme.secondary);
         cx.backend

@@ -26,7 +26,7 @@ impl WidgetHost {
             return None;
         }
         // Route canvas presses to preview when preview mode is active
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
             // Preview chrome paints over the presentation, so it gets the
             // press first — otherwise a tap on a switcher pill would fall

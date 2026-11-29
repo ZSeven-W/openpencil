@@ -4,7 +4,7 @@
 //! it, the test still paints every viewport and verifies that Skia produced
 //! non-empty pixels.
 
-#![cfg(all(feature = "gl-host", not(target_os = "windows")))]
+#![cfg(all(feature = "desktop-host", not(target_os = "windows")))]
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,8 +12,7 @@ use std::sync::Arc;
 use op_editor_core::agent_settings::{AgentSettingsTab, ImageGenField, SettingsFocus};
 use op_editor_core::missing_fonts::{MissingFontEntry, MissingFontsPrompt};
 use op_editor_core::size_class::size_class;
-use op_host_native::backend::{NativeBackend, NativeFrameBackend};
-use op_host_native::WidgetHostNative;
+use op_host_native::{encode_rgba8_to_png, WgpuDesktopRenderer, WidgetHostNative};
 
 const CAPTURES: [(&str, i32, i32, AgentSettingsTab); 7] = [
     ("compact.png", 390, 844, AgentSettingsTab::Agents),
@@ -82,38 +81,21 @@ fn paint_viewport(
     }
     host.mark_editor_state_dirty();
 
-    let mut backend = NativeBackend::with_dpi(1.0);
-    let mut surface = skia_safe::surfaces::raster_n32_premul((width, height))
-        .expect("allocate Agent Settings raster surface");
-    {
-        let mut frame = NativeFrameBackend::new(&mut backend, surface.canvas());
-        host.paint(&mut frame, width as f32, height as f32);
-    }
-
-    let stride = width as usize * 4;
-    let mut pixels = vec![0u8; stride * height as usize];
-    let info = skia_safe::ImageInfo::new(
-        (width, height),
-        skia_safe::ColorType::RGBA8888,
-        skia_safe::AlphaType::Premul,
-        None,
-    );
-    assert!(
-        surface.read_pixels(&info, &mut pixels, stride, (0, 0)),
-        "read {file_name} raster pixels"
-    );
+    let mut renderer = WgpuDesktopRenderer::new_headless(width as u32, height as u32, 1.0)
+        .expect("initialize Agent Settings wgpu renderer");
+    let pixels = renderer
+        .paint_host_to_rgba8(&mut host)
+        .expect("paint Agent Settings frame");
     assert!(
         pixels.chunks_exact(4).any(|pixel| pixel[3] != 0),
         "{file_name} must contain at least one non-transparent pixel"
     );
 
     if let Some(dir) = shot_dir {
-        let data = surface
-            .image_snapshot()
-            .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
+        let data = encode_rgba8_to_png(&pixels, width as u32, height as u32)
             .expect("encode Agent Settings PNG");
         let path = dir.join(file_name);
-        std::fs::write(&path, data.as_bytes()).expect("write Agent Settings PNG");
+        std::fs::write(&path, &data).expect("write Agent Settings PNG");
         eprintln!("Agent Settings shot written to {}", path.display());
     }
 }

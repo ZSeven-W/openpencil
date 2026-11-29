@@ -33,9 +33,13 @@
 //! contract tests.
 
 pub mod action;
+#[cfg(feature = "wgpu-backend")]
+pub mod ohos_a11y;
 
 #[cfg(all(target_os = "linux", target_env = "ohos"))]
 pub mod bindings;
+#[cfg(all(target_os = "linux", target_env = "ohos"))]
+pub mod bindings_a11y;
 #[cfg(all(target_os = "linux", target_env = "ohos", feature = "editor"))]
 pub mod bindings_editor;
 #[cfg(all(target_os = "linux", target_env = "ohos", feature = "editor"))]
@@ -59,6 +63,7 @@ pub mod xcomponent;
 pub use module::EngineCallbacks;
 
 pub use action::STATUS_CLOSING;
+pub use op_engine_ffi::MobileBackendKind;
 pub use op_engine_jni::{Dispatch, EngineThread, Registry};
 
 /// Whether the platform bars should use light-colored icons. Any failed read
@@ -196,11 +201,26 @@ mod contract_tests {
         "editorWheel",
         "keyModifiers",
         "setImeConduitAttached",
+        // --- Bidirectional UTF-16 TextInputClient + 7-platform A11y actions ---
+        "textForRange",
+        "textSelectedRange",
+        "textMarkedRange",
+        "textReplaceInRange",
+        "textDeleteSurrounding",
+        "textReplaceAndMark",
+        "textSetComposingRegion",
+        "textBoundsForRange",
+        "a11yDispatchAction",
+        "a11ySetPreferences",
+        "a11yFocusedNode",
+        "registerSceneTemplate",
+        "registerPreviewAsset",
     ];
 
     /// Every source file that may carry a `#[napi]` export.
     const SOURCES: &[&str] = &[
         include_str!("bindings.rs"),
+        include_str!("bindings_a11y.rs"),
         include_str!("bindings_editor.rs"),
         include_str!("bindings_input.rs"),
         include_str!("bindings_media.rs"),
@@ -270,7 +290,7 @@ mod contract_tests {
         assert_eq!(EXPORTED_NAMES[KOTLIN_DERIVED], "setXcomponentListener");
         assert_eq!(EXPORTED_NAMES[0], "create");
         assert_eq!(EXPORTED_NAMES[KOTLIN_DERIVED - 1], "editorLocaleCode");
-        assert_eq!(EXPORTED_NAMES.len(), 86);
+        assert_eq!(EXPORTED_NAMES.len(), 99);
     }
 
     #[test]
@@ -442,6 +462,7 @@ mod contract_tests {
         // A missing gate would drag napi/NDK symbols into the host build.
         for source in [
             include_str!("bindings.rs"),
+            include_str!("bindings_a11y.rs"),
             include_str!("bindings_editor.rs"),
             include_str!("bindings_input.rs"),
             include_str!("bindings_media.rs"),
@@ -468,5 +489,13 @@ mod contract_tests {
                 "`{name}` is exported but absent from the README API table"
             );
         }
+    }
+
+    #[test]
+    fn mobile_backend_seam_matches_compiled_feature_flag() {
+        assert_eq!(
+            crate::MobileBackendKind::active_compiled(),
+            crate::MobileBackendKind::Wgpu
+        );
     }
 }

@@ -1,9 +1,8 @@
 name: op-web-sdk bundle build + size gate
 
-# Builds the op-web-sdk WASM package (canvaskit feature), asserts 0 env.*
-# imports and gzip size <= 6 MiB (this viewer bundle's own measured tripwire —
-# 5 200 519 bytes + ~20% headroom), then uploads pkg/ as the `op-web-sdk-bundle`
-# artifact.  This is the CI counterpart of the local
+# Builds the op-web-sdk WASM package (default pure-Rust wgpu-backend), asserts
+# 0 env.* imports and gzip size <= 6.50 MiB, then uploads pkg/ as the
+# `op-web-sdk-bundle` artifact. This is the CI counterpart of the local
 # `crates/op-web-sdk/tools/build-wasm.sh` developer gate.
 #
 # Mirrors `wasm-bundle-build.yml` (op-host-web gate) verbatim except for the
@@ -16,11 +15,11 @@ name: op-web-sdk bundle build + size gate
 # Authoritative recipe mirrored from `crates/op-web-sdk/tools/build-wasm.sh`:
 #   prerequisites: cargo, wasm-bindgen, wasm-opt, node, gzip (NO wasm-pack, NO EMSDK)
 #   1. cargo build -p op-web-sdk --target wasm32-unknown-unknown
-#        --features canvaskit --release
+#        --release --config 'profile.release.opt-level="z"' --locked
 #   2. wasm-bindgen --target web --out-dir crates/op-web-sdk/pkg <target.wasm>
 #   3. assert 0 env.* imports (LinkError guard)
 #   4. wasm-opt -Oz with rustc-emitted WebAssembly feature flags, then
-#      gzip size <= ceiling (default 6291456 bytes = 6 MiB, overridable via
+#      gzip size <= ceiling (default 6815744 bytes = 6.50 MiB, overridable via
 #      OP_WEB_SDK_WASM_GZIP_LIMIT_BYTES)
 # The job calls the script directly — it is the single source of truth for the
 # gate logic.
@@ -97,8 +96,8 @@ jobs:
           gzip --version | head -n1
           wasm-bindgen --version
 
-      # Single source of truth: run the crate-local gate script verbatim.  It
-      # runs cargo build (canvaskit) -> wasm-bindgen --target web ->
+      # Single source of truth: run the crate-local gate script verbatim. It
+      # runs cargo build (default wgpu-backend) -> wasm-bindgen --target web ->
       # 0-env-import assert -> wasm-opt -Oz -> gzip size <= ceiling, and exits
       # non-zero on any breach.
       - name: Build + size-gate the op-web-sdk bundle

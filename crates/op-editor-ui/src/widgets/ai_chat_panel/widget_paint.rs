@@ -101,23 +101,35 @@ impl<'a> Widget for AIChatPlaceholder<'a> {
             // middle state to toggle into, and a control that toggles
             // nothing is what made the header read as a floating window's
             // title bar.
+            let _ = tokens;
             if self.touch_sheet {
-                jian_widgets::components::icon_button::IconButton {
-                    icon_paths: Icon::ChevronDown.paths(),
-                    hovered: self.header_hover == Some(ChatHeaderButton::ToggleCollapse),
-                    pressed: self.header_pressed == Some(ChatHeaderButton::ToggleCollapse),
-                    active: false,
-                    enabled: true,
-                    icon_size: 18.0,
-                    stroke_width: 1.4,
+                let collapse_rect = Rect {
+                    origin: Point2D::new(chevron_x, header_icon_y),
+                    size: Point2D::new(18.0, 18.0),
+                };
+                let hovered = self.header_hover == Some(ChatHeaderButton::ToggleCollapse);
+                let pressed = self.header_pressed == Some(ChatHeaderButton::ToggleCollapse);
+                if hovered || pressed {
+                    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+                        cx,
+                        &self.theme,
+                        collapse_rect,
+                        6.0,
+                        Some(chat_neutral_feedback_color(&self.theme, pressed)),
+                        None,
+                    );
                 }
-                .paint(
+                draw_icon(
                     cx.backend,
-                    Rect {
-                        origin: Point2D::new(chevron_x, header_icon_y),
-                        size: Point2D::new(18.0, 18.0),
+                    Icon::ChevronDown,
+                    collapse_rect.origin,
+                    18.0,
+                    if hovered || pressed {
+                        self.theme.foreground
+                    } else {
+                        self.theme.muted_foreground
                     },
-                    &tokens,
+                    1.4,
                 );
             }
             // --- New-chat "+" circular button (far right, 28px circle) ---
@@ -138,10 +150,14 @@ impl<'a> Widget for AIChatPlaceholder<'a> {
             } else {
                 self.theme.secondary
             };
-            cx.backend
-                .fill_round_rect(new_chat_rect, NEW_CHAT_R, new_chat_fill);
-            cx.backend
-                .stroke_round_rect(new_chat_rect, NEW_CHAT_R, self.theme.border, 1.0);
+            crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+                cx,
+                &self.theme,
+                new_chat_rect,
+                NEW_CHAT_R,
+                Some(new_chat_fill),
+                Some(self.theme.border),
+            );
             draw_icon(
                 cx.backend,
                 Icon::Plus,
@@ -160,22 +176,33 @@ impl<'a> Widget for AIChatPlaceholder<'a> {
             // the rail rather than the rail's own Agent tab.
             let maximize_x = right_edge - NEW_CHAT_D - MAXIMIZE_GAP - MAXIMIZE_W;
             if !self.column_pinned {
-                jian_widgets::components::icon_button::IconButton {
-                    icon_paths: self.maximize_icon().paths(),
-                    hovered: self.header_hover == Some(ChatHeaderButton::ToggleMaximize),
-                    pressed: self.header_pressed == Some(ChatHeaderButton::ToggleMaximize),
-                    active: false,
-                    enabled: true,
-                    icon_size: MAXIMIZE_W,
-                    stroke_width: 1.4,
+                let max_rect = Rect {
+                    origin: Point2D::new(maximize_x, header_icon_y),
+                    size: Point2D::new(MAXIMIZE_W, MAXIMIZE_W),
+                };
+                let hovered = self.header_hover == Some(ChatHeaderButton::ToggleMaximize);
+                let pressed = self.header_pressed == Some(ChatHeaderButton::ToggleMaximize);
+                if hovered || pressed {
+                    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+                        cx,
+                        &self.theme,
+                        max_rect,
+                        6.0,
+                        Some(chat_neutral_feedback_color(&self.theme, pressed)),
+                        None,
+                    );
                 }
-                .paint(
+                draw_icon(
                     cx.backend,
-                    Rect {
-                        origin: Point2D::new(maximize_x, header_icon_y),
-                        size: Point2D::new(MAXIMIZE_W, MAXIMIZE_W),
+                    self.maximize_icon(),
+                    max_rect.origin,
+                    MAXIMIZE_W,
+                    if hovered || pressed {
+                        self.theme.foreground
+                    } else {
+                        self.theme.muted_foreground
                     },
-                    &tokens,
+                    1.4,
                 );
             }
 

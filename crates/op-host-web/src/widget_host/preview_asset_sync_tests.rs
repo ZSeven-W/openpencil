@@ -1,6 +1,6 @@
 //! Web cache rebuild forwarding shares the native asset synchronization seam.
 
-#![cfg(all(test, feature = "canvaskit"))]
+#![cfg(all(test, feature = "web"))]
 
 use super::WidgetHost;
 use op_editor_core::EditorState;

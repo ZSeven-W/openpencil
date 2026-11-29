@@ -116,41 +116,7 @@ impl WidgetHostNative {
             return true;
         }
         if let Some(drag) = self.node_drag.take() {
-            self.canvas_drop_index = None;
-            // Drag ended — drop the transient smart-guide lines, then
-            // run the drop policy (auto-layout reorder / reparent).
-            self.refresh_layout_scene();
-            let before_scene = self.layout_scene.clone();
-            let release_overlay = (self.editor_state.selection_count() == 1)
-                .then(|| {
-                    drag.overlay_bounds
-                        .map(|bounds| (self.editor_state.selection.anchor.clone(), bounds))
-                })
-                .flatten();
-            let should_commit_drop = self
-                .editor_state
-                .editor_ui
-                .canvas_drop_indicator
-                .as_ref()
-                .map(|indicator| indicator.target.is_some())
-                .unwrap_or(false)
-                || self.editor_state.selection_count() != 1;
-            self.editor_state.editor_ui.active_guides.clear();
-            self.editor_state.editor_ui.canvas_drop_indicator = None;
-            if should_commit_drop {
-                let _ = self.commit_node_drag(&drag);
-            }
-            self.option_drag_source_ids.clear();
-            self.mark_dirty();
-            if should_commit_drop {
-                self.start_layout_transition_from_scene(before_scene);
-            } else {
-                self.refresh_layout_scene();
-                if let Some((node_id, bounds)) = release_overlay {
-                    self.start_layout_transition_from_bounds(&node_id, bounds);
-                }
-            }
-            self.mark_dirty();
+            self.finish_node_drag_release(drag);
             return true;
         }
         if self.code_selection_drag.take().is_some() {
@@ -293,41 +259,7 @@ impl WidgetHostNative {
             return true;
         }
         if let Some(drag) = self.node_drag.take() {
-            self.canvas_drop_index = None;
-            // Drag ended — drop the transient smart-guide lines, then
-            // run the drop policy (auto-layout reorder / reparent).
-            self.refresh_layout_scene();
-            let before_scene = self.layout_scene.clone();
-            let release_overlay = (self.editor_state.selection_count() == 1)
-                .then(|| {
-                    drag.overlay_bounds
-                        .map(|bounds| (self.editor_state.selection.anchor.clone(), bounds))
-                })
-                .flatten();
-            let should_commit_drop = self
-                .editor_state
-                .editor_ui
-                .canvas_drop_indicator
-                .as_ref()
-                .map(|indicator| indicator.target.is_some())
-                .unwrap_or(false)
-                || self.editor_state.selection_count() != 1;
-            self.editor_state.editor_ui.active_guides.clear();
-            self.editor_state.editor_ui.canvas_drop_indicator = None;
-            if should_commit_drop {
-                let _ = self.commit_node_drag(&drag);
-            }
-            self.option_drag_source_ids.clear();
-            self.mark_dirty();
-            if should_commit_drop {
-                self.start_layout_transition_from_scene(before_scene);
-            } else {
-                self.refresh_layout_scene();
-                if let Some((node_id, bounds)) = release_overlay {
-                    self.start_layout_transition_from_bounds(&node_id, bounds);
-                }
-            }
-            self.mark_dirty();
+            self.finish_node_drag_release(drag);
             return true;
         }
         if self.code_selection_drag.take().is_some() {

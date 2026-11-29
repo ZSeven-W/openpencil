@@ -21,7 +21,7 @@
 use op_editor_ui::layout_scene::{Effect, SceneNode};
 use op_editor_ui::{Point2D, Rect};
 
-use crate::export::{paint_node, render_raster_bytes, ExportError, RasterFormat};
+use crate::export::{render_nodes_raster_bytes, ExportError, RasterFormat};
 
 /// Fallback rasters render at 2x.
 ///
@@ -42,9 +42,13 @@ pub fn render(node: &SceneNode) -> Result<Option<(Vec<u8>, Rect)>, ExportError> 
     let Some(doc_rect) = raster_rect(node) else {
         return Ok(None);
     };
-    let png = render_raster_bytes(doc_rect, RasterFormat::Png, FALLBACK_SCALE, 0.0, |canvas| {
-        paint_node(canvas, node);
-    })?;
+    let png = render_nodes_raster_bytes(
+        doc_rect,
+        std::slice::from_ref(node),
+        RasterFormat::Png,
+        FALLBACK_SCALE,
+        0.0,
+    )?;
     Ok(Some((png, doc_rect)))
 }
 

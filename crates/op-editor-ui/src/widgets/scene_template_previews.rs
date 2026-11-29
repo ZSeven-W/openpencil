@@ -50,7 +50,11 @@ macro_rules! preview {
             $name,
             ".jpg"
         );
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(
+            feature = "embedded-previews",
+            not(target_arch = "wasm32"),
+            not(target_env = "ohos")
+        ))]
         let bytes = Some(
             include_bytes!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
@@ -60,8 +64,12 @@ macro_rules! preview {
             ))
             .as_slice(),
         );
-        #[cfg(target_arch = "wasm32")]
-        let bytes = op_editor_core::web_assets::installed_bytes(ROUTE);
+        #[cfg(not(all(
+            feature = "embedded-previews",
+            not(target_arch = "wasm32"),
+            not(target_env = "ohos")
+        )))]
+        let bytes = crate::preview_assets::load_external_preview_bytes(ROUTE);
         Some(TemplatePreview {
             image_id: CACHE_ID_BASE + $offset,
             bytes,

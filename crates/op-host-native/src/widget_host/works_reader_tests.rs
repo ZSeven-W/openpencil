@@ -30,25 +30,19 @@ fn overlapping_boards_paint_the_selected_page_without_repositioning_the_document
         .workspace
         .open_for_reading(HomeFamily::ScreenshotTutorial, 1000);
     let original = serde_json::to_value(&host.editor_state().doc).unwrap();
+    let mut renderer = crate::WgpuDesktopRenderer::new_headless(W as u32, H as u32, 1.0)
+        .expect("headless wgpu renderer");
     for (index, expected) in [(0, (255, 0, 0)), (1, (0, 255, 0)), (2, (0, 0, 255))] {
         host.editor_state_mut()
             .editor_ui
             .workspace
             .select_board(index, 3);
         host.reader_page_changed(W, H);
-        let mut backend = crate::backend::NativeBackend::with_dpi(1.0);
-        let mut surface = skia_safe::surfaces::raster_n32_premul((W as i32, H as i32)).unwrap();
-        {
-            let mut frame = crate::backend::NativeFrameBackend::new(&mut backend, surface.canvas());
-            host.paint(&mut frame, W, H);
-        }
+        let rgba = renderer.paint_host_to_rgba8(&mut host).expect("wgpu frame");
         let p = center(layout(&host).stage);
-        let color = surface
-            .peek_pixels()
-            .unwrap()
-            .get_color((p.x as i32, p.y as i32));
+        let px = crate::sample_rgba8_pixel(&rgba, W as u32, p.x as u32, p.y as u32);
         assert_eq!(
-            (color.r(), color.g(), color.b()),
+            (px[0], px[1], px[2]),
             expected,
             "page {} paints its own pixels",
             index + 1
@@ -159,7 +153,8 @@ fn render_retained_tutorial_in_real_phone_reader_fit_and_detail_views() {
         .open_for_reading(HomeFamily::ScreenshotTutorial, 1000);
     host.frame_reader_board(W, H);
     let original = serde_json::to_value(&host.editor_state().doc).unwrap();
-    let mut backend = crate::backend::NativeBackend::with_dpi(1.0);
+    let mut renderer = crate::WgpuDesktopRenderer::new_headless(W as u32, H as u32, 1.0)
+        .expect("headless wgpu renderer");
     for name in ["fit", "detail", "panned", "restored"] {
         if matches!(name, "detail" | "restored") {
             let zoomed = host.reader_detail_zoomed(W, H);
@@ -177,32 +172,9 @@ fn render_retained_tutorial_in_real_phone_reader_fit_and_detail_views() {
             host.apply_cursor_move(p.x + 40.0, p.y + 180.0);
             host.apply_release_with_viewport(W, H);
         }
-        let mut surface = skia_safe::surfaces::raster_n32_premul((W as i32, H as i32)).unwrap();
-        for _ in 0..3 {
-            {
-                let mut frame =
-                    crate::backend::NativeFrameBackend::new(&mut backend, surface.canvas());
-                host.paint(&mut frame, W, H);
-            }
-            // Drive the same decode queue that the real native frame loop
-            // drains; a bare paint call deliberately only queues bitmap work.
-            use op_editor_ui::widgets::canvas_viewport_image as images;
-            for request in images::take_pending_decodes(usize::MAX) {
-                if let Some(bytes) = images::cached_bytes_for(request.id) {
-                    if let Some((image, edge)) =
-                        crate::backend::decode_raster_capped(&bytes, request.max_edge_px)
-                    {
-                        backend.install_raster_image(request.id, image, edge);
-                    }
-                }
-                images::mark_decode_done(request.id);
-            }
-        }
-        let bytes = surface
-            .image_snapshot()
-            .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-            .unwrap();
-        std::fs::write(output.join(format!("{name}.png")), bytes.as_bytes()).unwrap();
+        let rgba = renderer.paint_host_to_rgba8(&mut host).expect("wgpu frame");
+        let bytes = crate::encode_rgba8_to_png(&rgba, W as u32, H as u32).expect("encode png");
+        std::fs::write(output.join(format!("{name}.png")), bytes).unwrap();
     }
     assert_eq!(
         serde_json::to_value(&host.editor_state().doc).unwrap(),
@@ -278,10 +250,7 @@ fn tap(host: &mut WidgetHostNative, rect: Rect) {
 }
 
 fn paint_once(host: &mut WidgetHostNative) {
-    let mut backend = crate::backend::NativeBackend::with_dpi(1.0);
-    let mut surface =
-        skia_safe::surfaces::raster_n32_premul((W as i32, H as i32)).expect("raster surface");
-    let mut frame = crate::backend::NativeFrameBackend::new(&mut backend, surface.canvas());
+    let mut frame = jian_render::PainterSceneAdapter::new(W as u32, H as u32, 1.0);
     host.paint(&mut frame, W, H);
 }
 

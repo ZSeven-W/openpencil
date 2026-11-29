@@ -1,9 +1,10 @@
 //! Lottie JSON with outlined vector paint and sampled keyframes.
 //! Effects outside Lottie's shape model remain self-contained image assets.
 use super::MotionExportOptions;
-use crate::{paint_node, ExportError, RasterFormat};
+use crate::{encode_png_rgba8, with_default_wgpu_rasterizer, ExportError};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use jian_core::motion::Clip;
+use jian_render::JianTextEngine;
 use op_editor_core::motion_export::MotionExportBackground;
 use op_editor_ui::layout_scene::{LayoutScene, SceneNode};
 use op_motion_export::{FrameClock, MotionScene};
@@ -40,7 +41,7 @@ pub(super) fn encode(
         assets: Vec::new(),
         images: HashMap::new(),
         warnings: BTreeSet::new(),
-        native: op_host_native::NativeBackend::with_dpi(1.0),
+        text_engine: JianTextEngine::new(),
         clock,
         reduced: options.reduced_motion,
         time_ms: 0,
@@ -86,7 +87,7 @@ struct Builder<'a> {
     end: u64,
     assets: Vec<Value>,
     images: HashMap<Vec<u8>, String>,
-    native: op_host_native::NativeBackend,
+    text_engine: JianTextEngine,
     clock: FrameClock,
     reduced: bool,
     time_ms: u64,
@@ -332,7 +333,7 @@ impl Builder<'_> {
         }
         let node = &paint;
         let inner = if node.kind == NodeKind::Text {
-            text::markup(node, &mut self.native)
+            text::markup(node, &self.text_engine)
         } else if node.image_src.is_some()
             || node.fill_layers.len() > 1
             || matches!(
@@ -396,19 +397,18 @@ impl Builder<'_> {
     fn raster(&mut self, node: &SceneNode) -> Result<Value, ExportError> {
         self.warnings
             .insert(format!("Rasterized unsupported paint on {}", node.id));
-        let mut surface = crate::raster_surface(
-            self.scene.size,
-            self.scene.bounds,
-            self.scene.scale,
-            0.0,
-            true,
-            |canvas| {
-                op_editor_ui::shader_clock::with_sample_time(self.time_ms, || {
-                    paint_node(canvas, node)
-                })
-            },
-        )?;
-        let bytes = crate::encode_surface(&mut surface, RasterFormat::Png)?;
+        let frame = with_default_wgpu_rasterizer(|rasterizer| {
+            op_editor_ui::shader_clock::with_sample_time(self.time_ms, || {
+                rasterizer.render_nodes_rgba8_with_margin(
+                    std::slice::from_ref(node),
+                    self.scene.bounds,
+                    self.scene.scale,
+                    0.0,
+                    true,
+                )
+            })
+        })?;
+        let bytes = encode_png_rgba8(&frame.pixels, frame.width, frame.height)?;
         let id = if let Some(id) = self.images.get(&bytes) {
             id.clone()
         } else {

@@ -66,7 +66,7 @@ pub enum ExportError {
         width_px: i64,
         height_px: i64,
     },
-    /// Skia refused to allocate the offscreen raster surface.
+    /// The offscreen `wgpu` rasterizer failed to initialize or allocate a target.
     SurfaceAlloc,
     MotionReadback,
     EmptyMotionClip,
@@ -87,18 +87,17 @@ pub enum ExportError {
         format: &'static str,
         reason: String,
     },
-    /// Skia's encoder failed for the requested format ("PNG" / "JPEG" /
-    /// "WEBP").
+    /// The pure-Rust raster encoder failed for the requested format ("PNG" /
+    /// "JPEG" / "WEBP").
     Encode {
         format: &'static str,
     },
-    /// The selected build deliberately omits an optional encoder. Mobile
-    /// release archives omit WebP, so callers must not fall through to a
-    /// generic Skia encode failure.
+    /// The selected target platform omits an optional encoder (for example,
+    /// platform-gated MP4 video encoding).
     UnsupportedFormat {
         format: &'static str,
     },
-    /// Skia's PDF backend closed the document without emitting any bytes.
+    /// The `krilla` PDF backend finished the document without emitting any bytes.
     PdfEncoderEmpty,
     /// A multi-node PDF export was asked for an empty id list.
     NoNodeIdsRequested,

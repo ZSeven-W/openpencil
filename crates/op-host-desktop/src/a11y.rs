@@ -10,8 +10,7 @@
 //! The desktop windowing crate is `casement` (a winit fork), imported as
 //! `winit` via `package = "casement"`. `accesskit_winit` hard-depends on
 //! the *upstream* `winit` crate, which would pull a second, incompatible
-//! winit into the build — the same reason `glutin-winit` is rejected
-//! (see the Cargo.toml comments). Instead this uses the platform
+//! winit into the build (see the Cargo.toml comments). Instead this uses the platform
 //! subclassing adapters keyed off the raw window handle, which depend
 //! only on `accesskit` + `raw-window-handle`:
 //!
@@ -332,6 +331,13 @@ fn cache_and_build(build: impl FnOnce() -> TreeUpdate, tree: &SharedTree) -> Tre
         *cached = Some(update.clone());
     }
     update
+}
+
+/// Compiled `jian-a11y` desktop backend identifier (`accesskit_macos`,
+/// `accesskit_windows`, or `accesskit_unix`) for runtime diagnostics.
+#[allow(dead_code)]
+pub(crate) fn jian_a11y_desktop_backend_name() -> &'static str {
+    jian_a11y::DesktopBridge::compiled_backend_name()
 }
 
 #[cfg(test)]

@@ -13,12 +13,11 @@ jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema" }
 # jian-core ships the taffy-backed `LayoutEngine` — the canonical
 # flex solver for `.op` files.
 jian-core = { path = "../../vendor/jian/crates/jian-core" }
-# jian-skia ships `SkiaMeasure` — a real skia paragraph-shaper
-# `MeasureBackend` plugged into the layout engine. Optional: the native +
-# web-skia builds enable it (`skia-measure`, default); the CanvasKit web build
-# turns it off so no skia-safe / jian-skia is linked (falls back to
-# jian-core's estimate backend — see adapter.rs::make_measure_backend).
-jian-skia = { path = "../../vendor/jian/crates/jian-skia", features = ["textlayout"], optional = true }
+# jian-text ships `JianMeasure` — the pure-Rust (`parley` + `fontique` +
+# `skrifa`) `MeasureBackend` used for flex layout text measurement.
+# `default-features = false` omits glyph rasterization (`zeno`/`png`),
+# keeping the measurement path wasm32-clean and free of Skia/C++ deps.
+jian-text = { path = "../../vendor/jian/crates/jian-text", default-features = false, optional = true }
 # The canonical render scene this crate builds INTO (`LayoutScene` +
 # scene types) lives in jian-scene; scene_vars + the render-backend facade
 # (Color/Point2D/Rect/ImageAdjustments) come from op-editor-core.
@@ -39,7 +38,7 @@ serde_stacker = { workspace = true }
 op-html = { path = "../op-html" }
 
 [features]
-# Real skia text measurement (native + web-skia). Off → jian-core estimate
-# backend, so the CanvasKit web build links no skia-safe.
-default = ["skia-measure"]
-skia-measure = ["dep:jian-skia"]
+# Pure-Rust `jian-text` text measurement (`JianTextMeasure` + `JianTextMeasureFactory`).
+# Off → jian-core estimate backend for lightweight heuristic-only callers.
+default = ["jian-text-measure"]
+jian-text-measure = ["dep:jian-text"]

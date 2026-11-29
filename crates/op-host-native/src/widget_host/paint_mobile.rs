@@ -2,7 +2,6 @@
 //! split out of `paint.rs` for the 800-line ceiling.
 
 use crate::widget_host::WidgetHostNative;
-use crate::NativeFrameBackend;
 use op_editor_ui::widgets::editor_state_ext::theme_for;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use op_editor_ui::widgets::{PaintCx, Widget};
@@ -11,7 +10,7 @@ use op_editor_ui::{Point2D, Rect, RenderBackend};
 impl WidgetHostNative {
     pub(in crate::widget_host) fn paint_mobile_chrome(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
         viewport_height: f32,
     ) {
@@ -127,7 +126,7 @@ impl WidgetHostNative {
     /// FFI hosts ever open it; on desktop the state stays closed.
     pub(in crate::widget_host) fn paint_save_name_dialog(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
         viewport_height: f32,
     ) {
@@ -145,9 +144,7 @@ impl WidgetHostNative {
             viewport_width,
             canvas_geometry::touch_app_bar_height(&self.editor_state),
         );
-        let mut cx = PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = PaintCx { backend: frame };
         dialog.paint(&mut cx, &self.editor_state.editor_ui, self.now_ms);
     }
 
@@ -156,7 +153,7 @@ impl WidgetHostNative {
     /// surrounding editor readable; phone sheets get a restrained scrim.
     pub(in crate::widget_host) fn paint_mobile_sheet_scrim(
         &self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
         viewport_height: f32,
     ) {
@@ -231,7 +228,7 @@ impl WidgetHostNative {
     /// Mobile Layers sheet: the rail content + the shared sheet chrome.
     pub(in crate::widget_host) fn paint_mobile_layers_sheet(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_width: f32,
         viewport_height: f32,
     ) {
@@ -252,9 +249,7 @@ impl WidgetHostNative {
         }
         self.paint_left_rail(frame, viewport_width, viewport_height);
         frame.restore();
-        let mut cx = PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = PaintCx { backend: frame };
         op_editor_ui::widgets::mobile_chrome::paint_sheet_header(
             &mut cx,
             &theme,

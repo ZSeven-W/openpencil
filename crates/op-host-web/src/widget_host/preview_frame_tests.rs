@@ -4,7 +4,7 @@
 //! the web host used to scroll the device frame without ever publishing it
 //! to the session, so `$scroll` bindings under the framed root never moved.
 
-#![cfg(all(test, feature = "canvaskit"))]
+#![cfg(all(test, feature = "web"))]
 
 use super::WidgetHost;
 use op_editor_core::{EditorState, PreviewDeviceKind};

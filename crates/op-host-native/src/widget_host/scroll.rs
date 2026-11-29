@@ -43,51 +43,18 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        use op_editor_ui::widgets::AIChatPlaceholder;
-        if self.editor_state.chat.messages.is_empty() {
-            return false;
-        }
-        let point = Point2D::new(x, y);
-        let Some(chat_rect) = self.ai_chat_rect(viewport_width, viewport_height) else {
+        let chat_rect = self.ai_chat_rect(viewport_width, viewport_height);
+        let Some(dirty) = scroll_flow::scroll_chat_transcript(
+            &mut self.editor_state,
+            chat_rect,
+            self.chat_panel_owner,
+            self.now_ms,
+            Point2D::new(x, y),
+            delta,
+        ) else {
             return false;
         };
-        let (body, max) = {
-            // Owner-stamp: `transcript_scroll_max` resolves the cache, so a
-            // rebuild here tags the slot with this host's owner (not UNOWNED),
-            // keeping the cursor hint consistent across wheel + paint.
-            let panel = AIChatPlaceholder::from_editor_at(&self.editor_state, self.now_ms)
-                .owned_by(self.chat_panel_owner);
-            (
-                panel.body_rect(chat_rect),
-                panel.transcript_scroll_max(chat_rect),
-            )
-        };
-        if !(body).contains(point) {
-            return false;
-        }
-        let chat = &mut self.editor_state.chat;
-        // Nothing overflows — swallow so the canvas doesn't zoom under the
-        // panel, and keep the view pinned to the bottom.
-        if max <= 0.0 {
-            if !chat.transcript_pinned || chat.transcript_scroll.offset != 0.0 {
-                chat.transcript_pinned = true;
-                chat.transcript_scroll.offset = 0.0;
-                self.mark_dirty();
-            }
-            return true;
-        }
-        let cur = if chat.transcript_pinned {
-            max
-        } else {
-            chat.transcript_scroll.offset.clamp(0.0, max)
-        };
-        let next = (cur - delta).clamp(0.0, max);
-        let pinned = next >= max - 0.5;
-        if (next - chat.transcript_scroll.offset).abs() > f32::EPSILON
-            || chat.transcript_pinned != pinned
-        {
-            chat.transcript_scroll.offset = next;
-            chat.transcript_pinned = pinned;
+        if dirty {
             self.mark_dirty();
         }
         true

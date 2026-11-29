@@ -13,6 +13,7 @@
 //! is how a control ends up half a pixel from where it looks.
 
 use crate::theme::Theme;
+use crate::widgets::button::{kit_theme, paint_kit_surface};
 use crate::widgets::panel_control_metrics::{
     control_fill, mix, CHIP_LABEL_SIZE, CHIP_PAD_X, CHIP_RADIUS, SEGMENT_MIN_W, SEGMENT_TRACK_PAD,
 };
@@ -20,6 +21,7 @@ use crate::widgets::prompt_center_panel::estimated_text_width;
 use crate::widgets::text_metrics::{fit_chrome, measure_chrome};
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
+use jian_kit::{SegmentItem, SegmentedControl};
 
 /// Track width for a segmented control of `count` segments each `segment_w`
 /// wide. Segments are seam to seam — the track's padding is the only gap.
@@ -75,13 +77,25 @@ pub(crate) struct SegmentState {
     pub(crate) pressed: bool,
 }
 
-/// Paint a segmented control: a low-contrast trough with one filled segment.
-///
-/// The contrast relationship is the whole control. The trough sits *below*
-/// the panel surface so the group reads as inset; the selected segment sits
-/// clearly above it. An unselected segment paints no fill at all — giving it
-/// one would put three surfaces in a control whose entire job is to say
-/// which of two things you are looking at.
+/// Build a retained [`jian_kit::SegmentedControl`] styled from an OpenPencil [`Theme`].
+#[allow(dead_code)]
+pub(crate) fn build_kit_segmented_control(
+    id: &'static str,
+    accessible_label: &str,
+    labels: &[&str],
+    selected_index: usize,
+    theme: &Theme,
+) -> SegmentedControl {
+    let items = labels
+        .iter()
+        .enumerate()
+        .map(|(idx, lbl)| SegmentItem::new(format!("{id}-{idx}"), *lbl))
+        .collect();
+    SegmentedControl::new(id, accessible_label, items, selected_index).theme(kit_theme(theme))
+}
+
+/// Paint a segmented control through `jian-kit`'s `paint_element_into` bridge:
+/// a low-contrast trough with one filled segment.
 pub(crate) fn paint_segmented_control(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
@@ -89,27 +103,39 @@ pub(crate) fn paint_segmented_control(
     labels: &[&str],
     states: &[SegmentState],
 ) {
-    cx.backend
-        .fill_round_rect(track, track.size.y / 2.0, track_color(theme));
+    paint_kit_surface(
+        cx.backend,
+        theme,
+        track,
+        track.size.y / 2.0,
+        Some(track_color(theme)),
+        None,
+    );
     for ((rect, label), state) in segment_rects(track, labels.len())
         .into_iter()
         .zip(labels.iter())
         .zip(states.iter())
     {
         let color = if state.selected {
-            cx.backend.fill_round_rect(
+            paint_kit_surface(
+                cx.backend,
+                theme,
                 rect,
                 CHIP_RADIUS,
-                control_fill(theme.primary, state.hovered, state.pressed),
+                Some(control_fill(theme.primary, state.hovered, state.pressed)),
+                None,
             );
             theme.primary_foreground
         } else {
             if state.hovered || state.pressed {
-                // A wash rather than a surface: the unselected segment is
-                // still part of the trough, and filling it would make the
-                // control look like both segments were on.
-                cx.backend
-                    .fill_round_rect(rect, CHIP_RADIUS, theme.button_hover);
+                paint_kit_surface(
+                    cx.backend,
+                    theme,
+                    rect,
+                    CHIP_RADIUS,
+                    Some(theme.button_hover),
+                    None,
+                );
             }
             theme.muted_foreground
         };
@@ -118,21 +144,11 @@ pub(crate) fn paint_segmented_control(
 }
 
 /// The trough behind a segmented control.
-///
-/// Derived from `muted` rather than named as its own token because it must
-/// track the theme: a fixed grey that reads as "inset" on the dark popover
-/// reads as "a box someone drew" on the light one.
 fn track_color(theme: &Theme) -> Color {
     mix(theme.muted, theme.background, 0.35)
 }
 
-/// A filter/action chip. `selected` fills it in the accent colour; the rest
-/// paint as a neutral surface with a hairline.
-///
-/// The hairline is what the old chips were missing. A filled `muted` pill on
-/// a `popover` surface differs from its background by a few percent, so a
-/// row of them read as text with a faint smudge behind it rather than as a
-/// row of controls; the border is what turns each one back into an object.
+/// A filter/action chip painted via `jian-kit`'s `paint_element_into` bridge.
 pub(crate) fn paint_panel_chip(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
@@ -141,20 +157,24 @@ pub(crate) fn paint_panel_chip(
     state: SegmentState,
 ) {
     let color = if state.selected {
-        cx.backend.fill_round_rect(
+        paint_kit_surface(
+            cx.backend,
+            theme,
             rect,
             CHIP_RADIUS,
-            control_fill(theme.primary, state.hovered, state.pressed),
+            Some(control_fill(theme.primary, state.hovered, state.pressed)),
+            None,
         );
         theme.primary_foreground
     } else {
-        cx.backend.fill_round_rect(
+        paint_kit_surface(
+            cx.backend,
+            theme,
             rect,
             CHIP_RADIUS,
-            control_fill(theme.secondary, state.hovered, state.pressed),
+            Some(control_fill(theme.secondary, state.hovered, state.pressed)),
+            Some((theme.border, 1.0)),
         );
-        cx.backend
-            .stroke_round_rect(rect, CHIP_RADIUS, theme.border, 1.0);
         if state.hovered || state.pressed {
             theme.foreground
         } else {
@@ -165,10 +185,6 @@ pub(crate) fn paint_panel_chip(
 }
 
 /// Everything a labelled button needs beyond the theme it paints against.
-///
-/// One struct rather than six positional arguments: the two painters differ
-/// only in weight, and a caller that swapped `hovered` and `pressed` between
-/// them would compile and be wrong in a way nobody sees until they press.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ButtonSpec<'a> {
     pub(crate) rect: Rect,
@@ -179,17 +195,15 @@ pub(crate) struct ButtonSpec<'a> {
     pub(crate) pressed: bool,
 }
 
-/// A filled button carrying the panel's accent — the generate button, and a
-/// card's primary action.
-///
-/// It rides the same [`control_fill`] ladder the segmented control's
-/// selection does, which is the point: "the accent surface you can press"
-/// is one thing in this panel, whatever shape it is cut to.
+/// A filled button carrying the panel's accent, painted via `jian-kit`.
 pub(crate) fn paint_accent_button(cx: &mut PaintCx<'_>, theme: &Theme, spec: ButtonSpec<'_>) {
-    cx.backend.fill_round_rect(
+    paint_kit_surface(
+        cx.backend,
+        theme,
         spec.rect,
         spec.radius,
-        control_fill(theme.primary, spec.hovered, spec.pressed),
+        Some(control_fill(theme.primary, spec.hovered, spec.pressed)),
+        None,
     );
     paint_label(
         cx,
@@ -200,16 +214,16 @@ pub(crate) fn paint_accent_button(cx: &mut PaintCx<'_>, theme: &Theme, spec: But
     );
 }
 
-/// A bordered neutral button — the secondary half of a pair, weighted below
-/// [`paint_accent_button`] so the primary reads as the default.
+/// A bordered neutral button, painted via `jian-kit`.
 pub(crate) fn paint_neutral_button(cx: &mut PaintCx<'_>, theme: &Theme, spec: ButtonSpec<'_>) {
-    cx.backend.fill_round_rect(
+    paint_kit_surface(
+        cx.backend,
+        theme,
         spec.rect,
         spec.radius,
-        control_fill(theme.card, spec.hovered, spec.pressed),
+        Some(control_fill(theme.card, spec.hovered, spec.pressed)),
+        Some((theme.border, 1.0)),
     );
-    cx.backend
-        .stroke_round_rect(spec.rect, spec.radius, theme.border, 1.0);
     paint_label(cx, spec.rect, spec.label, spec.label_size, theme.foreground);
 }
 

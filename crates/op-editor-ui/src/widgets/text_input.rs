@@ -3,6 +3,10 @@
 use super::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Color, Point2D, Rect, RenderBackend, TextLayout};
 use jian_core::text_input::TextInputState;
+use jian_kit::{
+    paint_element_with_app, Density as KitDensity, Input, InputState, Theme as KitTheme,
+};
+use jian_ui::App;
 use jian_widgets::components::text_area::TextArea;
 use jian_widgets::components::text_input::TextInputView;
 use jian_widgets::Tokens;
@@ -56,6 +60,22 @@ impl Widget for TextInputWidget {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        if !self.focused && self.state.composition().is_none() {
+            let mut kt = KitTheme::dark(KitDensity::Compact);
+            kt.surface = self.tokens.input;
+            kt.border = self.tokens.border;
+            kt.text_primary = self.tokens.foreground;
+            kt.text_muted = self.tokens.muted_foreground;
+            kt.focus_ring = self.tokens.ring;
+            kt.radius_sm = self.tokens.radius;
+            let mut app = App::new();
+            let input_state = app.new_entity(|_| {
+                InputState::new(self.state.text()).with_placeholder(&self.placeholder)
+            });
+            let el = Input::new("op-text-input", input_state).theme(kt);
+            let _ = paint_element_with_app(cx.backend, rect, &kt, &mut app, el);
+            return;
+        }
         let view = TextInputView {
             state: &self.state,
             placeholder: &self.placeholder,

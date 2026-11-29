@@ -188,3 +188,64 @@ pub fn color_target(t: op_editor_core::ColorTarget) -> op_editor_core::ui_draft:
         }
     }
 }
+
+/// Preparation state returned by [`prepare_property_dispatch`] before the host
+/// enters the instance-write scope.
+pub enum PropertyDispatchPrep {
+    /// Handled as an instance/component lifecycle action (caller refits page
+    /// when `page_switched` is true and marks dirty).
+    InstanceLifecycle { page_switched: bool },
+    /// Ready to enter the instance-write scope and run `apply_property_action`.
+    Ready {
+        document_before: Option<Box<op_editor_core::history::EditorSnapshot>>,
+        sizing_axis_horizontal: Option<bool>,
+    },
+}
+
+/// Run the shared pre-dispatch steps (history snapshot, instance lifecycle
+/// fast-path, and sizing-axis classification) for a [`PropertyPanelAction`].
+pub fn prepare_property_dispatch(
+    state: &mut EditorState,
+    action: &crate::widgets::PropertyPanelAction,
+) -> PropertyDispatchPrep {
+    use crate::widgets::property_panel_dispatch as dispatch;
+    use crate::widgets::PropertyPanelAction as A;
+    let document_before =
+        dispatch::updates_document(action).then(|| Box::new(state.snapshot_for_history()));
+    if let dispatch::InstanceLifecycleOutcome::Handled {
+        page_switched,
+        select,
+    } = dispatch::apply_instance_lifecycle_action(state, action)
+    {
+        if let Some(master) = select {
+            state.set_single_selection(master);
+        }
+        return PropertyDispatchPrep::InstanceLifecycle { page_switched };
+    }
+    let sizing_axis_horizontal = match action {
+        A::ToggleSizeFillWidth | A::ToggleSizeHugWidth => Some(true),
+        A::ToggleSizeFillHeight | A::ToggleSizeHugHeight => Some(false),
+        _ => None,
+    };
+    PropertyDispatchPrep::Ready {
+        document_before,
+        sizing_axis_horizontal,
+    }
+}
+
+/// Close an optional instance-write redirect scope and push a history entry
+/// when the routed document actually changed.
+pub fn finish_property_dispatch(
+    state: &mut EditorState,
+    instance_scope: Option<op_editor_core::InstanceWriteScope>,
+    document_before: Option<Box<op_editor_core::history::EditorSnapshot>>,
+) {
+    if let Some(scope) = instance_scope {
+        state.finish_instance_write(scope);
+    }
+    if let Some(before) = document_before {
+        if state.snapshot_for_history() != *before {
+            state.history_push_past(*before);
+        }
+    }
+}

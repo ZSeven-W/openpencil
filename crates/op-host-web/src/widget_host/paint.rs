@@ -63,7 +63,7 @@ impl WidgetHost {
         // and `reconcile` is what actually swaps the mounted screen. Doing
         // it here means a switched screen paints this same frame instead of
         // one frame late — and without it a pill tap looks like a no-op.
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         if self.preview.is_some() {
             // The viewport arrives as a paint parameter on this host, so a
             // resize has no event of its own. Rebuild the cached device
@@ -85,7 +85,7 @@ impl WidgetHost {
                 self.recompute_device_frame(viewport_width, viewport_height);
             }
         }
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         {
             // Track M-1: finalize a finished canvas ↔ device-frame merge
             // animation BEFORE anything below reads `self.preview` /
@@ -195,7 +195,7 @@ impl WidgetHost {
 
         // Frame the slideshow board BEFORE the canvas painting so the camera
         // is ready.
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         if self.preview_slideshow_active() {
             self.frame_slideshow_board((viewport_width, viewport_height));
         }
@@ -311,7 +311,7 @@ impl WidgetHost {
         };
         if canvas_w > 0.0 && canvas_h > 0.0 {
             // Check if preview mode is active and we have a session
-            #[cfg(feature = "canvaskit")]
+            #[cfg(feature = "web")]
             if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
                 // PREVIEW PAINT path. Clear first: neither presentation
                 // necessarily covers the whole canvas rect, and the previous
@@ -369,7 +369,7 @@ impl WidgetHost {
                 canvas.paint(&mut cx, canvas_rect);
             }
 
-            #[cfg(not(feature = "canvaskit"))]
+            #[cfg(not(feature = "web"))]
             {
                 // NORMAL PAINT path (non-canvaskit build)
                 // Mid layout transition and/or at the timeline playhead.
@@ -626,7 +626,7 @@ impl WidgetHost {
         // only the former is why switching screens rendered as one or two
         // discrete jumps, leaving a half-composited nav strip on screen
         // until the next poll repainted over it.
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         {
             let mode_animating = self
                 .preview_mode_transition
@@ -646,24 +646,4 @@ impl WidgetHost {
             }
         }
     }
-}
-
-/// Paint one isolated motion-export scene node through the widget facade.
-/// Lives inside `widget_host` so `op_editor_ui::widgets` stays behind the
-/// Step 1b §1.4 widget boundary (`tools/check-widget-boundary.sh`).
-#[cfg(all(feature = "canvaskit", target_arch = "wasm32"))]
-pub(crate) fn paint_motion_export_node(
-    backend: &mut dyn RenderBackend,
-    root: &op_editor_ui::layout_scene::SceneNode,
-    shader_time: u64,
-) {
-    op_editor_ui::shader_clock::with_sample_time(shader_time, || {
-        op_editor_ui::widgets::canvas_viewport_paint::paint_node(
-            &mut PaintCx { backend },
-            root,
-            Point2D::ZERO,
-            1.0,
-            Rect::xywh(-1.0e15, -1.0e15, 2.0e15, 2.0e15),
-        );
-    });
 }

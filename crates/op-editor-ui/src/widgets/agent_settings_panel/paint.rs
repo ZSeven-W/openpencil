@@ -111,12 +111,24 @@ fn paint_panel(cx: &mut PaintCx<'_>, panel: Rect, args: PanelPaintArgs<'_>) {
     match layout.kind {
         AgentSettingsSurfaceKind::Compact => cx.backend.fill_rect(panel, theme.card),
         AgentSettingsSurfaceKind::Medium | AgentSettingsSurfaceKind::Expanded => {
-            cx.backend.fill_round_rect(panel, 20.0, theme.card);
-            cx.backend.stroke_round_rect(panel, 20.0, theme.border, 1.0);
+            crate::widgets::agent_settings_form_actions::paint_settings_kit_box(
+                cx,
+                theme,
+                panel,
+                20.0,
+                Some(theme.card),
+                Some(theme.border),
+            );
         }
         AgentSettingsSurfaceKind::Desktop => {
-            cx.backend.fill_round_rect(panel, 18.0, theme.card);
-            cx.backend.stroke_round_rect(panel, 18.0, theme.border, 1.0);
+            crate::widgets::agent_settings_form_actions::paint_settings_kit_box(
+                cx,
+                theme,
+                panel,
+                18.0,
+                Some(theme.card),
+                Some(theme.border),
+            );
         }
     }
     if layout.kind != AgentSettingsSurfaceKind::Desktop {

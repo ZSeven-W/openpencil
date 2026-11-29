@@ -16,7 +16,7 @@
 //! both on disk and indexed but not live this session. A `String` could not
 //! express that difference.
 //!
-//! The message-carrying variants adapt `std::io` and `jian-skia`, neither of
+//! The message-carrying variants adapt `std::io` and `jian-text`, neither of
 //! which this pass owns, with `e.to_string()`.
 
 use std::fmt;
@@ -28,7 +28,7 @@ pub(crate) enum FontStoreError {
     /// The file is over [`MAX_FONT_BYTES`]. Refused before anything touches
     /// disk or the process-global registry.
     TooLarge { bytes: usize },
-    /// `jian-skia` could not parse the bytes as a font, so no family / style /
+    /// `jian-text` could not parse the bytes as a font, so no family / style /
     /// weight key exists to store the file under.
     NotAFontFile,
     /// The `<config>/fonts/` directory could not be created.

@@ -1,54 +1,35 @@
 # Rust Shell
 
-Native + web editor chrome implemented in Rust against jian-skia. This is the **canonical** OpenPencil implementation — the original TypeScript editor (`apps/web`, `apps/desktop`, `apps/cli`, `pen-*`) has been **retired**, so the Rust shell is the product, not a parity port. `// ported from pen-*` comments below name the retired TS as historical origin; that code lives only in git history now.
+Native + web editor chrome implemented in pure Rust on **`wgpu` + `jian-render` + `jian-text` + `jian-ui` + `jian-kit` + `jian-a11y`** (zero Skia, zero CanvasKit, zero legacy GL/glutin). This is the **canonical** OpenPencil implementation — the original TypeScript editor (`apps/web`, `apps/desktop`, `apps/cli`, `pen-*`) has been **retired**, so the Rust shell is the product, not a parity port. `// ported from pen-*` comments below name the retired TS as historical origin; that code lives only in git history now.
 
 ## Crate layout
 
-> **Phase 7.3 reorg — read before trusting paths below.** The old
-> `openpencil-shell-*` crates were dissolved/renamed; deeper sections in this doc
-> may still cite pre-reorg paths. Map them: `openpencil-shell-native` →
-> **`op-host-native`**, `openpencil-shell-web` → **`op-host-web`**,
-> `openpencil-desktop` → **`op-host-desktop`**. `openpencil-shell-core` was
-> **split**, not just renamed: widgets / Document / `RenderBackend` →
-> **`op-editor-ui`**, the MCP wire layer → **`op-mcp`** (flat `op-mcp/src/*.rs`,
-> no `mcp/` subdir). The `wasm-libc-shim` + `vendor/skia-safe-op` wasm-skia fork
-> are **retired** — the browser renders through the official CanvasKit skia WASM
-> (loaded separately), so the Rust wasm bundle is pure logic; the **"Web runner"
-> section below is stale** (it describes the old wasm32 skia-raster + EMSDK path).
->
-> **2026-07 dedupe + split campaign (`839f474a..d2d8104c`) — second stale-path
-> layer.** Three structural changes ripple through the sections below. (1) The
-> canonical editor state is `EditorState` in **`op-editor-core/src/state.rs`**;
-> there is no `document/` directory in any crate, so every `shell-core/src/document/*.rs`
-> path in the "Document model", pen-tool, colour-picker, and hot-path sections
-> names a file that no longer exists — the behaviour they describe is still
-> accurate, the paths are not. (2) The native↔web `widget_host` fork is
-> **single-sourced** — see "Shared host logic" below for where the real logic
-> lives. (3) The 800-line cap now holds **workspace-wide with zero violations**,
-> so nearly every module named below is a spine plus sibling files; a path that
-> resolves to a directory instead of a single file is the split, not a rename.
+> **Program I + Program II pure-Rust cutover — read before trusting legacy paths below.**
+> (1) All C++ Skia (`skia-safe` / `skia-bindings` / `jian-skia`), CanvasKit (`assets/canvaskit`, `--features canvaskit`), `glutin`/`glow`, and `softbuffer` paths have been **completely removed**. Rendering across desktop, mobile (iOS/Android/HarmonyOS), headless export, and browser (`wasm32` WebGPU + WebGL2) runs on `wgpu` + `jian-gpu` + `jian-render` + `jian-text` (`parley`/`swash`/`fontique`/`skrifa`), with pure-Rust export via `krilla` (vector PDF + `@2x` wgpu effect fallback), `zenwebp` (lossy VP8 + lossless VP8L), `png`, and `jpeg-encoder`.
+> (2) `vendor/jian/` now also provides the GPUI-style UI framework (**`jian-ui`** + `OpDslView`), 25-component library (**`jian-kit`** with WCAG AAA `Theme` & `Density`), and **`jian-gallery`** 2.0, wired into `op-editor-ui::kit_panels`.
+> (3) Historical Phase 7.3 / 2026-07 notes: `openpencil-shell-native` → **`op-host-native`**, `openpencil-shell-web` → **`op-host-web`**, `openpencil-desktop` → **`op-host-desktop`**, `openpencil-shell-core` → **`op-editor-ui`** + **`op-mcp`**. The canonical editor state is `EditorState` in **`op-editor-core/src/state.rs`** (no `document/` directory). The 800-line cap holds **workspace-wide with zero violations**.
 
 ```
 crates/
-├── op-editor-ui/         Platform-free widgets + RenderBackend facade (wasm32-clean); re-exports the render scene from jian-scene + scene_vars from op-editor-core
+├── op-editor-ui/         Platform-free widgets + RenderBackend facade + `kit_panels` (`jian-ui` + `jian-kit`, wasm32-clean); re-exports `jian-scene` + `scene_vars`
 ├── op-editor-core/       Canonical `.op` (PenDocument) editor state + EditorCommand + scene_vars (design-variable resolution)
 ├── op-editor-host-core/  Transport-free host state machines shared by all hosts
 ├── op-collab/            Open, transport-free collaboration protocol + canonical hash + exact document apply (wasm32-clean)
 ├── op-collab-host/       Host-agnostic collaboration session runtime (`CollabRuntime` + `CollabHost`); desktop and the serve-web daemon both drive it
 ├── op-hosted-models/     Verified Hosted account/catalog/transport shared by desktop, daemon and mobile; hosts poll catalogs and reject stale session output
-├── op-host-native/       Native host lib: WidgetHostNative + skia-safe GL backend (desktop + mobile)
-├── op-engine-ffi/        Player C ABI: embed the canvas in iOS / Android shells (metal / gl / raster surfaces)
+├── op-host-native/       Native host lib: WidgetHostNative + pure-Rust `wgpu` (`WgpuDesktopRenderer`) backend (desktop + mobile)
+├── op-engine-ffi/        Player C ABI: embed the pure-Rust `wgpu` engine in iOS / Android / HarmonyOS shells (`default = ["wgpu-backend"]`, `--features editor`)
 ├── op-engine-jni/        Android JNI marshalling layer for op-engine-ffi (engine thread, registry, callbacks)
 ├── op-engine-napi/       OpenHarmony (OHOS) Node-API layer → `libopenpencil.so`; reuses op-engine-jni's engine thread + registry, everything else target-gated on `target_env = "ohos"` (see its README for the ArkTS API table)
-├── op-host-web/          Browser bundle entry: wasm32-unknown-unknown cdylib, CanvasKit renderer
-├── op-host-desktop/      Desktop binary `openpencil-desktop` (winit + skia-safe GL); also the `--serve-web` daemon
+├── op-host-web/          Browser bundle entry: wasm32-unknown-unknown cdylib, pure-Rust WebGPU/WebGL2 (`wgpu-backend`, zero CanvasKit)
+├── op-host-desktop/      Desktop binary `openpencil-desktop` (`casement`/`winit` + `wgpu`); also shares CLI/MCP/`--serve-web` dispatch via `op-host-services`
 ├── op-cli/               `op` command-line tool
 ├── op-util/              Dependency-free leaf: shared collaboration-id grammar + hex-colour / JSON / XML helpers
 ├── op-brand/             Pure brand extraction: website HTML/CSS (fetcher injected) or screenshot pixels → shadcn-vocabulary design variables + design.md (`BrandKit`); applied via `EditorState::apply_brand_kit` (one undo step), MCP `brand_extract`, `op brand:extract`, Studio Home 加链接
 └── …                     op-mcp / op-ai / op-ai-skills / op-codegen / op-orchestrator / op-figma /
                           op-git / op-opmerge / op-pen-loader / op-design-lint / op-config-store /
                           op-process-io / op-acp / op-i18n / op-rpc-transport / op-smoke /
-                          op-host-services / op-host-web-server / op-html / op-auth-bridge / op-web-sdk
+                          op-host-services / op-host-web-server / op-html / op-auth-bridge / op-web-sdk / op-render-export
 ```
 
 `op-util` is the workspace's single source for the collaboration namespace/id
@@ -60,22 +41,22 @@ It must stay dependency-free and wasm32-clean: it sits in the browser host's
 build graph via op-editor-core / op-editor-ui. Reach for it instead of writing
 a local `parse_hex` / `escape_json` again.
 
-`vendor/jian/` is a submodule providing the rendering primitive layer (`jian-skia` Skia adapter, `jian-host-desktop` GL plumbing, `jian-core` event types + taffy layout, `jian-scene` canonical render scene — `LayoutScene` + hit-test + path geometry, consumed by OP and any jian app); `vendor/casement` is the winit fork; `vendor/agent` is the cross-product Rust agent runtime. All are referenced by path in the workspace Cargo.toml.
+`vendor/jian/` mirrors the pure-Rust Jian rendering & UI stack (`jian-gpu` wgpu device/surface/atlas, `jian-render` unified 2D GPU renderer + WGSL shaders, `jian-text` parley/swash/fontique shaping & font registry, `jian-a11y` AccessKit bridge, `jian-platform` cross-platform host plumbing, `jian-ui` GPUI-style framework + `OpDslView`, `jian-kit` 25-component library, `jian-core` event types + taffy layout, `jian-scene` canonical render scene — `LayoutScene` + hit-test + path geometry); `vendor/casement` is the winit fork; `vendor/agent` is the cross-product Rust agent runtime. All are referenced by path in the workspace Cargo.toml.
 
 ## Key invariants
 
-- **op-host-native tests need `--features gl-host`.** `gl-host` is a non-default feature (keeps `skia-safe/gl` out of mobile builds), and the entire `widget_host` module is gated behind it — a default-feature `cargo test -p op-host-native` runs 55 tests instead of 676 and gives ZERO coverage of `widget_host/` changes. Always test native with `--features gl-host`.
+- **op-host-native desktop tests need `--features desktop-host`.** `desktop-host` is a non-default feature (keeps desktop windowing `casement`/`winit` and `op-orchestrator` out of mobile builds), and the desktop `widget_host` suite is gated behind it — always test desktop native host changes with `--features desktop-host`.
 
-- **Cross-crate duplication only ratchets down.** `tools/check-duplication.py` (CI: `rust-check.yml`, Linux leg) scans production sources in `crates/` and `vendor/jian/crates/` for copy-paste between crates. It fails when any crate pair gains duplicated lines or an identical function gains a copy, compared with `tools/duplication-baseline.json`. The native↔web `widget_host` twins were single-sourced in v0.8.3 and grew back to ~3.8k duplicated lines per side by 2026-11 (the web host stopped mirroring the page scroll), so share instead of copying: `op_editor_core::host_*_transitions`, `op_editor_ui::widgets::*_flow`, or the Jian crate that owns the type. After removing duplication, run `tools/check-duplication.py --update-baseline` to lock the gain in; `--report` lists the largest offenders.
+- **Cross-crate duplication only ratchets down.** `tools/check-duplication.py` (CI: `rust-check.yml`, Linux leg) scans production sources in `crates/` and `vendor/jian/crates/` for copy-paste between crates. It fails when any crate pair gains duplicated lines or an identical function gains a copy, compared with `tools/duplication-baseline.json`. Share instead of copying: `op_editor_core::host_*_transitions`, `op_editor_ui::widgets::*_flow`, or the Jian crate that owns the type. After removing duplication, run `tools/check-duplication.py --update-baseline` to lock the gain in; `--report` lists the largest offenders.
 
-- **op-editor-ui (widgets) stays wasm32-clean** (spec v19 §1.2). No skia-safe / winit / accesskit_winit. The `RenderBackend` trait is the only seam between widget code and platform.
+- **op-editor-ui (widgets) stays wasm32-clean and zero-Skia** (spec §1.2). No `skia-safe` / `winit` / `accesskit_winit`. The `RenderBackend` trait and `jian-ui`/`jian-kit` are the platform-free seams.
 - **Widget code lives in op-editor-ui only.** Hosts (op-host-native `widget_host.rs`, op-host-web `widget_host.rs`) are the ONLY files allowed to call `op_editor_ui::widgets::*`. Boundary script: `tools/check-widget-boundary.sh`.
 - **Max 800 lines per file — zero violations workspace-wide.** As of `d2d8104c` no `.rs` file in `crates/` exceeds the cap, and the sibling-module split is the universal shape: a spine keeps the public surface and `mod` declarations, cohesive clusters move into siblings, and re-exports keep every import path and test name stable. Splits are pure code motion — when you split, do not also change behaviour. Test modules follow the same rule (`foo_tests.rs`, or a `foo/tests/` directory when the tests themselves outgrow the cap). Check with `find crates -name '*.rs' -exec wc -l {} + | awk '$1>800'`.
 - **Blocking on a future from sync host code goes through `op_host_services::chat_runtime::block_on_anywhere`.** A bare `Runtime::block_on` (or a privately-built current-thread runtime) aborts with "runtime within runtime" when the caller happens to sit on a tokio worker. `block_on_anywhere` picks the safe strategy for whichever context it is called from; it is the only sanctioned entry point and is exercised by tests for the no-runtime, multi-thread-worker, and borrowing-non-`Send`-future cases.
 - **Fallible paths carry typed error enums, not `String`.** The whole workspace is converted (80+ enums; `Result<_, String>` survives at exactly two documented boundary sites). Find the domain's enum in its `*_error.rs` / `error.rs` sibling module (e.g. `CliError`, `ProgramError`, `WebCanvasError`, `McpServeError`, `ExportError`, `McpLiveError`, `DocIoError`, `ImageGenerateError`). The pattern to copy: one enum per failure domain in its own sibling module, structured fields instead of pre-formatted text, a `Display` impl that reproduces the previous message **byte-identically** (so user-visible strings and their tests don't move), and `From` impls that collapse the `map_err` adapters at the call sites. New fallible code should introduce or reuse an enum rather than add another `Result<_, String>`.
-- **Web bundle ceiling: 6 MiB gzip + 0 env.\* imports.** Enforced by `tools/check-wasm-bundle.sh`. The CanvasKit bundle carries the full app logic (codegen AI pipeline, Figma parser, AI/live-sync, collaboration) plus the still-embedded AI skill corpus (~1.1 MiB of markdown via `include_dir!`), so the ceiling sits well above the retired skia raster path's 1 MiB (**4.99 MiB today**, measured 2026-09-26 after the schema serde de-duplication cut ~0.7 MiB; the ceiling is a runaway-regression tripwire, not a budget). Re-baselined from 8 MiB once the ~2.4 MiB of preview JPEGs moved out — see below. The 0 env.\* guard still holds — CanvasKit needs no libc shim.
+- **Web bundle ceiling: 6.50 MiB gzip + 0 env.\* imports (zero CanvasKit).** Enforced by `tools/check-wasm-bundle.sh` (default `web` + `wgpu-backend`). The single self-contained pure-Rust WebGPU/WebGL2 wasm bundle carries the renderer, full app logic (codegen AI pipeline, Figma parser, AI/live-sync, collaboration), and the embedded AI skill corpus (~1.1 MiB) with **zero CanvasKit sidecar** (`~5.19 MiB` gzip measured, `op-web-sdk` `~2.27 MiB` gzip measured; 0 `env.*` imports).
 - **Product assets are embedded on native and fetched on wasm.** `op-editor-core/src/web_assets.rs` is the platform-free half: a process-global `route -> bytes` registry with single-flight, a widget-records / host-drains request queue, and `Absent/Pending/Ready/Failed` states. The widget layer calls `web_assets::request(route)` from paint and draws a placeholder; `op-host-web/src/web_asset_fetch.rs` drains it once per frame over XHR and installs the bytes. Native keeps its `include_bytes!` unchanged behind `#[cfg(not(target_arch = "wasm32"))]`, so desktop behaviour is byte-identical. Assets are served from `/pkg/assets/…` (**not** `/assets/`, which belongs to the hub frontend) and staged into the bundle by `tools/stage-web-assets.sh`, which `check-wasm-bundle.sh` runs as step 4 and both the CI workflow and `Dockerfile.web-rust` inherit. Moved: the Prompt Center (~2.1 MiB) and 96 Scene Template preview JPEGs (~4.4 MiB), the 96 scene-template `.op` documents (~7.8 MiB), and `iconify-catalog-core.json` (~452 KiB) — ~14.8 MiB of staged assets in total. Still embedded everywhere: the `op-ai-skills` corpus (~1.1 MiB, `include_dir!`).
-- **The icon-catalog split is opt-in, the rest is `cfg(target_arch = "wasm32")`.** `op-editor-ui`'s `runtime-icon-catalog` feature is enabled only by `op-host-web`, which has a daemon to fetch from and a frame pump to install on. `op-web-sdk` renders iconFont nodes but has no daemon, so it keeps the embed — for that viewer "not fetched yet" would mean "never". Bundle ceilings are per-bundle and measured: op-host-web 6 MiB (4.99 MiB measured 2026-09-26), op-web-sdk 6 MiB (5.20 MiB measured).
+- **The icon-catalog split is opt-in, the rest is `cfg(target_arch = "wasm32")`.** `op-editor-ui`'s `runtime-icon-catalog` feature is enabled only by `op-host-web`, which has a daemon to fetch from and a frame pump to install on. `op-web-sdk` renders iconFont nodes but has no daemon, so it keeps the embed — for that viewer "not fetched yet" would mean "never". Bundle ceilings are per-bundle and measured: `op-host-web` 6.50 MiB (`~5.19 MiB` measured), `op-web-sdk` 6.50 MiB (`~2.27 MiB` measured).
 
 ## Document model (`shell-core/src/document/`)
 
@@ -160,7 +141,7 @@ Mutators on `Document`:
 - `Document::t(key)` translates via `i18n::translate(self.ui.locale, key)`. Keys retain the retired TS app's dot.case convention (`common.untitled`, `pages.title`, `layers.title`, `ai.newChat`, `ai.tipSelectElements`, `rightPanel.design`, `layout.flexLayout`, `fill.title`, `stroke.title`, `effects.title`, `export.title`, `property.createComponent`, `topbar.agentsAndMcp`), but the Rust tables are now the canonical source.
 - 15 supported locales (matches TS dropdown order): EnUs / ZhCn / ZhTw / Ja / Ko / Fr / Es / De / Pt / Ru / Hi / Tr / Th / Vi / Id. Each carries a `display_name()` (English / 简体中文 / 繁體中文 / 日本語 / 한국어 / Français / Español / Deutsch / Português / Русский / हिन्दी / Türkçe / ไทย / Tiếng Việt / Bahasa Indonesia).
 - TopBar Globe-button is a 44 px-wide compound (globe + chevron-down) opening a `LocalePicker` dropdown. Native applies a clicked locale immediately; web closes the picker but keeps the old locale while an uninstalled runtime catalog is pending, then mutates `Document.ui.locale` once the JSON is ready. Clicking outside (or the Globe again) closes silently. The picker paints as the top-most overlay so it covers chat / status / canvas.
-- Multi-script chrome strings (한국어 / हिन्दी / ไทย / Tiếng Việt) render against per-codepoint typeface lookups (`FontMgr::match_family_style_character` cached per `i32` in `NativeBackend`), with each string broken into contiguous-typeface segments before draw.
+- Multi-script chrome strings (한국어 / हिन्दी / ไทย / Tiếng Việt) are shaped and rendered through `jian-text` (`parley` + `fontique` + `swash`) with automatic system/bundled font fallback and GPU glyph-atlas caching in `jian-render`.
 - Locale tables are hand-maintained in Rust, and each locale is **four files, chained by fall-through**: the main table `<locale>.rs` ends its `match` with `_ => return super::<locale>_git::lookup(key)`, the Git shard ends with `_ => return super::<locale>_panel::lookup(key)`, the `_panel` shard ends with `_ => return super::<locale>_collab::lookup(key)`, and the `_collab` overflow shard ends with `_ => return None`. The catalog is 2,194 direct keys per locale (`catalog_integrity_tests.rs` asserts the exact number). Native builds compile all 15 tables. On wasm32, `op-host-web` enables `op-editor-ui`'s forwarding `runtime-locale-catalog` feature; `op-i18n`'s source-side feature + target double gate then keeps only en-US + zh-CN embedded. `tools/export-i18n-catalogs.py` validates the same 2,194-key equality and generates the other 13 BCP-47 JSON files for `tools/stage-web-assets.sh` to place under `/pkg/assets/i18n/`.
 
   **Adding a new key: put it in `<locale>_collab.rs` (the terminal overflow shard), in all 15 locales.** The main tables sit at or just under the repo's 800-line ceiling (`zh_cn.rs` is exactly 800, `en.rs` 798), so a new entry there does not fit — the `_panel` shards exist precisely to absorb overflow and have room. Only edit a main or `_git` table when you are changing the wording of a key that already lives there. Then bump the expected count in `catalog_integrity_tests.rs` and run:
@@ -218,7 +199,7 @@ The hit-test walker `action_button_rects_with_fill_picker(panel_rect, visible, f
 - **Solid** — hex input + caret.
 - **LinearGradient** — Angle row + 色标 header + 2 default stops.
 - **RadialGradient** — 色标 header + 2 stops (no angle).
-- **Image** — trigger row (thumbnail + current mode name) opening a 220px popover (`property_panel_image_fill.rs`): mode toggle (Fill / Fit / Crop / Tile; Crop enables drag-to-reframe on canvas with edge clamping), Tile scale input, upload well, 7 color-adjust sliders + reset. Schema `ImageFillBody.transform` is honored by both skia and CanvasKit renderers.
+- **Image** — trigger row (thumbnail + current mode name) opening a 220px popover (`property_panel_image_fill.rs`): mode toggle (Fill / Fit / Crop / Tile; Crop enables drag-to-reframe on canvas with edge clamping), Tile scale input, upload well, 7 color-adjust sliders + reset. Schema `ImageFillBody.transform` is honored by both native and web `wgpu` renderers.
 
 `fill_body_height(fill_type)` in `property_panel_layout.rs` returns the body height per variant; layout walkers thread it through `VisibleSections { …, fill_type }` so sections after Fill stay aligned with paint when the user flips type. Outside clicks close the picker via a dedicated swallow branch in `apply_press`, above all other property-panel hit-tests.
 
@@ -250,7 +231,7 @@ stroke_line / fill_round_rect / stroke_round_rect / stroke_svg_path
 resize / dpi_scale
 ```
 
-`stroke_svg_path` parses lucide d-strings via `skia_safe::utils::parse_path::from_svg`. PaintCap::Round + PaintJoin::Round to match lucide's stroke style.
+`stroke_svg_path` parses lucide d-strings in pure Rust via `jian-render`'s `lyon`/`kurbo` path tessellator with round caps and joins matching lucide's stroke style.
 
 ## Native widget_host layout
 
@@ -269,7 +250,7 @@ The directory is too large to table exhaustively; the naming scheme tells you wh
 | `geometry.rs`, `overlay_rects.rs`, `helpers.rs`     | Thin forwarders to the shared geometry in `op-editor-ui` plus the few genuinely platform-specific rects                                                          |
 | `*_tests.rs` / `*_tests/`                           | Per-concern test siblings; a directory means the tests themselves outgrew the cap                                                                               |
 
-`NativeFrameBackend` (the `RenderBackend` impl over `NativeBackend` + `&Canvas`) moved out of `widget_host/` — it lives in `op-host-native/src/backend/frame_backend.rs` alongside `frame_offscreen.rs` and the `skia/` split.
+The native `RenderBackend` implementation over `jian-gpu` + `jian-render` + `jian-text` lives in `op-host-native/src/wgpu_renderer.rs` alongside the `DesktopRenderer` seam in `op-host-native/src/renderer_seam.rs`.
 
 ### The three input ladders
 
@@ -297,35 +278,26 @@ Native (`openpencil-desktop`) + web (`shell-web`) both dispatch the following P1
 
 The shared implementation of these lives in `op_editor_core::host_keyboard_transitions` + `host_escape_transitions`; the host `keyboard*.rs` files are the platform arms.
 
-## Desktop binary (`openpencil-desktop/`)
+## Desktop binary (`op-host-desktop/`)
 
-`crates/openpencil-desktop/src/main.rs` is the production desktop entry. It owns the winit `ApplicationHandler`, opens a GL window via `SharedSkiaContext::new_desktop`, and dispatches every `WindowEvent` onto `WidgetHostNative::apply_*`. Behaviour:
+`crates/op-host-desktop/src/main.rs` is the production desktop entry. It owns the `casement`/`winit` `ApplicationHandler`, opens a `wgpu` surface via `op_host_native::DesktopRenderer` (`jian-gpu` Metal / Vulkan / DX12), and dispatches every `WindowEvent` onto `WidgetHostNative::apply_*`. Behaviour:
 
-- DPI scale via `canvas.scale((dpi, dpi))` per frame (preceded by `reset_matrix()` so it doesn't compound)
+- DPI scale passed directly to `jian-render` / `WgpuDesktopRenderer` per frame
 - LOGICAL viewport sizes (physical / dpi)
 - Cursor position cached on `CursorMoved`, dispatched on `MouseInput`
 - `MouseScrollDelta::PixelDelta` → trackpad pan; `LineDelta` / `PinchGesture` → zoom; modifier (Cmd/Ctrl) promotes pixel-delta to zoom
 - Cursor flips to `EwResize` when over a panel-resize gutter (`host.panel_resize_hover`)
 - `WaitUntil(host.next_animation_deadline_ms())` pumps the caret-blink redraw
 
-Native font path bypasses jian-skia's `textlayout` (which builds a fresh `FontCollection` per call → 605ms chrome frame): `NativeBackend` caches a Roboto Typeface + per-codepoint system fonts (resolved via `FontMgr::match_family_style_character`, cached per `i32`) so multi-script chrome (한국어 / हिन्दी / ไทย / Tiếng Việt) renders against the right font. `draw_text` segments each run by typeface and dispatches each segment via `Canvas::draw_str`.
+Native text shaping and glyph rasterization run through `jian-text` (`parley` + `fontique` + `swash`) with a persistent GPU glyph atlas in `jian-render`, supporting multi-script chrome (한국어 / हिन्दी / ไทย / Tiếng Việt) and user-imported `.ttf`/`.otf` faces.
 
-Run: `cargo run -p openpencil-desktop --release`.
+Run: `cargo +stable run -p op-host-desktop --bin openpencil-desktop --release`.
 
-## Web runner (`shell-web/`)
+## Web runner (`op-host-web/`)
 
-Single `mount(canvas_id)` entry point exposed to JS. Wires DOM listeners on the canvas + window:
+Single `mount_web(canvas_id)` entry point exposed to JS via `wasm-bindgen`. Wires DOM listeners on the canvas + window (`pointer`/`mouse`/`wheel`/`keydown`/mobile touch + 16 px IME composition textarea + spatial ARIA mirror) and drives a pure-Rust **`wgpu` (WebGPU with automatic WebGL2 fallback)** surface via `jian-gpu` + `jian-render` + `jian-text` (zero Skia, zero CanvasKit, zero EMSDK).
 
-- mousedown/mousemove/mouseup → apply_press / apply_cursor_move / apply_release
-- wheel → apply_wheel
-- keydown (window) → apply_text / apply_backspace / apply_send
-- IME composition (hidden textarea) → apply_ime stubs
-
-Skia surface: `wasm32-unknown-unknown` raster (N32_PREMUL) + `put_image_data`. Fonts: embedded Roboto-Regular.ttf (~35 KB) + NotoSansCJK-Subset.ttc (~8.7 KB) loaded via `FontMgr::custom_empty().new_from_data`.
-
-Build: needs `EMSDK` env var pointing at an emsdk install (brew emscripten won't work — needs the real emsdk layout `$EMSDK/upstream/emscripten/llvm/bin/clang++`). Once set: `tools/check-wasm-bundle.sh` runs the full bundle gate (cargo → wasm-bindgen → wasm-opt -Oz, asserts 0 env.\* imports + ≤1 MiB gzip).
-
-Smoke: `crates/openpencil-shell-web/smoke/step-1b.html` — start `python3 -m http.server 8000` from `crates/openpencil-shell-web/` and open http://localhost:8000/smoke/step-1b.html.
+Build & size gate: `tools/check-wasm-bundle.sh` runs `cargo build -p op-host-web --target wasm32-unknown-unknown --release` → `wasm-bindgen --target web` → `tools/stage-web-assets.sh` → 0 `env.*` import guard → `wasm-opt -Oz` → gzip `<= 6.50 MiB`. Browser smoke: `tools/check-web-browser-smoke.sh`.
 
 ## Hit-test order
 
@@ -351,8 +323,8 @@ Manual clips share an id across layers in a target subtree. The Interactions sec
 The Play top bar can replay the current screen's authored motion while keeping the current screen and input values. Standalone HTML exports compile route expressions with the Jian expression compiler and evaluate them against the exported document state. Local event chains can change state and visibility, branch, wait, run parallel branches, play named clips, and navigate between exported screens. Route changes are reconciled once per frame. Screen animations use samples from the same Jian transition resolver as Play. Host effects and Play-specific gesture recognition stay in Play.
 
 
-The File export dialog offers GIF, APNG, a ZIP of PNG frames, and H.264 MP4 when the selected subtree or active page contains an authored clip. Its motion request freezes the board, clip, scale, frame rate, duration and loop choice when the user confirms. Desktop and mobile use the shared native exporter. The CanvasKit editor renders MP4 frames on a local raster surface and submits the other motion formats to `/api/export/motion`.
-MP4 uses the shared `op-motion-export` frame clock and in-process Rust H.264 encoder and muxer on macOS, Linux, Windows, and browser Wasm. Browser export yields between frames and reuses the editor's CanvasKit assets. MP4 pads odd edges to even dimensions and defaults to the board's paint over white. GIF, APNG and PNG frames may use a transparent or white background. Motion exports inherit the document's reduced-motion preference by default. The export option can override it. Reduced export settles tracks to the same values as Play and freezes shader time at zero.
+The File export dialog offers GIF, APNG, a ZIP of PNG frames, and H.264 MP4 when the selected subtree or active page contains an authored clip. Its motion request freezes the board, clip, scale, frame rate, duration and loop choice when the user confirms. Desktop and mobile use the shared pure-Rust `op-render-export` (`wgpu` offscreen + `krilla` PDF + `zenwebp`/`png`/`jpeg-encoder`) exporter. The web editor renders MP4 frames on a local `wgpu` offscreen target and submits the other motion formats to `/api/export/motion`.
+MP4 uses the shared `op-motion-export` frame clock and in-process Rust H.264 encoder and muxer on macOS, Linux, Windows, and browser Wasm. Browser export yields between frames and reuses the editor's pure-Rust `wgpu` pipeline. MP4 pads odd edges to even dimensions and defaults to the board's paint over white. GIF, APNG and PNG frames may use a transparent or white background. Motion exports inherit the document's reduced-motion preference by default. The export option can override it. Reduced export settles tracks to the same values as Play and freezes shader time at zero.
 
 The Live Canvas CLI exports an authored layer or board as GIF, APNG, numbered PNG frames in a ZIP, or MP4. For example, `op export --item hero --output reveal.apng --format apng --clip reveal --fps 30`. The export samples one trigger on a fixed crop and includes the exact end frame. Use `--duration-ms` to choose the export length for a looping clip.
 
@@ -422,18 +394,17 @@ Layer-panel drag now supports **cross-parent reparenting**: a drag whose drop-ta
 
 ## Performance gotchas
 
-- Native chrome paint: ~30 text draws × jian-skia textlayout's per-call `FontCollection::new()` = ~600ms/frame. Fix is the cached typeface path described above. Don't add new draw_text calls without cache awareness.
-- skia canvas matrix is stateful across `with_frame` — `canvas.reset_matrix()` before applying DPI scale each frame, otherwise scale compounds.
-- jian-skia's `DrawOp::Rect` / `DrawOp::Text` go through its image-cached path. `stroke_line` / `fill_round_rect` / `stroke_round_rect` / `stroke_svg_path` / `fill_svg_path` bypass jian and call skia canvas directly (necessary because jian doesn't have those DrawOp variants).
+- Native & web text rendering share `jian-text` shaping caches and `jian-render`'s GPU glyph atlas; keep `JianTextEngine` / `MeasureCache` instances reused across frames instead of rebuilding `FontContext` per call.
+- GPU transform stack is balanced per frame (`save` / `restore`) inside `jian-render::GpuRenderer`; always pair state pushes with pops.
 
-### Hot-path optimizations (v0.8.0)
+### Hot-path optimizations (v0.8.0+)
 
 - **History via VecDeque** (`document/mutators.rs`) — `pop_front` + `push_back` capped at 100 entries; the old `Vec::remove(0)` was O(n) on every commit past the cap.
 - **`Document::t` returns `&'static str`** — every locale value is a string literal, so chrome paint stores `&'static str` instead of cloning a `String` per frame. `PropertyLabels` is a `Copy` struct of static slices; widget builders propagate the `'static` lifetime so no per-paint allocations happen for labels.
 - **Viewport culling** (`widgets/canvas_viewport.rs`) — `paint_node` takes a `cull: Rect` (canvas region + 64 px stroke/handle margin). Leaf nodes outside the cull skip paint entirely; containers always recurse so off-screen-parent / on-screen-child still renders.
-- **Redraw scheduler** (`openpencil-desktop/src/main.rs`) — `request_redraw(dirty: bool)` + a `prepare_redraw` step that skips paint when only a tracked redraw fired and no visible state changed (kills the first-click chip flicker because macOS GL swap chain didn't perfectly hide `canvas.clear(BLACK)` between same-output frames).
+- **Redraw scheduler** (`op-host-desktop/src/app_handler/scheduling.rs`) — `request_redraw(dirty: bool)` + a `prepare_redraw` step that skips paint when no visible state changed.
 - **Cursor-move coalescing** — `apply_cursor_move` cached as `pending_cursor_move`, drained on `RedrawRequested` AND right before `apply_press` / `apply_release` / `apply_right_press` (so the final drag-end frame isn't dropped). Without the press-time drain a fast drag-release could fire press before the queued cursor-move and the release saw stale hover state.
-- **Font cache prewarm** (`op-host-native/src/backend/skia.rs`) — `NativeBackend::new` walks `PREWARM_CJK_CODEPOINTS` (~50 chars covering every CJK glyph used in the chrome + settings modal) through `FontMgr::match_family_style_character` at startup. Without this the first cross-tab paint stutters because each unseen CJK char triggers a synchronous system font scan.
+- **Bundled & system font registry** (`jian-text`) — `jian-text` caches `fontique::Collection` and glyph atlas entries across frames so cross-tab CJK/Latin switches avoid synchronous system scans.
 
 ## Shared host logic (the native↔web `widget_host` fork is single-sourced)
 
@@ -511,7 +482,7 @@ Review threads live in the document (`PenDocument.comments`, jian schema `commen
 
 1. **Variant routing** — all 12 `PenNode` variants (frame / group / rectangle / ellipse / line / polygon / path / text / text_input / image / icon_font / ref) become `NodePayload`. Image / TextInput / IconFont degrade where their renderer isn't wired yet (image → grey placeholder rect; text_input → text node with seeded value / placeholder; icon_font → `NodeKind::Other("icon_font")` with `iconFontName` stashed in `text`).
 2. **Layout via `jian_core::layout::LayoutEngine`** — taffy-backed flex solver, with the canonical `clipContent` / `justifyContent` / `alignItems` semantics. Each page-root gets its own engine pass; harvested rects are offset by `(base.x, base.y)` so multi-design files (e.g. `pencil-demo.op`'s 14 side-by-side mock-ups) spread across the infinite canvas instead of overlapping at origin.
-3. **Text measurement via `jian_skia::SkiaMeasure`** — real skia paragraph shaper plugged in with `LayoutEngine::with_backend(Rc::new(SkiaMeasure::new()))`. Replaces the default `EstimateBackend` (~10% character-count heuristic) so `fit_content` text frames size against the same glyph advances `draw_text` paints with.
+3. **Text measurement via `jian-text` (`JianTextMeasure`)** — pure-Rust `parley` + `fontique` shaper plugged into `LayoutEngine` via `op-pen-loader`'s `jian-text-measure` feature. Replaces the default `EstimateBackend` (~10% character-count heuristic) so `fit_content` text frames size against the same glyph advances `jian-render` paints with across desktop, mobile, and web.
 4. **Version tolerance** — `persistence::load_canonical` retries with `version` rewritten to `"1.0"` when the canonical schema rejects on a legacy major (e.g. pencil-demo.op's `version: "2.8"`), so older TS files still load best-effort.
 
 `pen_doc_path_bounds.rs` ports `pen-core/src/path-anchors.ts::getPathBoundsFromAnchors` — cubic Bezier derivative roots + extrema sweep — so authored paths with handles/curves scale into their `width` / `height` box the same way the canonical renderer paints.

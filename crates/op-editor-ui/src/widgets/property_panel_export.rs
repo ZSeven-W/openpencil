@@ -7,7 +7,10 @@
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{EffectSummary, PropertyPanelAction};
-use crate::widgets::property_panel_inputs::{paint_section_label, INPUT_HEIGHT, PAD_X};
+use crate::widgets::property_panel_inputs::{
+    kit_theme, paint_input_box, paint_popover_card, paint_section_label, paint_surface_pill,
+    INPUT_HEIGHT, INPUT_RADIUS, PAD_X,
+};
 use crate::widgets::property_panel_interactions::InteractionSummary;
 use crate::widgets::property_panel_layout::{
     action_button_rects_with_fill_picker, VisibleSections,
@@ -15,6 +18,7 @@ use crate::widgets::property_panel_layout::{
 use crate::widgets::property_panel_sections::PropertyLabels;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
+use jian_kit::{paint_element_into, Button};
 
 /// "1x" / "2x" / "3x" label for a raster export scale.
 pub fn export_scale_label(scale: f32) -> &'static str {
@@ -45,61 +49,60 @@ pub fn paint_export_section(
     // Left dropdown: scale. Right dropdown: format. Clicking either
     // opens its inline select popup (`paint_export_picker`); the
     // full Export modal is reached only via File ▸ Export Image.
-    let tokens = &crate::widgets::button::tokens_from_theme(theme);
-    jian_widgets::components::select_trigger::SelectTrigger {
-        icon_paths: None,
-        label: export_scale_label(scale),
-        placeholder: "",
-        hovered: false,
-        pressed: false,
-        enabled: true,
-        font_size: 12.0,
-        bordered: true,
+    let scale_rect = Rect {
+        origin: Point2D::new(x + PAD_X, y),
+        size: Point2D::new(half_w, INPUT_HEIGHT),
+    };
+    let format_rect = Rect {
+        origin: Point2D::new(x + PAD_X + half_w + 8.0, y),
+        size: Point2D::new(half_w, INPUT_HEIGHT),
+    };
+    for (trigger_rect, value) in [
+        (scale_rect, export_scale_label(scale)),
+        (format_rect, format.label()),
+    ] {
+        paint_input_box(
+            cx,
+            theme,
+            trigger_rect,
+            INPUT_RADIUS,
+            theme.muted,
+            Some((theme.border, 1.0)),
+        );
+        let value_layout = TextLayout::single_run(
+            value,
+            "system-ui",
+            12.0,
+            theme.foreground.to_jian(),
+            Point2D::new(0.0, 0.0),
+        );
+        cx.backend.draw_text(
+            &value_layout,
+            Point2D::new(trigger_rect.origin.x + 10.0, trigger_rect.origin.y + 19.0),
+        );
+        draw_icon(
+            cx.backend,
+            Icon::ChevronDown,
+            Point2D::new(
+                trigger_rect.origin.x + trigger_rect.size.x - 20.0,
+                trigger_rect.origin.y + 8.0,
+            ),
+            14.0,
+            theme.muted_foreground,
+            1.4,
+        );
     }
-    .paint(
-        cx.backend,
-        Rect {
-            origin: Point2D::new(x + PAD_X, y),
-            size: Point2D::new(half_w, INPUT_HEIGHT),
-        },
-        tokens,
-    );
-    jian_widgets::components::select_trigger::SelectTrigger {
-        icon_paths: None,
-        label: format.label(),
-        placeholder: "",
-        hovered: false,
-        pressed: false,
-        enabled: true,
-        font_size: 12.0,
-        bordered: true,
-    }
-    .paint(
-        cx.backend,
-        Rect {
-            origin: Point2D::new(x + PAD_X + half_w + 8.0, y),
-            size: Point2D::new(half_w, INPUT_HEIGHT),
-        },
-        tokens,
-    );
     y += INPUT_HEIGHT + 12.0;
-    // Export action button — full-width primary button. Triggers a
-    // direct export with the chosen scale + format (the host queues
-    // `FileAction::ExportImageConfirm`, which pops the Save dialog).
+    // Export action button — full-width primary `jian-kit` Button.
     let btn = Rect {
         origin: Point2D::new(x + PAD_X, y),
         size: Point2D::new(usable_w, INPUT_HEIGHT),
     };
-    jian_widgets::components::button::Button {
-        label: labels.export,
-        icon_paths: None,
-        variant: jian_widgets::components::button::ButtonVariant::Primary,
-        enabled: true,
-        hovered: false,
-        pressed: false,
-        font_size: 13.0,
-    }
-    .paint(cx.backend, btn, tokens);
+    let kit = kit_theme(theme, false);
+    let export_btn = Button::new("op-prop-export-btn", labels.export)
+        .primary()
+        .theme(kit);
+    let _ = paint_element_into(cx.backend, btn, &kit, export_btn);
     y += INPUT_HEIGHT + 12.0;
     y
 }
@@ -179,8 +182,7 @@ fn paint_select_popup(
     let Some(bg) = export_picker_popup_rect(rows.iter().map(|(_, _, rect)| *rect)) else {
         return;
     };
-    cx.backend.fill_round_rect(bg, 8.0, theme.popover);
-    cx.backend.stroke_round_rect(bg, 8.0, theme.border, 1.0);
+    paint_popover_card(cx, theme, bg, 8.0);
     for (i, (label, active, row)) in rows.iter().enumerate() {
         // Active selection wins over hover (stronger tint); a plain
         // hovered row gets the lighter `accent` wash.
@@ -196,7 +198,7 @@ fn paint_select_popup(
                 origin: Point2D::new(row.origin.x + 2.0, row.origin.y + 2.0),
                 size: Point2D::new(row.size.x - 4.0, row.size.y - 4.0),
             };
-            cx.backend.fill_round_rect(sel, 6.0, color);
+            paint_surface_pill(cx, theme, sel, 6.0, color);
         }
         let text_color = if *active {
             theme.primary

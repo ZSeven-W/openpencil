@@ -32,6 +32,8 @@
 //! pass compute the same layout from the same four inputs (panel rect,
 //! row count, board aspect, scroll offset).
 
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::Separator;
 use jian_widgets::centered_text_baseline_y;
 use op_editor_core::{SlidesDrag, SlidesPanelTarget};
 
@@ -41,14 +43,14 @@ use crate::widgets::slides_panel_actions::{
 };
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect, TextLayout, Theme};
+use crate::{Color, Density, Point2D, Rect, TextLayout, Theme};
 
 /// Height of the tab row that heads the rail.
 pub const SLIDES_TAB_ROW_HEIGHT: f32 = 44.0;
 /// Touch rail tab row. Its 4pt vertical insets leave 44pt tab targets.
 pub const TOUCH_SLIDES_TAB_ROW_HEIGHT: f32 = 52.0;
-/// Minimum width and height of every touch rail tab target.
-pub const TOUCH_SLIDES_TAB_TARGET: f32 = 44.0;
+/// Minimum width and height of every touch rail tab target (aligned with `jian-kit`).
+pub const TOUCH_SLIDES_TAB_TARGET: f32 = jian_kit::TOUCH_MIN_HIT_TARGET_PX;
 /// Short alias used inside this module's geometry.
 const TAB_ROW_HEIGHT: f32 = SLIDES_TAB_ROW_HEIGHT;
 /// Height of the bar pinned to the rail's bottom edge.
@@ -454,9 +456,11 @@ pub struct SlidesPanel<'a> {
 impl SlidesPanel<'_> {
     pub fn paint(&self, cx: &mut PaintCx<'_>, layout: &SlidesPanelLayout, theme: &Theme) {
         cx.backend.fill_rect(layout.panel, theme.card);
-        // Right-edge hairline, so the rail reads as a distinct surface
-        // from the canvas next to it — same as the layers tab.
-        cx.backend.fill_rect(
+        // Right-edge hairline via `jian_kit::Separator`, so the rail reads as
+        // a distinct surface from the canvas next to it — same as the layers tab.
+        let kit_theme = theme.to_jian_kit_theme(Density::Compact, false);
+        let _ = paint_element_into(
+            cx.backend,
             Rect {
                 origin: Point2D::new(
                     layout.panel.origin.x + layout.panel.size.x - 1.0,
@@ -464,7 +468,10 @@ impl SlidesPanel<'_> {
                 ),
                 size: Point2D::new(1.0, layout.panel.size.y),
             },
-            theme.border,
+            &kit_theme,
+            Separator::vertical("slides-rail-border")
+                .length(layout.panel.size.y.max(1.0))
+                .theme(kit_theme),
         );
         layout.tabs.paint(cx, theme, self.hover, self.tabs);
 

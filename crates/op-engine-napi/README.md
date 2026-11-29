@@ -29,7 +29,7 @@ op-engine-napi                        ← this crate
    ├── hilog.rs         HiLog writer (the twin of Android's alog.rs)
    └── action.rs        Platform-free constants + event mappings (host-tested)
    ▼
-op-engine-ffi (C ABI)  →  op-host-native / op-editor-* / jian-skia
+op-engine-ffi (C ABI)  →  jian-gpu / jian-render / jian-text / jian-a11y (pure-Rust wgpu)
 ```
 
 Two pieces are **imported, not re-implemented**:
@@ -222,6 +222,19 @@ No Android counterpart — these cover the XComponent surface model and the
 | `clipboardSetText` | `engine: number, text: string` | `number` — pastes shell-read pasteboard text |
 | `clipboardGetText` | `engine: number` | `string \| null` — **RESERVED, always null** |
 | `setImeConduitAttached` | `attached: boolean` | `void` — gates native printable-key text injection |
+| `textForRange` | `engine: number, startUtf16: number, endUtf16: number` | `TextRangeResult` — UTF-16 slice with surrogate-snapped range |
+| `textSelectedRange` | `engine: number, ignoreDisabled: boolean` | `SelectedRangeResult` — direction-preserving UTF-16 selection |
+| `textMarkedRange` | `engine: number` | `MarkedRangeResult` — active IME composition UTF-16 range |
+| `textReplaceInRange` | `engine: number, hasRange: boolean, startUtf16: number, endUtf16: number, text: string` | `number` — autocorrect / explicit UTF-16 range replacement |
+| `textDeleteSurrounding` | `engine: number, beforeUtf16: number, afterUtf16: number` | `number` — deletes surrounding UTF-16 code units around selection |
+| `textReplaceAndMark` | `engine: number, hasRange: boolean, startUtf16: number, endUtf16: number, text: string, hasNewSel: boolean, newSelStart: number, newSelEnd: number` | `number` — replaces range and marks new CJK/glide composition |
+| `textSetComposingRegion` | `engine: number, startUtf16: number, endUtf16: number` | `number` — marks an existing UTF-16 span as active composition |
+| `textBoundsForRange` | `engine: number, startUtf16: number, endUtf16: number` | `number[]` — `[x, y, w, h]` logical bounds covering the range |
+| `a11yDispatchAction` | `engine: number, actionType: number, nodeId: string, value?: string \| null` | `number` — dispatches Focus/Click/Increment/Decrement/SetValue/ScrollIntoView/Dismiss |
+| `a11ySetPreferences` | `engine: number, reducedMotion: boolean, highContrast: boolean, textScaleFactor: number` | `number` — syncs OS accessibility preferences |
+| `a11yFocusedNode` | `engine: number` | `string \| null` — currently focused accessibility node id |
+| `registerSceneTemplate` | `engine: number, templateId: string, bytes: ArrayBuffer` | `number` — installs a runtime-loaded `.op` template from HAP `rawfile/scene_templates/` |
+| `registerPreviewAsset` | `engine: number, route: string, bytes: ArrayBuffer` | `number` — installs a runtime-loaded preview JPEG from HAP `rawfile/{scene_template_previews,prompt_center_previews}/` |
 
 * `setXcomponentListener` `event` is `"created"`, `"changed"`, or
   `"destroyed"`; the size is in PHYSICAL pixels. `"destroyed"` is a
@@ -284,8 +297,8 @@ No Android counterpart — these cover the XComponent surface model and the
 ## Building
 
 ```sh
-export OHOS_NDK_HOME="$HOME/command-line-tools/sdk/default/openharmony"
-scripts/build-ohos.sh          # aarch64, release, --features gl,editor
+export OHOS_NDK_HOME="/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony"
+scripts/build-ohos.sh          # aarch64, release, pure-Rust wgpu default
 ```
 
 After a successful build, the script validates the mobile import/background
@@ -293,12 +306,12 @@ NAPI markers and atomically installs the ABI payload at
 `packaging/harmony/entry/libs/arm64-v8a/libopenpencil.so`. The HarmonyOS
 project contract fails closed if that packaged ELF is missing or stale.
 
-Features: `gl` (EGL/GLES rendering), `editor` (full editor mode),
-`mobile-auth-dev` (debug-only local auth), `pinned-skia-binaries`
-(**unusable on OHOS** — no prebuilt Skia archive exists for these triples).
+Features: `wgpu-backend` (default, pure-Rust `wgpu` Vulkan/GLES3 rendering
+with zero Skia/C++ dependencies), `editor` (full editor mode),
+`mobile-auth-dev` (debug-only local auth).
 
-`scripts/ohos/README.md` documents the toolchain, the Skia cross-compile
-contract, and the linker wrappers.
+`scripts/ohos/README.md` documents the DevEco OHOS NDK toolchain and linker
+wrappers.
 
 Host-side checks (no NDK needed):
 
@@ -334,55 +347,29 @@ See `clipboardGetText` above.
 
 ---
 
-## UNVERIFIED-UNTIL-NDK
+## Cross-compilation & runtime verification status
 
-No OpenHarmony NDK is installed on the machine this was developed on. What
-**is** verified, and what is not:
+**Verified locally (macOS host + DevEco OHOS NDK)**
 
-**Verified locally**
-
-* `cargo check --workspace`, `cargo test -p op-engine-napi`,
-  `cargo fmt --all --check`, and
-  `cargo clippy --workspace --all-targets -- -D warnings` on macOS.
-* Every OHOS-gated module type-checks AND passes `clippy -D warnings` for
-  `aarch64-unknown-linux-ohos`, with and without `--features editor`, against
-  stubbed `op-engine-ffi` / `op-engine-jni` crates. This covers the whole
-  napi-ohos surface (`#[napi]` signatures, `#[napi(object)]` shapes,
-  threadsafe functions, module registration) and the hand-rolled NDK
-  declarations.
-* `napi-ohos = "1.2.0"` and `napi-derive-ohos = "1.2.0"` exist on crates.io
-  (MIT) and compile for `aarch64-unknown-linux-ohos`.
-* The NDK constants are transcribed from upstream headers, not guessed:
+* `cargo +stable test -p op-engine-napi` and
+  `cargo +stable clippy -p op-engine-napi --all-targets -- -D warnings`.
+* Real `aarch64-unknown-linux-ohos --release` build of `libopenpencil.so`
+  using the pure-Rust `wgpu-backend` default (zero Skia/C++ dependencies;
+  only `libhilog_ndk.z.so`, `libace_ndk.z.so`, `libace_napi.z.so`, `libc.so`
+  in `DT_NEEDED`), wired to `OHNativeWindow*` via `jian_gpu::SurfaceSlot::attach_ohos_surface`.
+* `napi-ohos = "1.2.0"` and `napi-derive-ohos = "1.2.0"` compile and link cleanly
+  for `aarch64-unknown-linux-ohos`.
+* The NDK constants match upstream headers:
   `OH_NativeXComponent_TouchEventType` and the callback table from
   `arkui_ace_engine/interfaces/native/native_interface_xcomponent.h`, the key
   codes from `multimodalinput_input/interfaces/kits/c/input/oh_key_code.h`,
   and the HiLog levels from `hiviewdfx_hilog/.../hilog/log.h`.
 
-**Not verified**
+**Pending device/emulator runtime checks**
 
-1. **The real cross-build.** `cargo build -p op-engine-napi --target
-   aarch64-unknown-linux-ohos` has never run: everything downstream of
-   `skia-bindings`' build script is unexecuted, and Skia must be compiled from
-   source for OHOS.
-2. **`attachSurface` cannot succeed yet.** The engine's EGL surface backend is
-   `target_os = "android"`-gated in `vendor/jian` and `op-engine-ffi`, so
-   `op_attach_surface` returns `NotReady` (`10`) on OHOS. The fix is a
-   `vendor/jian` submodule change plus a two-line gate widening in
-   `op-engine-ffi`; `scripts/ohos/README.md` spells out all three edits. Until
-   then the module builds, loads, and drives everything except presenting
-   frames.
-3. **Link names.** `libace_ndk.z.so` and `libhilog_ndk.z.so` are declared via
-   `#[link(name = "ace_ndk.z")]` / `#[link(name = "hilog_ndk.z")]` and are
-   unproven until a real link step runs.
-4. **Module registration.** Reading `__NATIVE_XCOMPONENT_OBJ__` out of the
-   module exports and `napi_unwrap`-ing it to an `OH_NativeXComponent*`
-   compiles, but has never been exercised by an ArkTS runtime — including the
-   assumption that ArkUI re-runs module registration per XComponent.
-5. **The engine's mobile paths on OHOS.** The export-staging and
-   shell-action arms in `op-engine-ffi` were `target_os = "ios"/"android"`
-   only; they are now widened with `target_env = "ohos"` (the same code
-   already compiles on the host through those `cfg`s' `test` arm), but no OHOS
-   run has confirmed the behaviour end to end.
-6. **`x86_64-unknown-linux-ohos`.** Wired for the emulator, never built.
-7. **HiLog domain `0xF000`.** Chosen, not mandated; adjust if the app reserves
+1. **Module registration & XComponent attach.** Reading `__NATIVE_XCOMPONENT_OBJ__`
+   out of the module exports and `napi_unwrap`-ing it to an `OH_NativeXComponent*`
+   compiles and links cleanly, and awaits on-device ArkTS runtime validation.
+2. **`x86_64-unknown-linux-ohos`.** Wired for the emulator, not yet built in CI.
+3. **HiLog domain `0xF000`.** Chosen, not mandated; adjust if the app reserves
    a different domain.

@@ -39,8 +39,8 @@ pub(crate) const ROW_PAD_X: f32 = 12.0;
 use crate::widgets::layer_panel_paint::{
     layer_content_clip_rect_with_metrics, layer_label_available_width_with_metrics,
     paint_drag_ghost, paint_layer_action_backing, paint_layer_drag_handle, paint_motion_mark,
-    paint_rename_input_with_metrics, paint_section_header_with_metrics, truncate_to_fit,
-    truncate_to_fit_measured,
+    paint_panel_divider, paint_rename_input_with_metrics, paint_row_surface,
+    paint_section_header_with_metrics, truncate_to_fit, truncate_to_fit_measured,
 };
 
 /// One row in the layers tree — flat depth-walked view.
@@ -454,11 +454,9 @@ impl Widget for LayerPanel {
             };
             let page_hovered = self.is_page_hovered(index);
             if page.active {
-                cx.backend
-                    .fill_round_rect(row, 6.0, self.theme.row_selected);
+                paint_row_surface(cx, &self.theme, row, 6.0, self.theme.row_selected, None);
             } else if page_hovered {
-                cx.backend
-                    .fill_round_rect(row, 6.0, self.theme.button_hover);
+                paint_row_surface(cx, &self.theme, row, 6.0, self.theme.button_hover, None);
             }
             let label_x = row.origin.x + 12.0;
             let delete_target = delete_page_target(rect, y, self.metrics);
@@ -521,7 +519,9 @@ impl Widget for LayerPanel {
         y = r.layers_header_y;
         // Hairline between Pages and Layers sections — mirrors
         // the TS LayerPanel's `border-t border-border`.
-        cx.backend.fill_rect(
+        paint_panel_divider(
+            cx,
+            &self.theme,
             Rect {
                 origin: Point2D::new(
                     rect.origin.x + self.metrics.row_pad_x,
@@ -529,7 +529,6 @@ impl Widget for LayerPanel {
                 ),
                 size: Point2D::new(rect.size.x - self.metrics.row_pad_x * 2.0, 1.0),
             },
-            self.theme.border,
         );
 
         // Layers section header.
@@ -566,11 +565,16 @@ impl Widget for LayerPanel {
             if selected {
                 // TS uses bg-blue-500/15 + primary text + primary
                 // icon for the selected layer row.
-                cx.backend
-                    .fill_round_rect(row, 6.0, self.theme.row_selected_primary);
+                paint_row_surface(
+                    cx,
+                    &self.theme,
+                    row,
+                    6.0,
+                    self.theme.row_selected_primary,
+                    None,
+                );
             } else if hovered {
-                cx.backend
-                    .fill_round_rect(row, 6.0, self.theme.button_hover);
+                paint_row_surface(cx, &self.theme, row, 6.0, self.theme.button_hover, None);
             }
 
             let indent = self.metrics.row_pad_x + item.depth as f32 * 12.0;
@@ -719,8 +723,7 @@ impl Widget for LayerPanel {
             let trailing_stroke = 1.2;
             let eye_glyph = glyph_rect_in(eye_target, trailing_size);
             let lock_glyph = glyph_rect_in(lock_target, trailing_size);
-            let show_eye = (hovered || self.metrics.touch) && !item.renaming;
-            let show_lock = (hovered || self.metrics.touch) && !item.renaming;
+            let show_actions = (hovered || self.metrics.touch) && !item.renaming;
             paint_layer_action_backing(
                 cx,
                 row,
@@ -728,56 +731,55 @@ impl Widget for LayerPanel {
                 &self.theme,
                 selected,
                 hovered,
-                drag_target.is_some() || show_eye || show_lock,
+                drag_target.is_some() || show_actions,
             );
             paint_layer_drag_handle(cx, drag_target, trailing_default);
-            if show_eye {
-                draw_icon(
-                    cx.backend,
-                    eye_icon,
-                    eye_glyph.origin,
-                    trailing_size,
-                    eye_color,
-                    trailing_stroke,
-                );
+            if show_actions {
+                for (icon, glyph, color) in [
+                    (eye_icon, eye_glyph, eye_color),
+                    (lock_icon, lock_glyph, lock_color),
+                ] {
+                    draw_icon(
+                        cx.backend,
+                        icon,
+                        glyph.origin,
+                        trailing_size,
+                        color,
+                        trailing_stroke,
+                    );
+                }
             }
-            if show_lock {
-                draw_icon(
-                    cx.backend,
-                    lock_icon,
-                    lock_glyph.origin,
-                    trailing_size,
-                    lock_color,
-                    trailing_stroke,
-                );
-            }
-            paint_motion_mark(cx, item, lock_glyph, show_lock, trailing_default);
+            paint_motion_mark(cx, item, lock_glyph, show_actions, trailing_default);
         }
 
-        // Drop-indicator — paints AFTER row chrome so it sits on top.
-        // Before/After: a 2 px horizontal line between rows.
-        // Into: a 1.5 px outline around the target row (signals
-        // "drop becomes child of this container").
+        // Drop indicator paints on top of row chrome: 2 px bar for Before/After, 1.5 px outline for Into.
         if let Some(drop) = &self.drop_target {
             match drop.position {
                 DropPosition::Before | DropPosition::After => {
-                    let indicator_rect = Rect {
-                        origin: Point2D::new(
-                            rect.origin.x + self.metrics.row_pad_x,
-                            drop.indicator_y - 1.0,
-                        ),
-                        size: Point2D::new(rect.size.x - self.metrics.row_pad_x * 2.0, 2.0),
-                    };
-                    cx.backend.fill_rect(indicator_rect, self.theme.primary);
+                    let pad = self.metrics.row_pad_x;
+                    let bar = Rect::xywh(
+                        rect.origin.x + pad,
+                        drop.indicator_y - 1.0,
+                        rect.size.x - pad * 2.0,
+                        2.0,
+                    );
+                    cx.backend.fill_rect(bar, self.theme.primary);
                 }
                 DropPosition::Into => {
-                    // 1.5 px outline rect spanning the full row.
-                    let outline = Rect {
-                        origin: Point2D::new(rect.origin.x + 6.0, drop.indicator_y + 2.0),
-                        size: Point2D::new(rect.size.x - 12.0, self.metrics.layer_row_height - 4.0),
-                    };
-                    cx.backend
-                        .stroke_round_rect(outline, 6.0, self.theme.primary, 1.5);
+                    let outline = Rect::xywh(
+                        rect.origin.x + 6.0,
+                        drop.indicator_y + 2.0,
+                        rect.size.x - 12.0,
+                        self.metrics.layer_row_height - 4.0,
+                    );
+                    paint_row_surface(
+                        cx,
+                        &self.theme,
+                        outline,
+                        6.0,
+                        Color::TRANSPARENT,
+                        Some((self.theme.primary, 1.5)),
+                    );
                 }
             }
         }

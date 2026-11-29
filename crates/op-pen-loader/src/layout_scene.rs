@@ -5,7 +5,7 @@
 //!
 //! The flex layout pass is NOT re-implemented here. `EditorState.doc`
 //! is a `PenDocument`; [`pen_document_to_payload`] runs each page-root
-//! through jian-core's taffy `LayoutEngine` + `jian_skia::SkiaMeasure`
+//! through jian-core's taffy `LayoutEngine` + `jian-text` (`JianTextMeasure`)
 //! (see `adapter.rs`) and bakes the resolved absolute AABBs — plus
 //! every paint field — into a layout-resolved [`DocPayload`]. This
 //! builder reuses that resolved payload and re-shapes its `NodePayload`
@@ -761,7 +761,11 @@ fn payload_shader_to_scene(s: &ShaderPayload, k: f32, size: [f32; 2]) -> SceneSh
         .collect();
     if let Some(uniform) = uniforms.iter_mut().find(|uniform| uniform.name == "size") {
         uniform.values = size.to_vec();
-    } else if crate::shader_preset::declares_size(&s.sksl) {
+    } else if crate::shader_preset::declares_size(&s.sksl)
+        || s.wgsl
+            .as_deref()
+            .is_some_and(crate::shader_preset::declares_size_wgsl)
+    {
         uniforms.push(SceneShaderUniform {
             name: "size".into(),
             values: size.to_vec(),

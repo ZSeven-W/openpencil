@@ -297,3 +297,5 @@ mod interaction_handoff;
 mod interaction_recipe_tests;
 #[cfg(test)]
 mod interactivity_corpus_runtime_tests;
+#[cfg(all(test, feature = "jian-text-measure"))]
+mod jian_text_measure_tests;

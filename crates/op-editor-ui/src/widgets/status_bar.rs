@@ -10,9 +10,11 @@
 //! `theme.button_hover` hover wash.
 
 use crate::theme::Theme;
+use crate::widgets::button::{kit_theme, paint_kit_surface};
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Color, Point2D, Rect, TextLayout};
+use jian_kit::{Badge, BadgeVariant, StatusBar as KitStatusBar};
 use op_editor_core::StatusBarButton;
 
 /// Width of the pill without the timeline toggle.
@@ -141,6 +143,20 @@ impl StatusBar {
         }
         None
     }
+
+    /// Build a retained [`jian_kit::StatusBar`] mirroring this bar's zoom badge.
+    #[allow(dead_code)]
+    pub fn build_kit_status_bar(&self) -> KitStatusBar {
+        let kt = kit_theme(&self.theme);
+        KitStatusBar::new("editor-status-bar")
+            .label("Zoom controls")
+            .right(
+                Badge::new("status-bar-zoom", format!("{}%", self.zoom_percent))
+                    .variant(BadgeVariant::Outline)
+                    .theme(kt),
+            )
+            .theme(kt)
+    }
 }
 
 impl Default for StatusBar {
@@ -164,11 +180,15 @@ impl Widget for StatusBar {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
-        // Pill background.
-        cx.backend
-            .fill_round_rect(rect, STATUS_BAR_HEIGHT / 2.0, self.theme.popover);
-        cx.backend
-            .stroke_round_rect(rect, STATUS_BAR_HEIGHT / 2.0, self.theme.border, 1.0);
+        // Pill background painted through `jian-kit`'s `paint_element_into`.
+        paint_kit_surface(
+            cx.backend,
+            &self.theme,
+            rect,
+            STATUS_BAR_HEIGHT / 2.0,
+            Some(self.theme.popover),
+            Some((self.theme.border, 1.0)),
+        );
 
         let center_y = rect.origin.y + rect.size.y / 2.0;
         let icon_y = center_y - ICON_SIZE / 2.0;

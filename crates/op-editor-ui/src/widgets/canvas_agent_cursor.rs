@@ -19,7 +19,7 @@ use super::canvas_agent_cursor_motion::{cursor_kinematics, parked_cursor_positio
 use crate::layout_scene::SceneNode;
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect, TextLayout};
+use crate::{Color, Point2D, Rect};
 use op_editor_core::agent_indicators::{AgentIndicators, AgentTag};
 
 /// Minimum time between cursor stops; denser waypoints collapse to the
@@ -732,7 +732,7 @@ fn paint_name_pill(cx: &mut PaintCx<'_>, sprite: &CursorSprite, name: &str) {
     let pill = Rect::xywh(
         sprite.pos.x + OFFSET_X,
         sprite.pos.y + OFFSET_Y,
-        name_w + PAD_X * 2.0,
+        (name_w + PAD_X * 2.0).round(),
         PILL_H,
     );
     // Pencil's label uses the same compact contact shadow as its pointer:
@@ -748,22 +748,20 @@ fn paint_name_pill(cx: &mut PaintCx<'_>, sprite: &CursorSprite, name: &str) {
         1.5,
         Color::BLACK.with_alpha(0.28 * sprite.alpha),
     );
-    cx.backend.fill_round_rect(
-        pill,
-        PILL_H / 2.0,
-        sprite.color.with_alpha(0.95 * sprite.alpha),
-    );
-    let label = TextLayout::single_run(
-        name,
-        "system-ui",
-        FONT,
-        jian_core::scene::Color::rgba(255, 255, 255, (255.0 * sprite.alpha) as u8),
-        Point2D::new(0.0, 0.0),
-    );
-    // Optical centring: baseline = centre + ~35% of the font size (cap
-    // height ≈ 0.7em, so half of it below centre) — matches the label
-    // centring the chrome buttons use.
-    let baseline_y = pill.origin.y + PILL_H / 2.0 + FONT * 0.35;
-    cx.backend
-        .draw_text(&label, Point2D::new(pill.origin.x + PAD_X, baseline_y));
+    use jian_ui::prelude::*;
+    let pill_el = h_flex()
+        .w(pill.size.x)
+        .h(pill.size.y)
+        .px(PAD_X)
+        .items_center()
+        .justify_center()
+        .rounded(PILL_H / 2.0)
+        .bg(sprite.color.with_alpha(0.95 * sprite.alpha))
+        .child(
+            text(name)
+                .size(FONT)
+                .color(Color::WHITE.with_alpha(sprite.alpha)),
+        );
+    let kit_theme = jian_kit::Theme::default();
+    let _ = jian_kit::paint_bridge::paint_element_into(cx.backend, pill, &kit_theme, pill_el);
 }

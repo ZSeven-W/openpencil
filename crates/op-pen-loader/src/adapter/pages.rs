@@ -140,5 +140,5 @@ pub(super) fn compute_layout_with_measure(
 
 /// The canvas's selected backend, also used by runtimes that share its geometry.
 pub fn layout_measure_backend() -> Rc<dyn MeasureBackend> {
-    LAYOUT_MEASURE_BACKEND.with(Rc::clone)
+    crate::measure_backend::layout_measure_backend()
 }

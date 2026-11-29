@@ -1,49 +1,22 @@
-//! Spec v19 §1.2 acceptance #1 — basic_window demo.
-//!
-//! Phase C Task 4 deliverable: a minimal winit + `SharedSkiaContext` +
-//! `NativeBackend` integration that paints chrome (rect / text / box
-//! outline) on every frame.
-//!
-//! NOTE: this demo used to also route pointer events through Jian's
-//! `jian_host_desktop::pointer::PointerTranslator`, but that crate is
-//! pinned to the upstream `winit` package while the desktop host now
-//! builds on the `casement` winit fork — the two `winit::event` types
-//! are not interchangeable. The translator call was discarded smoke-
-//! test code (`let _ = jian_event`), so it has simply been dropped.
-//!
-//! The macOS / Linux / Windows runtime is exercised by maintainers manually
-//! (`notes/step-1a-{macos, linux, windows}-manual-smoke.md`); CI only
-//! verifies that `cargo build --examples --workspace` compiles on every
-//! desktop OS.
+//! Minimal winit + `DesktopRenderer` (`wgpu`) demo that paints chrome
+//! (rect / text / box outline) on every frame.
 //!
 //! Run with:
 //! ```text
-//! cargo run -p op-host-native --example basic_window
+//! cargo run -p op-host-native --features desktop-host --example basic_window
 //! ```
-//!
-//! The window should display:
-//! - White background (chrome canvas clear).
-//! - Red filled rect at (50, 50) - 100x100.
-//! - "Hello 你好" black text at (50, 200).
-//! - Blue stroked rect outline at (200, 50) - 200x150.
-//!
-//! Closing the window must run `SharedSkiaContext::teardown` exactly
-//! once (the `Drop` impl is the safety net) and exit cleanly.
 
 #![cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 
 use jian_core::scene::Color as JianColor;
-use op_editor_ui::{Color, Point2D, Rect, TextLayout};
-use op_host_native::{NativeBackend, SharedSkiaContext, SharedSkiaError};
+use op_editor_ui::{Color, Point2D, Rect, RenderBackend, TextLayout};
+use op_host_native::{DesktopRenderer, DesktopSurface, DesktopSurfaceError, RendererSelection};
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::{Window, WindowId};
 
-/// Per-frame chrome paint. Pulled into a free function so both the
-/// initial `Resumed` paint and `RedrawRequested` redraws share the
-/// exact same draw list (spec §5.2.1 frame-scoped backend pattern).
-fn paint_chrome(ctx: &mut SharedSkiaContext, backend: &mut NativeBackend) {
+fn paint_chrome(renderer: &mut DesktopRenderer, width: f32, height: f32) {
     let rect_fill = Rect {
         origin: Point2D::new(50.0, 50.0),
         size: Point2D::new(100.0, 100.0),
@@ -60,39 +33,39 @@ fn paint_chrome(ctx: &mut SharedSkiaContext, backend: &mut NativeBackend) {
         Point2D::new(50.0, 200.0),
     );
 
-    ctx.begin_frame();
-    ctx.with_frame(|canvas, _glow| {
-        // White background — clear the framebuffer through Skia.
-        canvas.clear(skia_safe::Color::WHITE);
-
-        // 1. Filled red rectangle (acceptance #1 chrome rect).
-        backend.fill_rect(canvas, rect_fill, Color::RED);
-
-        // 2. Black "Hello 你好" — exercises CJK path through jian-skia
-        //    `textlayout` ParagraphBuilder.
-        backend.draw_text(canvas, &text, Point2D::ZERO);
-
-        // 3. Blue stroked box (acceptance #1 chrome outline).
-        backend.stroke_rect(canvas, rect_outline, Color::BLUE, 2.0);
-    });
-    ctx.present();
+    let mut paint_cb = |backend: &mut dyn RenderBackend| {
+        backend.fill_rect(Rect::xywh(0.0, 0.0, width, height), Color::WHITE);
+        backend.fill_rect(rect_fill, Color::RED);
+        backend.draw_text(&text, Point2D::ZERO);
+        backend.stroke_rect(rect_outline, Color::BLUE, 2.0);
+    };
+    renderer.paint_frame(width, height, &mut paint_cb);
 }
 
 struct BasicWindowApp {
     window: Option<Window>,
-    ctx: Option<SharedSkiaContext>,
-    backend: Option<NativeBackend>,
-    /// Fatal teardown / surface error captured for post-loop diagnosis.
-    error: Option<SharedSkiaError>,
+    renderer: Option<DesktopRenderer>,
+    error: Option<DesktopSurfaceError>,
 }
 
 impl BasicWindowApp {
     fn new() -> Self {
         Self {
             window: None,
-            ctx: None,
-            backend: None,
+            renderer: None,
             error: None,
+        }
+    }
+
+    fn paint_current(&mut self) {
+        if let (Some(window), Some(renderer)) = (self.window.as_ref(), self.renderer.as_mut()) {
+            let size = window.inner_size();
+            let dpi = window.scale_factor() as f32;
+            paint_chrome(
+                renderer,
+                size.width as f32 / dpi.max(1.0),
+                size.height as f32 / dpi.max(1.0),
+            );
         }
     }
 }
@@ -103,7 +76,7 @@ impl ApplicationHandler for BasicWindowApp {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("OpenPencil — basic_window (Step 1a §1.2 acceptance #1)")
+            .with_title("OpenPencil — basic_window (wgpu)")
             .with_inner_size(winit::dpi::LogicalSize::new(800u32, 600u32));
         let window = match event_loop.create_window(attrs) {
             Ok(w) => w,
@@ -114,28 +87,20 @@ impl ApplicationHandler for BasicWindowApp {
             }
         };
 
-        // Build the GL stack + Skia context bound to the new window.
-        let dpi = window.scale_factor() as f32;
-        match SharedSkiaContext::new_desktop(&window) {
-            Ok(ctx) => {
-                self.ctx = Some(ctx);
-                self.backend = Some(NativeBackend::with_dpi(dpi));
+        let selection = RendererSelection::from_env();
+        match DesktopRenderer::new_for_window(&window, &selection) {
+            Ok(renderer) => {
+                self.renderer = Some(renderer);
             }
             Err(err) => {
-                eprintln!("basic_window: SharedSkiaContext::new_desktop failed: {err}");
+                eprintln!("basic_window: DesktopRenderer::new_for_window failed: {err}");
                 self.error = Some(err);
                 event_loop.exit();
                 return;
             }
         }
         self.window = Some(window);
-
-        // First paint so the window has visible content even before
-        // the OS schedules a `RedrawRequested`. Subsequent redraws come
-        // through the event match below.
-        if let (Some(ctx), Some(backend)) = (self.ctx.as_mut(), self.backend.as_mut()) {
-            paint_chrome(ctx, backend);
-        }
+        self.paint_current();
     }
 
     fn window_event(
@@ -149,8 +114,8 @@ impl ApplicationHandler for BasicWindowApp {
                 event_loop.exit();
             }
             WindowEvent::Resized(size) => {
-                if let Some(ctx) = self.ctx.as_mut() {
-                    if let Err(err) = ctx.resize(size.width, size.height) {
+                if let Some(renderer) = self.renderer.as_mut() {
+                    if let Err(err) = renderer.resize(size.width, size.height) {
                         eprintln!("basic_window: resize failed: {err}");
                         self.error = Some(err);
                         event_loop.exit();
@@ -161,39 +126,28 @@ impl ApplicationHandler for BasicWindowApp {
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                if let Some(backend) = self.backend.as_mut() {
-                    backend.set_dpi(scale_factor as f32);
+                if let Some(renderer) = self.renderer.as_mut() {
+                    renderer.set_dpi(scale_factor as f32);
                 }
             }
             WindowEvent::RedrawRequested => {
-                if let (Some(ctx), Some(backend)) = (self.ctx.as_mut(), self.backend.as_mut()) {
-                    paint_chrome(ctx, backend);
-                }
+                self.paint_current();
             }
             _ => {}
         }
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
-        // Idempotent teardown — the `Drop` impl on `SharedSkiaContext`
-        // is the safety net, but explicit teardown gives the demo a
-        // visible "no leaks" signal at exit (acceptance #6).
-        if let Some(mut ctx) = self.ctx.take() {
-            if let Err(err) = ctx.teardown() {
+        if let Some(mut renderer) = self.renderer.take() {
+            if let Err(err) = renderer.teardown() {
                 eprintln!("basic_window: teardown failed: {err}");
             }
         }
-        self.backend.take();
         self.window.take();
     }
 }
 
 fn main() {
-    // Per-frame `#[instrument]` spans are emitted but no subscriber is
-    // initialised by default — the demo deliberately stays free of
-    // dev-only crates. Add `tracing_subscriber::fmt::try_init()` here
-    // (and drop it as a dev-dep) if you want to inspect spans.
-
     let event_loop = match EventLoop::new() {
         Ok(el) => el,
         Err(err) => {

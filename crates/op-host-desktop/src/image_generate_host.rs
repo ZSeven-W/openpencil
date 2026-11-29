@@ -4,8 +4,8 @@
 //! inline-image, Replicate / Atlas prediction polling — a port of the TS
 //! `server/api/ai/image-generate.ts`) are single-sourced in
 //! `op_host_services::web_image_generate`; this residual owns only the
-//! desktop-specific parts: the desktop user-agent client, the skia
-//! down-scale pass, and the offline `data:` embedding via the desktop
+//! desktop-specific parts: the desktop user-agent client, the pure-Rust
+//! `image` down-scale pass, and the offline `data:` embedding via the desktop
 //! image fetcher.
 
 use std::time::Duration;

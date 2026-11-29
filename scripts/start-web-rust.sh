@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and serve the Rust CanvasKit web editor without Docker.
+# Build and serve the pure-Rust wgpu (WebGPU/WebGL2) web editor without Docker.
 #
 # This is the script-publish counterpart to Dockerfile.web-rust. It builds the
 # deployable wasm bundle, builds the GUI-free op-host-web-server daemon, then
@@ -27,11 +27,9 @@ if [ ! -x "$SERVER_BIN" ]; then
 fi
 
 export OPENPENCIL_WEB_BUNDLE_DIR="${OPENPENCIL_WEB_BUNDLE_DIR:-$PWD/crates/op-host-web/pkg}"
-export OPENPENCIL_CANVASKIT_DIR="${OPENPENCIL_CANVASKIT_DIR:-$PWD/crates/op-host-web/assets/canvaskit}"
 
 echo "OpenPencil Rust web editor: http://${HOST}:${PORT}/"
 echo "bundle: ${OPENPENCIL_WEB_BUNDLE_DIR}"
-echo "canvaskit: ${OPENPENCIL_CANVASKIT_DIR}"
 
 if [ -n "$DOC_PATH" ]; then
   exec "$SERVER_BIN" --serve-web "$PORT" "$DOC_PATH" --host "$HOST"

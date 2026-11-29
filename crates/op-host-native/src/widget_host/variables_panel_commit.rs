@@ -38,13 +38,6 @@ impl WidgetHostNative {
         }
     }
 
-    pub(in crate::widget_host) fn variable_axis_value_for_variant(
-        &self,
-        variant: usize,
-    ) -> Option<(String, String)> {
-        vars_commit::variable_axis_value_for_variant(&self.editor_state, variant)
-    }
-
     /// Commit any pending VariablesPanel row edit (Number / String).
     pub(in crate::widget_host) fn commit_variable_row_focus_if_any(&mut self) {
         if self.editor_state.editor_ui.variable_row_focus.is_some()

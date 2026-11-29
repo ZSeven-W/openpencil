@@ -42,7 +42,7 @@ fn captured_mobile_bounds_keep_navigation_inside_and_last_content_reachable() {
         0,
         false,
         false,
-        std::rc::Rc::new(jian_skia::SkiaMeasure::new()),
+        std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
         0,
     )
     .unwrap();

@@ -115,9 +115,6 @@ fn render_motion(
 
 fn render_configured(state: &EditorState) -> Result<(&'static str, Vec<u8>), ExportError> {
     let format = state.editor_ui.export_format;
-    if format == ExportFormat::Webp && cfg!(any(target_os = "ios", target_os = "android")) {
-        return Err(ExportError::UnsupportedFormat { format: "WEBP" });
-    }
     if format == ExportFormat::Pdf {
         let app_pages = state.editor_ui.workspace.visible
             && state.editor_ui.workspace.family == HomeFamily::AppUi
@@ -307,29 +304,13 @@ mod tests {
         assert_eq!(pdf.file_name, "mobile.pdf");
     }
 
-    #[cfg(any(target_os = "ios", target_os = "android"))]
     #[test]
-    fn mobile_default_reports_webp_as_unsupported_before_rendering() {
-        let mut state = state();
-        state.editor_ui.export_format = ExportFormat::Webp;
-        let err = export_editor_state(&state, &EditorExportScope::Configured).unwrap_err();
-        assert_eq!(err, ExportError::UnsupportedFormat { format: "WEBP" });
-        assert_eq!(
-            err.to_string(),
-            "WEBP export is not supported by this build"
-        );
-    }
-
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
-    #[test]
-    fn desktop_keeps_the_historical_webp_encoder_path() {
-        let mut state = state();
-        state.editor_ui.export_format = ExportFormat::Webp;
-        let result = export_editor_state(&state, &EditorExportScope::Configured);
-        assert!(
-            !matches!(result, Err(ExportError::UnsupportedFormat { .. })),
-            "desktop must continue asking Skia to encode WebP"
-        );
+    fn configured_webp_export_succeeds_in_pure_rust_on_all_platforms() {
+        let webp = artifact(ExportFormat::Webp);
+        assert_eq!(&webp.bytes[0..4], b"RIFF");
+        assert_eq!(&webp.bytes[8..12], b"WEBP");
+        assert_eq!(webp.file_name, "mobile.webp");
+        assert_eq!(webp.mime_type, "image/webp");
     }
 }
 

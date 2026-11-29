@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "OpenPencil desktop host — winit + skia-safe binary that drives the Rust editor on macOS / Linux / Windows"
+description = "OpenPencil desktop host — winit + wgpu binary that drives the Rust editor on macOS / Linux / Windows"
 
 # The shipped executable keeps the stable `openpencil-desktop` name so
 # release artifacts + external CLI integrations are unaffected by the
@@ -23,14 +23,13 @@ test = true
 harness = false
 
 [features]
-default = []
+default = ["wgpu-backend"]
+# Pure-Rust `jian-gpu`/`jian-render`/`jian-text`/`jian-a11y` desktop renderer.
+wgpu-backend = ["op-host-native/wgpu-backend"]
 # Debug-only Hosted integration with the private ABI-v4 archive.
 # Production continues to require the signed release matrix.
 dev-op-auth-hosted = ["op-auth-bridge/dev-hosted"]
 mcp-debug-tools = ["op-mcp/debug-tools"]
-# Production release lane: a missing reviewed binary cache must fail instead
-# of silently compiling or downloading an unreviewed Skia build.
-pinned-skia-binaries = ["skia-safe/no-compile"]
 # Local-only collaboration development against an external private ABI-v2
 # archive. Release builds are rejected by op-auth-bridge's build script.
 dev-op-auth-abi-v2 = [
@@ -76,14 +75,14 @@ name = "Figma Document"
 role = "Editor"
 
 # Desktop-only binary. The op-host-native lib is multi-platform (mobile
-# stubs land in Step 1f) but the runner here pulls winit + glutin via
-# op-host-native's desktop dep set, so the whole crate is gated to
-# macos / linux / windows.
+# targets use default `wgpu-backend`), while the desktop runner pulls `winit`
+# (`casement`) via `op-host-native`'s `desktop-host` feature, so the whole crate
+# is gated to macos / linux / windows.
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
 # Phase 7.3 reorg: openpencil-shell-core dissolved — widget facade /
 # render-backend / layout scene paths resolve through op-editor-ui.
 op-editor-ui = { path = "../op-editor-ui" }
-op-host-native = { path = "../op-host-native", features = ["gl-host", "bundled-design-fonts"] }
+op-host-native = { path = "../op-host-native", features = ["desktop-host", "bundled-design-fonts"] }
 # Phase 2: the headless daemon crate. The `--serve-web` closure migrates here
 # over Phases 2-5; op-host-desktop's serve-web dispatch + GUI residuals call into
 # it via `op_host_services::*`.
@@ -187,19 +186,11 @@ jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema" }
 # rolling our own) so layout stays bit-identical with what the TS
 # editor + future jian native runtime produce.
 jian-core = { path = "../../vendor/jian/crates/jian-core" }
-# jian-skia ships `SkiaMeasure` — a `MeasureBackend` impl that
-# defers to skia's paragraph shaper. Wiring it into the layout
-# engine replaces the ~10% character-count heuristic with real
-# glyph advances so text frames sized to `fit_content` agree
-# with what the canvas painter draws (TS parity for line-wrap +
-# fixed-width text growth).
-jian-skia = { path = "../../vendor/jian/crates/jian-skia", features = ["textlayout"] }
-skia-safe = { version = "0.97.0", default-features = false, features = [
-  "binary-cache",
-  "textlayout",
-  "gl",
-  "pdf",
-] }
+# Pure-Rust desktop accessibility bridge, text shaping/font registry, and
+# raster codec support.
+jian-a11y = { path = "../../vendor/jian/crates/jian-a11y", features = ["desktop"] }
+jian-text = { path = "../../vendor/jian/crates/jian-text" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # `casement` — ZSeven-W's winit fork (vendored as a submodule under
 # `vendor/casement`). It adds `winit::platform::macos::drain_opened_file_urls`,
 # the macOS open-documents Apple-event hook upstream winit lacks. The
@@ -336,9 +327,8 @@ objc2-foundation = { version = "0.2", default-features = false, features = [
 # `Window::window_handle()`) so VoiceOver reads the assembled
 # `accesskit::TreeUpdate`. This is the raw-window-handle adapter, NOT
 # `accesskit_winit` — the latter hard-depends on upstream `winit`, which
-# would pull a second, incompatible winit alongside `casement` (the same
-# reason `glutin-winit` is rejected). 0.26.x's transitive accesskit is
-# 0.24.x, matching the workspace pin — no second accesskit.
+# would pull a second, incompatible winit alongside `casement`. 0.26.x's
+# transitive accesskit is 0.24.x, matching the workspace pin — no second accesskit.
 accesskit_macos = "0.26"
 
 # Accessibility (#67) — Windows UI Automation bridge. `SubclassingAdapter`

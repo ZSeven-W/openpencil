@@ -15,9 +15,8 @@
 //! `EditorState` via `op_pen_loader::editor_state_to_layout_scene`, then
 //! renders the active page to a base64 PNG through the SAME raster
 //! pipeline file exports + `debug_screenshot` use
-//! (`export::screenshot::capture_scene`). No GL — the headless backend
-//! links only raster skia. This is the Rust analog of the TS
-//! `SkiaEngine.captureRegion` live readback.
+//! (`export::screenshot::capture_scene`) via pure-Rust headless `wgpu` in
+//! `op-render-export` — no desktop windowing required.
 //!
 //! ## [`ChatVisionLlmClient`]
 //! Wraps any `op_ai::chat_provider::ChatProvider` (the same trait the

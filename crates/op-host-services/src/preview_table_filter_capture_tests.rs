@@ -84,7 +84,7 @@ fn retained_console_filters_reflow_and_restore_the_canonical_dataset() {
         0,
         false,
         false,
-        std::rc::Rc::new(jian_skia::SkiaMeasure::new()),
+        std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
         0,
     )
     .unwrap();

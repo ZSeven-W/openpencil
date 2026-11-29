@@ -1,144 +1,112 @@
-//! CanvasKit rounded-rectangle gradient bridge coverage.
+//! Pure-Rust `WgpuWebBackend` linear, radial, per-corner, and mesh gradient tests.
 
-fn bridge_source() -> String {
-    std::fs::read_to_string(format!(
-        "{}/src/op_ck_bridge.js",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-    .expect("CanvasKit bridge source is readable")
-}
-
+#[cfg(all(feature = "wgpu-backend", not(target_arch = "wasm32")))]
 #[test]
-fn mesh_gradient_lattice_runs_in_javascript() {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
+fn wgpu_backend_renders_linear_radial_and_mesh_gradients_with_readback() {
+    use op_editor_ui::{Color, Rect, RenderBackend};
+    use op_host_web::wgpu_backend::WgpuWebBackend;
 
-    let mut source = bridge_source();
-    source.push_str(
-        r#"
-const assert = (condition, message) => { if (!condition) throw new Error(message); };
-const colors = new Float32Array([
-  1, 0, 0, 1,
-  0, 1, 0, 0.75,
-  0, 0, 1, 0.5,
-  2, -1, 0.25, 1,
-]);
-const mesh = opCkBuildMeshGradientData(10, 20, 100, 50, 2, 2, colors);
-assert(mesh !== null, 'a valid 2x2 lattice must be accepted');
-assert(JSON.stringify(Array.from(mesh.positions)) === JSON.stringify([10, 20, 110, 20, 10, 70, 110, 70]),
-  'vertices must cover the authored rectangle in row-major order');
-assert(JSON.stringify(Array.from(mesh.indices)) === JSON.stringify([0, 1, 2, 1, 3, 2]),
-  'one grid cell must triangulate into two consistently wound triangles');
-assert(JSON.stringify(Array.from(mesh.rgba.slice(12))) === JSON.stringify([1, 0, 0.25, 1]),
-  'vertex colour channels must be clamped before entering CanvasKit');
-assert(opCkBuildMeshGradientData(0, 0, 10, 10, 2, 2, new Float32Array(12)) === null,
-  'a malformed colour lattice must use the visible fallback path');
-assert(opCkBuildMeshGradientData(0, 0, 10, 10, 256, 256, { length: 0 }) === null,
-  'a grid that cannot be indexed by u16 must be rejected without allocating');
-"#,
+    let mut backend = WgpuWebBackend::new_headless(1.0, 240, 120).expect("headless wgpu");
+    backend.begin_frame();
+    backend.fill_rect(
+        Rect::xywh(0.0, 0.0, 240.0, 120.0),
+        Color::rgb_u8(12, 14, 18),
     );
 
-    let mut child = match Command::new("node")
-        .args(["--input-type=module"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
-        Ok(child) => child,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-        Err(error) => panic!("failed to start node for CanvasKit gradient test: {error}"),
-    };
-    child
-        .stdin
-        .take()
-        .expect("node stdin is available")
-        .write_all(source.as_bytes())
-        .expect("CanvasKit gradient test source is writable");
-    let output = child
-        .wait_with_output()
-        .expect("CanvasKit gradient JavaScript test completes");
+    // Left: horizontal linear gradient (red -> blue)
+    backend.fill_round_rect_linear_gradient_per_corner(
+        Rect::xywh(10.0, 10.0, 64.0, 96.0),
+        [10.0, 4.0, 10.0, 4.0],
+        &[
+            (0.0, Color::rgb_u8(240, 30, 30)),
+            (1.0, Color::rgb_u8(30, 60, 240)),
+        ],
+        0.0,
+        1.0,
+    );
+
+    // Center: radial gradient (green center -> yellow edge)
+    backend.fill_round_rect_radial_gradient_per_corner(
+        Rect::xywh(88.0, 10.0, 64.0, 96.0),
+        [8.0, 8.0, 8.0, 8.0],
+        &[
+            (0.0, Color::rgb_u8(20, 220, 80)),
+            (1.0, Color::rgb_u8(240, 210, 20)),
+        ],
+        0.5,
+        0.5,
+        0.5,
+        1.0,
+    );
+
+    // Right: 2x2 Gouraud mesh gradient (red TL, green TR, blue BL, white BR)
+    backend.fill_round_rect_mesh_gradient_per_corner(
+        Rect::xywh(166.0, 10.0, 64.0, 96.0),
+        [6.0, 12.0, 6.0, 12.0],
+        2,
+        2,
+        &[
+            Color::rgb_u8(240, 30, 30),
+            Color::rgb_u8(30, 230, 40),
+            Color::rgb_u8(30, 60, 240),
+            Color::rgb_u8(245, 245, 245),
+        ],
+        1.0,
+    );
+    backend.end_frame();
+
     assert!(
-        output.status.success(),
-        "CanvasKit gradient JavaScript assertions failed:\n{}",
-        String::from_utf8_lossy(&output.stderr)
+        backend.last_error().is_none(),
+        "err={:?}",
+        backend.last_error()
+    );
+    let rgba = backend.readback_offscreen_rgba8().expect("rgba8 readback");
+    let px = |x: u32, y: u32| {
+        let i = ((y * 240 + x) * 4) as usize;
+        [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
+    };
+
+    // Linear gradient shifts from red on the left to blue on the right.
+    let lin_l = px(16, 58);
+    let lin_r = px(68, 58);
+    assert!(lin_l[0] > 180 && lin_l[2] < 100, "lin_l={lin_l:?}");
+    assert!(lin_r[2] > 180 && lin_r[0] < 100, "lin_r={lin_r:?}");
+
+    // Radial gradient is green at center and warm yellow near the outer radius (max(64,96)*0.5=48px).
+    let rad_c = px(120, 58);
+    let rad_e = px(146, 98);
+    assert!(rad_c[1] > 180 && rad_c[0] < 100, "rad_c={rad_c:?}");
+    assert!(rad_e[0] > 170 && rad_e[1] > 170, "rad_e={rad_e:?}");
+
+    // Mesh gradient corners reflect TL red and BR bright white.
+    let mesh_tl = px(174, 22);
+    let mesh_br = px(222, 94);
+    assert!(mesh_tl[0] > 150 && mesh_tl[2] < 100, "mesh_tl={mesh_tl:?}");
+    assert!(
+        mesh_br[0] > 150 && mesh_br[1] > 150 && mesh_br[2] > 150,
+        "mesh_br={mesh_br:?}"
     );
 }
 
 #[test]
-fn rounded_gradient_methods_use_real_canvaskit_shaders_and_vertices() {
-    let bridge = bridge_source();
-    let rust = canvaskit_source();
+fn wgpu_painter_overrides_all_gradient_methods() {
+    let painter = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/wgpu_backend/painter.rs"
+    ))
+    .expect("wgpu painter source is readable");
 
     for method in [
-        "fillRoundRectLinearGradient(",
-        "fillRoundRectLinearGradientPerCorner(",
-        "fillRoundRectRadialGradient(",
-        "fillRoundRectRadialGradientPerCorner(",
-        "fillRoundRectMeshGradient(",
-        "fillRoundRectMeshGradientPerCorner(",
+        "fn fill_round_rect_linear_gradient(",
+        "fn fill_round_rect_linear_gradient_per_corner(",
+        "fn fill_round_rect_radial_gradient(",
+        "fn fill_round_rect_radial_gradient_per_corner(",
+        "fn fill_round_rect_mesh_gradient(",
+        "fn fill_round_rect_mesh_gradient_per_corner(",
     ] {
         assert!(
-            bridge.contains(method),
-            "missing JS bridge method `{method}`"
-        );
-        assert!(
-            rust.contains(&format!("js_name = {}", method.trim_end_matches('('))),
-            "missing wasm-bindgen declaration for `{method}`"
+            painter.contains(method),
+            "WgpuWebBackend RenderBackend impl must override `{method}`"
         );
     }
-
-    for marker in [
-        "CK.Shader.MakeLinearGradient(",
-        "CK.Shader.MakeRadialGradient(",
-        "CK.MakeVertices(",
-        "mesh.rgba,\n        mesh.indices,\n        true,",
-        "canvas.drawVertices(vertices, CK.BlendMode.Modulate, paint)",
-        "canvas.clipRRect(rrect, CK.ClipOp.Intersect, true)",
-    ] {
-        assert!(
-            bridge.contains(marker),
-            "gradient bridge must contain `{marker}`"
-        );
-    }
-
-    let linear = bridge
-        .find("const makeLinearGradient =")
-        .expect("linear gradient helper");
-    let radial = bridge
-        .find("const makeRadialGradient =")
-        .expect("radial gradient helper");
-    let mesh = bridge
-        .find("const drawMeshGradientRRect =")
-        .expect("mesh gradient helper");
-    assert!(linear < radial && radial < mesh);
-
-    let linear_helper = &bridge[linear..radial];
-    let radial_helper = &bridge[radial..mesh];
-    assert!(
-        linear_helper.contains("CK.TileMode.Clamp,\n        null,\n        1,"),
-        "linear transparency must interpolate in premultiplied colour space"
-    );
-    assert!(
-        radial_helper.contains("CK.TileMode.Clamp,\n        null,\n        1,"),
-        "radial transparency must interpolate in premultiplied colour space"
-    );
-}
-
-/// The CanvasKit host source: the `canvaskit.rs` spine plus every sibling
-/// module under `canvaskit/` (the file was split at the 800-line ceiling).
-fn canvaskit_source() -> String {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
-    let mut parts = vec![std::fs::read_to_string(format!("{root}/canvaskit.rs"))
-        .expect("canvaskit spine is readable")];
-    let mut siblings: Vec<std::path::PathBuf> = std::fs::read_dir(format!("{root}/canvaskit"))
-        .expect("canvaskit module directory is readable")
-        .map(|entry| entry.expect("canvaskit module entry").path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
-        .collect();
-    siblings.sort();
-    for path in siblings {
-        parts.push(std::fs::read_to_string(&path).expect("canvaskit module is readable"));
-    }
-    parts.join("\n")
 }

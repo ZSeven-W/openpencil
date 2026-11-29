@@ -1,6 +1,6 @@
 //! Browser preview-session frame pumping.
 
-#![cfg_attr(not(feature = "canvaskit"), allow(dead_code))]
+#![cfg_attr(not(feature = "web"), allow(dead_code))]
 
 /// Whether a preview pump should keep requesting animation frames.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub(crate) fn needs_next_paint(
     mode_animating || screen_animating || preview_wake_pending
 }
 
-#[cfg(feature = "canvaskit")]
+#[cfg(feature = "web")]
 mod runtime {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
@@ -89,7 +89,7 @@ mod runtime {
     }
 }
 
-#[cfg(feature = "canvaskit")]
+#[cfg(feature = "web")]
 pub(crate) use runtime::ensure;
 
 #[cfg(test)]

@@ -302,6 +302,7 @@ pub(crate) fn shader_payload(fill: &PenFill) -> Option<ShaderPayload> {
         return None;
     };
     let expanded = crate::shader_preset::expand(body);
+    let wgsl = expanded.as_ref().and_then(|preset| preset.wgsl.clone());
     let sksl = match &expanded {
         Some(preset) => preset.sksl.clone(),
         None => body
@@ -353,6 +354,7 @@ pub(crate) fn shader_payload(fill: &PenFill) -> Option<ShaderPayload> {
         }
     }
     Some(ShaderPayload {
+        wgsl,
         sksl,
         uniforms,
         opacity: body.opacity.unwrap_or(1.0).clamp(0.0, 1.0),

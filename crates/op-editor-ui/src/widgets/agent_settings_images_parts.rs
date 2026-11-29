@@ -397,20 +397,14 @@ pub(super) fn paint_provider_field(
             touch_or_desktop_baseline(label_rect, 14.0, touch, input.origin.y + 16.0),
         ),
     );
-    jian_widgets::components::select_trigger::SelectTrigger {
-        icon_paths: None,
-        label: profile.provider.label(),
-        placeholder: "",
+    crate::widgets::agent_settings_form_actions::paint_settings_kit_select_trigger(
+        cx,
+        theme,
+        input,
+        profile.provider.label(),
         hovered,
         pressed,
-        enabled: true,
-        font_size: if touch { 15.0 } else { 11.0 },
-        bordered: true,
-    }
-    .paint(
-        cx.backend,
-        input,
-        &crate::widgets::button::tokens_from_theme(theme),
+        if touch { 15.0 } else { 11.0 },
     );
 }
 

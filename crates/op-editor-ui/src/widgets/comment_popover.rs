@@ -123,9 +123,14 @@ pub fn paint_comment_popover(
             a: 0.18,
         },
     );
-    cx.backend.fill_round_rect(rect, RADIUS, theme.popover);
-    cx.backend
-        .stroke_round_rect(rect, RADIUS, theme.border, 1.0);
+    crate::kit_panels::overlays_chrome_panels::paint_kit_surface(
+        cx.backend,
+        &theme,
+        rect,
+        RADIUS,
+        theme.popover,
+        theme.border,
+    );
     let mut hits: Vec<(CommentPopoverHit, Rect)> = Vec::new();
 
     // Header: title + status, then delete / close icons.

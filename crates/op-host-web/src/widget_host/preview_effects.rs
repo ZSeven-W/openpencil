@@ -11,7 +11,7 @@ impl WidgetHost {
     /// Deliver queued Preview effects. Runs on pointer Up (inside the
     /// user gesture browsers require for popups / clipboard) and once
     /// per frame for effects a chain queues later.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub(in crate::widget_host) fn deliver_preview_effects(&mut self) {
         let Some(preview) = self.preview.as_mut() else {
             return;
@@ -39,7 +39,7 @@ impl WidgetHost {
     }
 }
 
-#[cfg(feature = "canvaskit")]
+#[cfg(feature = "web")]
 fn open_url(url: &str) {
     if crate::web_clipboard::post_open_external_to_parent(url) {
         return;

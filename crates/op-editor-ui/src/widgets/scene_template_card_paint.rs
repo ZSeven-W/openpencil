@@ -23,6 +23,8 @@
 //! right-aligns its metadata and ellipsizes its title, and both are wrong by
 //! the SF-Pro-versus-Roboto gap if measured family-blind.
 
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Badge, BadgeVariant};
 use op_editor_core::scene_template_catalog::SceneTemplateDefinition;
 use op_editor_core::scene_template_palette::scene_template_palette;
 use op_util::hex_color;
@@ -43,7 +45,7 @@ use crate::widgets::canvas_viewport_image::{
 use crate::widgets::scene_template_previews::scene_template_preview;
 use crate::widgets::text_metrics::{fit_chrome, measure_chrome};
 use crate::widgets::PaintCx;
-use crate::{Color, ImageDrawMode, Point2D, Rect};
+use crate::{Color, Density, ImageDrawMode, Point2D, Rect};
 
 pub(super) const CARD_RADIUS: f32 = 12.0;
 const PREVIEW_RADIUS: f32 = 9.0;
@@ -287,6 +289,17 @@ impl SceneTemplatePanel<'_> {
         let label = self.filter_label(op_editor_core::SceneFilter::Scene(template.scene));
         let label_w = measure_chrome(cx.backend, label, SCENE_CHIP_SIZE);
         let chip = Rect::xywh(origin.x, origin.y, label_w + 18.0, SCENE_CHIP_H);
+        let kit_theme = self
+            .theme
+            .to_jian_kit_theme(Density::from_editor(self.state), false);
+        let _ = paint_element_into(
+            cx.backend,
+            chip,
+            &kit_theme,
+            Badge::new("scene-template-scene-chip", "")
+                .variant(BadgeVariant::Default)
+                .theme(kit_theme),
+        );
         cx.backend
             .fill_round_rect(chip, SCENE_CHIP_H / 2.0, self.theme.muted);
         self.paint_text(

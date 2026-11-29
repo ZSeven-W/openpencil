@@ -4,6 +4,7 @@ use std::io::Cursor;
 
 use jian_core::geometry::point;
 use jian_core::gesture::pointer::{PointerEvent, PointerPhase};
+use jian_render::{Color4, OffscreenConfig, OffscreenRenderer};
 use op_editor_core::editor_ui_state::MotionTimelineTab;
 use op_editor_core::motion_export::{
     MotionExportBackground, MotionExportFormat, MotionExportRequest, MotionExportTrigger,
@@ -13,10 +14,8 @@ use op_editor_ui::layout_scene::LayoutScene;
 use op_editor_ui::widgets::canvas_paint_scene::canvas_paint_scene;
 use op_editor_ui::widgets::{CanvasViewport, PaintCx, Widget};
 use op_editor_ui::{Point2D, Rect};
-use op_host_native::{NativeBackend, NativeFrameBackend};
 use op_preview_core::{PreviewInput, PreviewInputEnvelope, PreviewSession};
 use op_render_export::{export_editor_state, EditorExportScope};
-use skia_safe::{surfaces, AlphaType, Color, ColorType, ImageInfo, Surface};
 
 #[path = "motion_playback_parity/mp4.rs"]
 mod mp4;
@@ -105,16 +104,21 @@ fn enter(case: &Case) -> (EditorState, PreviewSession) {
     (editor, play)
 }
 
-fn pixels(surface: &mut Surface) -> Vec<u8> {
-    let info = ImageInfo::new(
-        (WIDTH as i32, HEIGHT as i32),
-        ColorType::RGBA8888,
-        AlphaType::Unpremul,
-        None,
-    );
-    let mut rgba = vec![0; WIDTH * HEIGHT * 4];
-    assert!(surface.read_pixels(&info, &mut rgba, WIDTH * 4, (0, 0)));
-    rgba
+fn unpremultiply_rgba8(rgba: &mut [u8]) {
+    for px in rgba.chunks_exact_mut(4) {
+        let a = px[3];
+        if a == 0 {
+            px[0] = 0;
+            px[1] = 0;
+            px[2] = 0;
+        } else if a < 255 {
+            let a_u16 = u16::from(a);
+            let half = a_u16 / 2;
+            px[0] = ((u16::from(px[0]) * 255 + half) / a_u16).min(255) as u8;
+            px[1] = ((u16::from(px[1]) * 255 + half) / a_u16).min(255) as u8;
+            px[2] = ((u16::from(px[2]) * 255 + half) / a_u16).min(255) as u8;
+        }
+    }
 }
 
 fn assert_pixels(case: &Case, time: u64, source: &str, play: &[u8], other: &[u8]) {
@@ -145,42 +149,47 @@ fn matched_play_frames(
     base: &LayoutScene,
 ) -> Vec<Vec<u8>> {
     let viewport = Rect::xywh(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
-    let mut backend = NativeBackend::with_dpi(1.0);
-    let mut surface = surfaces::raster_n32_premul((WIDTH as i32, HEIGHT as i32)).unwrap();
+    let mut renderer = OffscreenRenderer::new_headless().expect("headless wgpu renderer");
+    let config = OffscreenConfig::new(WIDTH as u32, HEIGHT as u32)
+        .with_dpr(1.0)
+        .with_clear_color(Color4::WHITE);
     let mut frames = Vec::new();
     for time in (0..=DURATION_MS).step_by(FRAME_STEP_MS as usize) {
         play.pump(time);
-        surface.canvas().clear(Color::WHITE);
-        play.paint_framed_animated(
-            &mut NativeFrameBackend::new(&mut backend, surface.canvas()),
-            case.root,
-            viewport,
-            Point2D::ZERO,
-            1.0,
-            None,
-            None,
-            time,
-        );
-        let play_frame = pixels(&mut surface);
+        let mut play_out = renderer
+            .render_painter(&config, |adapter| {
+                play.paint_framed_animated(
+                    adapter,
+                    case.root,
+                    viewport,
+                    Point2D::ZERO,
+                    1.0,
+                    None,
+                    None,
+                    time,
+                );
+            })
+            .expect("render play frame");
+        unpremultiply_rgba8(&mut play_out.rgba8);
+        let play_frame = play_out.rgba8;
 
         editor.scrub_motion_playhead(time as f64, time);
         let timeline_scene = canvas_paint_scene(editor, base, None, time);
         let mut canvas =
             CanvasViewport::from_editor(editor, timeline_scene.as_ref().unwrap_or(base));
         canvas.now_ms = time;
-        surface.canvas().clear(Color::WHITE);
-        canvas.paint(
-            &mut PaintCx {
-                backend: &mut NativeFrameBackend::new(&mut backend, surface.canvas()),
-            },
-            viewport,
-        );
+        let mut canvas_out = renderer
+            .render_painter(&config, |adapter| {
+                canvas.paint(&mut PaintCx { backend: adapter }, viewport);
+            })
+            .expect("render canvas timeline frame");
+        unpremultiply_rgba8(&mut canvas_out.rgba8);
         assert_pixels(
             case,
             time,
             "canvas timeline",
             &play_frame,
-            &pixels(&mut surface),
+            &canvas_out.rgba8,
         );
         frames.push(play_frame);
     }

@@ -16,12 +16,15 @@ use super::{test_measure, PreviewSession};
 use jian_core::widget_state::WidgetState;
 use op_editor_ui::layout_scene::{LayoutScene, SceneNode};
 
-pub(super) fn measure_backends() -> [(
+pub(super) fn measure_backends() -> Vec<(
     &'static str,
     std::rc::Rc<dyn jian_core::layout::measure::MeasureBackend>,
-); 2] {
-    [
-        ("skia", std::rc::Rc::new(jian_skia::SkiaMeasure::new())),
+)> {
+    vec![
+        (
+            "jian-text",
+            std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
+        ),
         ("estimate", jian_core::layout::measure::default_backend()),
     ]
 }

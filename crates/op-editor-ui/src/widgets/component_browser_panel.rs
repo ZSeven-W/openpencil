@@ -12,7 +12,9 @@ use crate::widgets::button::paint_button_feedback_wash;
 use crate::widgets::editor_state_ext::theme_for;
 use crate::widgets::property_panel_text_input::paint_text_input_view;
 use crate::widgets::{draw_icon, Icon, PaintCx};
-use crate::{Color, Point2D, Rect, TextLayout};
+use crate::{Color, Density, Point2D, Rect, TextLayout};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Badge, BadgeVariant, Separator};
 use op_editor_core::{
     ButtonPressTarget, ComponentBrowserButton, ComponentCategory, EditorState, KitComponent,
     Locale, UIKit,
@@ -523,12 +525,16 @@ impl<'a> ComponentBrowserPanel<'a> {
                 &crate::widgets::button::tokens_from_theme(&self.theme),
             );
         }
-        cx.backend.fill_rect(
-            Rect {
-                origin: Point2D::new(rect.origin.x, rect.origin.y + HEADER_H),
-                size: Point2D::new(rect.size.x, 1.0),
-            },
-            self.theme.border,
+        let kit_theme = self
+            .theme
+            .to_jian_kit_theme(Density::from_editor(self.state), false);
+        let _ = paint_element_into(
+            cx.backend,
+            Rect::xywh(rect.origin.x, rect.origin.y + HEADER_H, rect.size.x, 1.0),
+            &kit_theme,
+            Separator::horizontal("comp-browser-hdr-sep")
+                .length(rect.size.x.max(1.0))
+                .theme(kit_theme),
         );
 
         // Kit-filter row + imported-kit management rows (sibling file).
@@ -583,14 +589,26 @@ impl<'a> ComponentBrowserPanel<'a> {
             true,
         );
 
-        // Category pills.
-        for (pill, cat) in self.pill_rects(rect) {
+        // Category pills backed by `jian_kit::Badge`.
+        for (idx, (pill, cat)) in self.pill_rects(rect).into_iter().enumerate() {
             let active = cat == self.active_category;
             let (fill, fg) = if active {
                 (self.theme.primary, self.theme.primary_foreground)
             } else {
                 (self.theme.muted, self.theme.muted_foreground)
             };
+            let _ = paint_element_into(
+                cx.backend,
+                pill,
+                &kit_theme,
+                Badge::new(("comp-browser-cat", idx), "")
+                    .variant(if active {
+                        BadgeVariant::Accent
+                    } else {
+                        BadgeVariant::Default
+                    })
+                    .theme(kit_theme),
+            );
             cx.backend.fill_round_rect(pill, PILL_H / 2.0, fill);
             let target = ComponentBrowserButton::Category(cat);
             paint_button_feedback_wash(
@@ -612,12 +630,13 @@ impl<'a> ComponentBrowserPanel<'a> {
             );
         }
         let clip_top = self.grid_clip_top(rect);
-        cx.backend.fill_rect(
-            Rect {
-                origin: Point2D::new(rect.origin.x, clip_top),
-                size: Point2D::new(rect.size.x, 1.0),
-            },
-            self.theme.border,
+        let _ = paint_element_into(
+            cx.backend,
+            Rect::xywh(rect.origin.x, clip_top, rect.size.x, 1.0),
+            &kit_theme,
+            Separator::horizontal("comp-browser-grid-sep")
+                .length(rect.size.x.max(1.0))
+                .theme(kit_theme),
         );
 
         // Card grid — clip so an over-tall component list cannot bleed

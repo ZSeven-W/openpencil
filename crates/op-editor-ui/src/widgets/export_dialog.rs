@@ -177,8 +177,14 @@ impl ExportDialog {
             backend.scale(Point2D::new(self.fit, self.fit), self.rect.origin);
         }
         let tr = |key: &'static str| op_i18n::translate(ui.effective_locale(), key);
-        backend.fill_round_rect(self.rect, CORNER, theme.popover);
-        backend.stroke_round_rect(self.rect, CORNER, theme.border, 1.0);
+        crate::kit_panels::overlays_chrome_panels::paint_kit_surface(
+            backend,
+            theme,
+            self.rect,
+            CORNER,
+            theme.popover,
+            theme.border,
+        );
 
         // Header label.
         let header = TextLayout::single_run(
@@ -772,15 +778,13 @@ mod tests {
 
     #[test]
     fn scale_index_round_trip() {
-        assert_eq!(scale_index(1.0), 1);
-        assert_eq!(scale_index(2.0), 2);
-        assert_eq!(scale_index(3.0), 3);
-        assert_eq!(scale_index(0.5), 2);
-        assert_eq!(scale_index(4.0), 2);
-        assert_eq!(scale_from_index(1), 1.0);
-        assert_eq!(scale_from_index(2), 2.0);
-        assert_eq!(scale_from_index(3), 3.0);
-        assert_eq!(scale_from_index(99), 2.0);
+        for (scale, idx) in [(1.0, 1), (2.0, 2), (3.0, 3)] {
+            assert_eq!((scale_index(scale), scale_from_index(idx)), (idx, scale));
+        }
+        assert_eq!(
+            (scale_index(0.5), scale_index(4.0), scale_from_index(99)),
+            (2, 2, 2.0)
+        );
     }
 
     #[test]

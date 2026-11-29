@@ -501,10 +501,8 @@ async fn run_opencode_turn(
                         }
                     }
                     // Session went idle — response complete.
-                    "session.idle" => {
-                        if prop_session == Some(session_id.as_str()) {
-                            break;
-                        }
+                    "session.idle" if prop_session == Some(session_id.as_str()) => {
+                        break;
                     }
                     // Session error: ours, or one with no session id.
                     "session.error"

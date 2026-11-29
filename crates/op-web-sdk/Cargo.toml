@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "OpenPencil read-only web embedding SDK — wasm Viewer (parse + render + navigate + export)"
+description = "OpenPencil read-only web embedding SDK — pure-Rust WebGPU/WebGL2 wasm Viewer (parse + render + navigate + export)"
 
 [lib]
 name = "op_web_sdk"
@@ -13,17 +13,22 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 op-editor-ui = { path = "../op-editor-ui" }
 op-editor-core = { path = "../op-editor-core" }
-op-pen-loader = { path = "../op-pen-loader", default-features = false }
+op-pen-loader = { path = "../op-pen-loader", default-features = false, features = ["jian-text-measure"] }
 jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1" }
+thiserror = { workspace = true }
 # Pin matches op-host-web and the reviewed release-workflow CLI.
 wasm-bindgen = "=0.2.117"
 console_error_panic_hook = "0.1"
 
-# CanvasKit render backend — reuse op-host-web's CanvasKitBackend + init_backend
-# so op-web-sdk never re-declares the op_ck_bridge.js JS module binding.
-op-host-web = { path = "../op-host-web", optional = true, default-features = false, features = ["canvaskit"] }
+# Lightweight pure-Rust WgpuWebBackend from op-host-web (no editor chrome/codegen/Figma).
+op-host-web = { path = "../op-host-web", optional = true, default-features = false }
+# Pure-Rust GPU, typography, and accessibility crates.
+jian-gpu = { path = "../../vendor/jian/crates/jian-gpu", optional = true }
+jian-render = { path = "../../vendor/jian/crates/jian-render", optional = true }
+jian-text = { path = "../../vendor/jian/crates/jian-text", optional = true }
+jian-a11y = { path = "../../vendor/jian/crates/jian-a11y", optional = true }
 # Async rAF helpers for the RAF loop
 wasm-bindgen-futures = { version = "0.4", optional = true }
 
@@ -38,10 +43,15 @@ features = [
 ]
 
 [features]
-default = []
-# `canvaskit` enables the CanvasKit GPU render path via op-host-web.
-canvaskit = [
+# Default to the pure-Rust WebGPU/WebGL2 backend (ZERO Skia, ZERO CanvasKit).
+default = ["wgpu-backend"]
+wgpu-backend = [
   "dep:op-host-web",
+  "op-host-web?/wgpu-backend",
+  "dep:jian-gpu",
+  "dep:jian-render",
+  "dep:jian-text",
+  "dep:jian-a11y",
   "dep:wasm-bindgen-futures",
   "dep:web-sys",
 ]

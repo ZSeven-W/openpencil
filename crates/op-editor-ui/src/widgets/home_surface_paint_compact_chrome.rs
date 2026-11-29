@@ -8,7 +8,9 @@ use super::super::cards::text_weighted;
 use super::SANS;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
-use crate::{Point2D, Rect};
+use crate::{Density, Point2D, Rect};
+use jian_kit::paint_bridge::{paint_element_into, paint_element_with_app};
+use jian_kit::prelude::{Separator, TabItem, Tabs, TabsState};
 use op_editor_core::HomeHit;
 
 // ── the pinned bottom nav ──────────────────────────────────────────────
@@ -24,12 +26,16 @@ pub(super) fn paint_bottom_nav(
     if nav.size.y <= 0.0 {
         return;
     }
+    let mut kit_theme = surface.theme.to_jian_kit_theme(Density::Touch, false);
+    kit_theme.border = palette.topbar_line;
     cx.backend.fill_rect(nav, palette.topbar);
-    cx.backend.stroke_line(
-        Point2D::new(nav.origin.x, nav.origin.y),
-        Point2D::new(nav.origin.x + nav.size.x, nav.origin.y),
-        palette.topbar_line,
-        1.0,
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(nav.origin.x, nav.origin.y, nav.size.x, 1.0),
+        &kit_theme,
+        Separator::horizontal("home-compact-nav-sep")
+            .length(nav.size.x.max(1.0))
+            .theme(kit_theme),
     );
     for (index, (rect, (label, icon))) in layout
         .nav_items
@@ -100,13 +106,17 @@ pub(super) fn paint_top_bar(
     palette: StudioPalette,
 ) {
     let locale = surface.ui.locale;
+    let mut kit_theme = surface.theme.to_jian_kit_theme(Density::Touch, false);
+    kit_theme.border = palette.topbar_line;
     cx.backend
         .fill_rect(Rect::xywh(0.0, 0.0, width, HOME_TOPBAR_H), palette.topbar);
-    cx.backend.stroke_line(
-        Point2D::new(0.0, HOME_TOPBAR_H),
-        Point2D::new(width, HOME_TOPBAR_H),
-        palette.topbar_line,
-        1.0,
+    let _ = paint_element_into(
+        cx.backend,
+        Rect::xywh(0.0, HOME_TOPBAR_H, width, 1.0),
+        &kit_theme,
+        Separator::horizontal("home-compact-topbar-sep")
+            .length(width.max(1.0))
+            .theme(kit_theme),
     );
     // Brand mark, 26 px, 16 in from the left (no desktop traffic
     // lights own a phone's first column).
@@ -135,12 +145,26 @@ pub(super) fn paint_top_bar(
         );
     }
 
-    // The 普通 / 专业 segmented control (professional.css `.mode-switch`).
+    // The 普通 / 专业 segmented control backed by `jian_kit::Tabs` + exact pill geometry.
     let switch = layout.mode_switch;
     let normal = layout.mode_normal;
     let professional = layout.professional;
     let normal_pressed = surface.state.pressed == Some(HomeHit::ModeNormal);
     let professional_pressed = surface.state.pressed == Some(HomeHit::Professional);
+    let mut tabs_theme = kit_theme;
+    tabs_theme.surface = palette.segment_bg;
+    tabs_theme.border = palette.segment_line;
+    tabs_theme.accent = palette.panel;
+    let mut app = jian_ui::App::new();
+    let tab_entity = app
+        .new_entity(|_| TabsState::new(vec![TabItem::new("normal", ""), TabItem::new("pro", "")]));
+    let _ = paint_element_with_app(
+        cx.backend,
+        switch,
+        &tabs_theme,
+        &mut app,
+        Tabs::new("home-compact-mode-tabs", tab_entity).theme(tabs_theme),
+    );
     cx.backend.fill_round_rect(switch, 10.0, palette.segment_bg);
     cx.backend
         .stroke_round_rect(switch, 10.0, palette.segment_line, 1.0);

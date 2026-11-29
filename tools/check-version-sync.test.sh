@@ -266,7 +266,7 @@ RUST
 const MINIMAL_DOCUMENT: &str = concat!(env!("CARGO_PKG_VERSION"));
 RUST
     cat > "$repo/crates/op-host-desktop/Cargo.toml" <<'TOML'
-op-host-native = { path = "../op-host-native", features = ["gl-host"] }
+op-host-native = { path = "../op-host-native", features = ["desktop-host"] }
 TOML
     cat > "$repo/crates/example/Cargo.toml" <<'TOML'
 [package]
@@ -776,7 +776,7 @@ pass 'Android Gradle cannot hard-code versions or bypass the canonical resolver'
 
 repo=$(new_repo versioned_local_product_dependency 0.8.1)
 printf '%s\n' \
-    'op-host-native = { path = "../op-host-native", version = "0.8.1", features = ["gl-host"] }' \
+    'op-host-native = { path = "../op-host-native", version = "0.8.1", features = ["desktop-host"] }' \
     > "$repo/crates/op-host-desktop/Cargo.toml"
 run_guard "$repo"
 assert_status 1 'versioned local product dependency'

@@ -180,7 +180,7 @@ sign_names = sign_steps.map { |step| step["name"] }
 required_build = [
   "Checkout the exact release source without credentials",
   "Install pinned Rust and Android toolchains",
-  "Stage reviewed Android Skia and bundletool inputs",
+  "Stage reviewed Android bundletool input",
   "Build collaboration-enabled unsigned release handoff",
   "Upload exact unsigned handoff",
 ]
@@ -244,7 +244,7 @@ reject_literal 'OP_AUTH_RELEASE_WORKSPACE_VERSION:' "$workflow"
 reject_literal '.op-auth-artifact' "$workflow"
 require_literal 'tools/install-pinned-android-sdk.sh' "$workflow"
 require_literal 'tools/install-pinned-android-sdk.sh --self-test' "$workflow"
-require_literal 'tools/pinned-release-tools.sh skia android' "$workflow"
+reject_literal 'tools/pinned-release-tools.sh skia android' "$workflow"
 require_literal 'tools/pinned-release-tools.sh bundletool' "$workflow"
 require_literal 'tools/pinned-release-tools.sh android-signing-tools' "$workflow"
 require_literal 'export PATH="$ANDROID_JAVA_HOME/bin:$PATH"' "$workflow"
@@ -298,9 +298,8 @@ require_literal 'name="activity-ktx" version="1.7.0"' "$verification"
 require_literal 'name="appcompat" version="1.7.0"' "$verification"
 require_literal 'name="junit" version="4.13.2"' "$verification"
 
-require_literal 'pinned-skia-binaries = ["op-engine-ffi/pinned-skia-binaries"]' "$jni_manifest"
-require_literal 'aarch64-linux-android) expected=82ca6dd1720bbe8b105c12c4d0c78786d2c792e9d2a7f2102ab66bb24dafa9d0' "$pinned_tools"
-require_literal 'x86_64-linux-android) expected=ca217df6ffced17381cbea4df044969a493a46bddc757ee844e2fbaf54fa1257' "$pinned_tools"
+reject_literal 'pinned-skia-binaries' "$jni_manifest"
+reject_literal 'skia-safe =' "$jni_manifest"
 require_literal 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' "$pinned_tools"
 require_literal '5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b' "$pinned_tools"
 require_literal 'f2dc5418092c43003db8f9005c4a286e1c0104fea96ccdd49e8ebd037cac9219' "$pinned_tools"
@@ -320,10 +319,12 @@ require_literal 'unset OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN' "$builder"
 require_literal 'expected_sdk_digests=' "$builder"
 require_literal 'AndroidVersion\.ApiLevel=36' "$builder"
 require_literal '--dependency-verification strict' "$builder"
-require_literal 'verify-skia android' "$builder"
+reject_literal 'verify-skia' "$builder"
+reject_literal 'skia-bindings' "$builder"
+reject_literal 'pinned-skia-binaries' "$builder"
 require_literal 'PAGE_ALIGNMENT_16K' "$builder"
 require_literal 'alignment >= 0x4000' "$builder"
-require_literal '--features gl,editor,pinned-skia-binaries' "$builder"
+require_literal '--features editor' "$builder"
 require_literal 'tools/check-op-auth-cargo-build.sh' "$builder"
 require_literal 'OPENPENCIL_RELEASE_SOURCE_SHA' "$builder"
 require_literal 'format=openpencil-android-unsigned-v2' "$builder"

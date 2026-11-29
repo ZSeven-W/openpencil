@@ -1,5 +1,7 @@
 //! Prompt Center painting, split from geometry to keep both files compact.
 
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Badge, BadgeVariant, Button, ButtonSize, Separator};
 use op_editor_core::prompt_center_catalog::PromptCategory;
 use op_editor_core::PromptCenterFocus;
 
@@ -16,7 +18,7 @@ use crate::widgets::canvas_viewport_image::{
 use crate::widgets::prompt_center_previews::prompt_center_preview;
 use crate::widgets::property_panel_text_input::paint_text_input_view;
 use crate::widgets::{draw_icon, Icon, PaintCx};
-use crate::{Color, ImageDrawMode, Point2D, Rect, TextLayout};
+use crate::{Color, Density, ImageDrawMode, Point2D, Rect, TextLayout};
 
 /// Corner radius of the gallery frame itself, matching the Asset Center's.
 /// Larger than a dropdown's because the shape is read at canvas scale, not
@@ -113,9 +115,16 @@ impl PromptCenterPanel<'_> {
             &crate::widgets::button::tokens_from_theme(&self.theme),
         );
 
-        cx.backend.fill_rect(
+        let kit_theme = self
+            .theme
+            .to_jian_kit_theme(Density::from_editor(self.state), false);
+        let _ = paint_element_into(
+            cx.backend,
             Rect::xywh(panel.origin.x, panel.origin.y + HEADER_H, panel.size.x, 1.0),
-            self.theme.border,
+            &kit_theme,
+            Separator::horizontal("prompt-center-hdr-sep")
+                .length(panel.size.x.max(1.0))
+                .theme(kit_theme),
         );
     }
 
@@ -147,6 +156,9 @@ impl PromptCenterPanel<'_> {
     }
 
     fn paint_filter_chips(&self, cx: &mut PaintCx<'_>, panel: Rect) {
+        let kit_theme = self
+            .theme
+            .to_jian_kit_theme(Density::from_editor(self.state), false);
         for (index, (rect, filter)) in self.filter_chip_rects(panel).into_iter().enumerate() {
             let active = self.state.editor_ui.prompt_center.filter == filter;
             let (fill, foreground) = if active {
@@ -154,6 +166,18 @@ impl PromptCenterPanel<'_> {
             } else {
                 (self.theme.muted, self.theme.muted_foreground)
             };
+            let _ = paint_element_into(
+                cx.backend,
+                rect,
+                &kit_theme,
+                Badge::new(("prompt-filter-chip", index), "")
+                    .variant(if active {
+                        BadgeVariant::Accent
+                    } else {
+                        BadgeVariant::Default
+                    })
+                    .theme(kit_theme),
+            );
             cx.backend.fill_round_rect(rect, CHIP_H / 2.0, fill);
             paint_button_feedback_wash(
                 cx.backend,
@@ -287,6 +311,21 @@ impl PromptCenterPanel<'_> {
         } else {
             self.theme.muted
         };
+        let mut bt = self
+            .theme
+            .to_jian_kit_theme(Density::from_editor(self.state), false);
+        bt.radius_md = 6.0;
+        bt.accent = fill;
+        let _ = paint_element_into(
+            cx.backend,
+            rect,
+            &bt,
+            Button::new("prompt-form-btn", "")
+                .primary()
+                .disabled(!enabled)
+                .size(ButtonSize::Sm)
+                .theme(bt),
+        );
         cx.backend.fill_round_rect(rect, 6.0, fill);
         if enabled {
             paint_button_feedback_wash(cx.backend, &self.theme, rect, 6.0, hovered, pressed);

@@ -10,7 +10,9 @@ use super::super::{HomeLayout, HomeSurface, StudioPalette};
 use crate::widgets::brand_icons::paint_figma_logo;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect, RenderBackend};
+use crate::{Color, Density, Point2D, Rect, RenderBackend};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::prelude::{Button, ButtonSize};
 use jian_widgets::Tokens;
 use op_editor_core::HomeHit;
 
@@ -287,6 +289,20 @@ pub(super) fn paint_composer(
     } else {
         send
     };
+    let mut send_theme = surface
+        .theme
+        .to_jian_kit_theme(Density::from_editor_ui(surface.ui), false);
+    send_theme.radius_md = 9.0;
+    send_theme.accent = fill;
+    let _ = paint_element_into(
+        cx.backend,
+        send_rect,
+        &send_theme,
+        Button::new("home-composer-send-btn", "")
+            .primary()
+            .size(ButtonSize::Lg)
+            .theme(send_theme),
+    );
     cx.backend.fill_round_rect(send_rect, 9.0, fill);
     if !connect_mode {
         cx.backend.fill_drop_shadow(

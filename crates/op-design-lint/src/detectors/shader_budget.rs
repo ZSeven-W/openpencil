@@ -40,19 +40,19 @@ use crate::design_form::DesignForm;
 use crate::issue::{FixProperty, Issue, IssueCategory, IssueSeverity};
 use crate::node_util::{children, node_fills, node_id, numeric_height, numeric_width};
 
-/// Largest SkSL source we consider authored rather than pasted. Comfortably
-/// above a hand-written mesh-gradient or aurora shader; well below a
-/// shader-toy scene dropped in whole. Source is stored RAW in the document,
-/// so this also bounds what a shader costs the `.op` file.
-const MAX_SKSL_CHARS: usize = 8_192;
+/// Largest shader source (WGSL or legacy SkSL) we consider authored rather
+/// than pasted. Comfortably above a hand-written mesh-gradient or aurora
+/// shader; well below a shader-toy scene dropped in whole. Source is stored
+/// RAW in the document, so this also bounds what a shader costs the `.op` file.
+const MAX_SHADER_SOURCE_CHARS: usize = 8_192;
 
 /// Uniform count past which a fill is doing something other than being a
 /// fill. Real parameterised gradients land in the low single digits.
 const MAX_UNIFORMS: usize = 16;
 
-/// SkSL has no vec1/vec5+; `RuntimeShaderBuilder` rejects a mismatched arity
-/// at paint time and the fill degrades. Catching it here turns a silent
-/// degrade into a diagnosis.
+/// WGSL/shader uniform vectors support vec2/vec3/vec4; a mismatched arity
+/// degrades to a flat fallback fill at paint time. Catching it here turns a
+/// silent degrade into a diagnosis.
 const VALID_VEC_ARITY: [usize; 3] = [2, 3, 4];
 
 /// Share of the root's area past which a shader counts as "full-bleed" —
@@ -118,7 +118,7 @@ fn walk(node: &PenNode, root_area: f32, issues: &mut Vec<Issue>, full_bleed: &mu
 fn shader_issues(node_id: &str, shader: &ShaderFillBody) -> Vec<Issue> {
     let mut issues = Vec::new();
     // These are faults, not costs: the fill will not render as authored.
-    let info = |reason: String, current: Value| Issue {
+    let warn = |reason: String, current: Value| Issue {
         node_id: node_id.to_string(),
         category: IssueCategory::ShaderInvalid,
         severity: IssueSeverity::Warning,
@@ -128,14 +128,25 @@ fn shader_issues(node_id: &str, shader: &ShaderFillBody) -> Vec<Issue> {
         reason,
     };
 
+    let has_wgsl = shader
+        .wgsl
+        .as_deref()
+        .is_some_and(|source| !source.trim().is_empty());
+    let has_sksl = shader
+        .sksl
+        .as_deref()
+        .is_some_and(|source| !source.trim().is_empty());
+
     match shader.preset.as_deref() {
         Some("turbulence") => {
-            if shader
-                .sksl
-                .as_deref()
-                .is_some_and(|source| !source.trim().is_empty())
-            {
-                issues.push(info(
+            if has_wgsl {
+                issues.push(warn(
+                    "shader preset `turbulence` takes precedence, so the non-empty authored WGSL is ignored"
+                        .to_string(),
+                    Value::from("turbulence"),
+                ));
+            } else if has_sksl {
+                issues.push(warn(
                     "shader preset `turbulence` takes precedence, so the non-empty authored SkSL is ignored"
                         .to_string(),
                     Value::from("turbulence"),
@@ -144,16 +155,14 @@ fn shader_issues(node_id: &str, shader: &ShaderFillBody) -> Vec<Issue> {
             issues.extend(turbulence_issues(node_id, shader));
         }
         Some(preset) => {
-            let has_authored_fallback = shader
-                .sksl
-                .as_deref()
-                .is_some_and(|source| !source.trim().is_empty());
-            let fallback = if has_authored_fallback {
-                "the loader falls back to the non-empty authored SkSL"
+            let fallback = if has_wgsl {
+                "the loader falls back to the non-empty authored WGSL"
+            } else if has_sksl {
+                "the loader falls back to the legacy SkSL fallback color (migrate to `wgsl`)"
             } else {
-                "without non-empty authored SkSL this fill does not render"
+                "without non-empty authored WGSL this fill does not render"
             };
-            issues.push(info(
+            issues.push(warn(
                 format!("unknown shader preset `{preset}`; {fallback}"),
                 Value::from(preset),
             ));
@@ -163,15 +172,41 @@ fn shader_issues(node_id: &str, shader: &ShaderFillBody) -> Vec<Issue> {
 
     // The loader replaces both absent and authored source for the recognized
     // preset, so linting that ignored source would report a non-rendered cost.
-    // Unknown presets are treated as absent by the loader and retain raw-SkSL
-    // compatibility, so their source still follows the ordinary size check.
+    // Unknown presets and custom shaders check authored WGSL (and legacy SkSL)
+    // against the source size bound, and deprecated SkSL-only fills receive a
+    // non-destructive migration hint toward `wgsl` / `preset: "turbulence"`
+    // per Program I spec §4.2.3.
     if shader.preset.as_deref() != Some("turbulence") {
-        if let Some(sksl) = shader.sksl.as_deref() {
-            let chars = sksl.chars().count();
-            if chars > MAX_SKSL_CHARS {
-                issues.push(info(
+        if let Some(wgsl) = shader.wgsl.as_deref().filter(|s| !s.trim().is_empty()) {
+            let chars = wgsl.chars().count();
+            if chars > MAX_SHADER_SOURCE_CHARS {
+                issues.push(warn(
                     format!(
-                        "SkSL source is {chars} characters (limit {MAX_SKSL_CHARS}); the source is stored \
+                        "WGSL source is {chars} characters (limit {MAX_SHADER_SOURCE_CHARS}); the source is stored \
+                         raw in the document, and a shader this large is usually pasted rather than authored"
+                    ),
+                    Value::from(chars),
+                ));
+            }
+        } else if let Some(sksl) = shader.sksl.as_deref().filter(|s| !s.trim().is_empty()) {
+            issues.push(Issue {
+                node_id: node_id.to_string(),
+                category: IssueCategory::ShaderInvalid,
+                severity: IssueSeverity::Info,
+                property: FixProperty::Fill,
+                current_value: Value::from("sksl"),
+                suggested_value: Value::Null,
+                reason:
+                    "legacy `sksl` shader fills are deprecated and degrade to a solid fallback; \
+                         migrate to `wgsl` or `preset: \"turbulence\"` (original `sksl` source is \
+                         preserved for round-trip compatibility)"
+                        .to_string(),
+            });
+            let chars = sksl.chars().count();
+            if chars > MAX_SHADER_SOURCE_CHARS {
+                issues.push(warn(
+                    format!(
+                        "SkSL source is {chars} characters (limit {MAX_SHADER_SOURCE_CHARS}); the source is stored \
                          raw in the document, and a shader this large is usually pasted rather than authored"
                     ),
                     Value::from(chars),
@@ -182,7 +217,7 @@ fn shader_issues(node_id: &str, shader: &ShaderFillBody) -> Vec<Issue> {
 
     if let Some(uniforms) = shader.uniforms.as_ref() {
         if uniforms.len() > MAX_UNIFORMS {
-            issues.push(info(
+            issues.push(warn(
                 format!(
                     "shader declares {} uniforms (limit {MAX_UNIFORMS})",
                     uniforms.len()
@@ -193,9 +228,9 @@ fn shader_issues(node_id: &str, shader: &ShaderFillBody) -> Vec<Issue> {
         for (name, value) in uniforms {
             if let ShaderUniformValue::Vec(components) = value {
                 if !VALID_VEC_ARITY.contains(&components.len()) {
-                    issues.push(info(
+                    issues.push(warn(
                         format!(
-                            "uniform `{name}` has {} components; SkSL takes vec2/vec3/vec4, so this \
+                            "uniform `{name}` has {} components; shaders take vec2/vec3/vec4, so this \
                              fill would degrade to a solid colour at paint time",
                             components.len()
                         ),

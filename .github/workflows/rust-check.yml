@@ -164,32 +164,27 @@ jobs:
       - name: Doctests (Windows)
         if: runner.os == 'Windows'
         run: cargo test --workspace --doc
-      - name: Run CanvasKit web host tests
-        run: cargo test -p op-host-web --features canvaskit -- --test-threads=1
-      # `gl-host` and `editor` are NON-DEFAULT features, so the workspace
-      # test step above compiles neither the native widget host (884 tests
-      # covering the entire desktop/mobile editor chrome) nor op-engine-ffi's
-      # editor-mode integration tests. That gap is exactly how the mobile
-      # safe-area band contract stayed red for eleven days after d20be2410
-      # re-tinted the bands. One Linux leg is enough to hold the contract;
-      # Windows is excluded for the same DirectWrite/Skia reason as above.
-      - name: Run native widget-host tests (non-default gl-host feature)
+      - name: Run pure-Rust wgpu web host tests
+        run: cargo test -p op-host-web -- --test-threads=1
+      # `desktop-host` and `editor` are NON-DEFAULT features, so the workspace
+      # test step above compiles neither the native desktop widget host (tests
+      # covering the desktop/mobile editor chrome) nor op-engine-ffi's
+      # editor-mode integration tests. One Linux leg holds the contract.
+      - name: Run native widget-host tests (non-default desktop-host feature)
         if: runner.os == 'Linux'
-        run: cargo test -p op-host-native --features gl-host
+        run: cargo test -p op-host-native --features desktop-host
       - name: Run engine-ffi editor-mode tests (non-default editor feature)
         if: runner.os == 'Linux'
         run: cargo test -p op-engine-ffi --features editor
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      # The workspace clippy above only sees DEFAULT features, so the
-      # CanvasKit web host, the native widget host and the FFI editor mode
-      # are all invisible to it — a real `collapsible_if` sat in
-      # `canvaskit/mount_keyboard.rs` from 26b91658d until 0827 for exactly
-      # that reason. Lint those three surfaces explicitly.
+      # The workspace clippy above only sees DEFAULT features, so the native
+      # desktop widget host and the FFI editor mode are invisible to it. Lint
+      # the web host and those non-default feature surfaces explicitly.
       - name: Clippy non-default feature surfaces
         if: runner.os == 'Linux'
         run: |
-          cargo clippy -p op-host-web --features canvaskit --all-targets -- -D warnings
-          cargo clippy -p op-host-native --features gl-host --all-targets -- -D warnings
+          cargo clippy -p op-host-web --all-targets -- -D warnings
+          cargo clippy -p op-host-native --features desktop-host --all-targets -- -D warnings
           cargo clippy -p op-engine-ffi --features editor --all-targets -- -D warnings
       # Step 1a Phase C Task 4: spec v19 §11 + §12.3 boundary invariants.
       # Linux runner has the full mobile target stdlib (`rustup target add`

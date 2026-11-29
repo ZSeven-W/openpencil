@@ -138,6 +138,7 @@ fn default_shader_body(hex: &str) -> ShaderFillBody {
     );
     ShaderFillBody {
         preset: None,
+        wgsl: None,
         sksl: Some("uniform half4 tint; half4 main(float2 p){ return tint; }".to_string()),
         uniforms: Some(uniforms),
         explain: None,

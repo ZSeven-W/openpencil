@@ -403,6 +403,89 @@ pub fn icon_picker_panel_rect(
     ))
 }
 
+/// Open File-menu dropdown rect, or `None` when closed.
+///
+/// `traffic_controls` controls whether macOS window-control inset is reserved
+/// on the TopBar (`true` for desktop/native, `false` for browser/web).
+pub fn file_menu_rect(
+    state: &EditorState,
+    viewport_w: f32,
+    traffic_controls: bool,
+    now_secs: u64,
+) -> Option<Rect> {
+    use crate::widgets::file_menu::FileMenu;
+    if !state.editor_ui.file_menu_open {
+        return None;
+    }
+    let bar = top_bar_rect(viewport_w);
+    let anchor = if traffic_controls {
+        TopBar::file_menu_rect(bar, state.editor_ui.window_fullscreen)
+    } else {
+        TopBar::for_editor_ui(&state.editor_ui)
+            .with_traffic_controls(false)
+            .file_menu_rect_for(bar)
+    };
+    let menu = FileMenu::from_editor_ui(&state.editor_ui, now_secs);
+    Some(menu.rect_at(anchor))
+}
+
+/// Whether `point` is inside an open chrome dropdown that paints above
+/// floating panels (shape picker, locale picker, import menu, file menu,
+/// or export quick menu).
+pub fn over_dropdown_overlay(
+    state: &EditorState,
+    point: Point2D,
+    viewport_w: f32,
+    viewport_h: f32,
+    traffic_controls: bool,
+) -> bool {
+    let ui = &state.editor_ui;
+    (ui.shape_picker.open && shape_picker_rect(state, viewport_w, viewport_h).contains(point))
+        || (ui.locale_picker.open && locale_picker_rect(state, viewport_w).contains(point))
+        || (ui.import_menu_open && import_menu_rect(state, viewport_w, viewport_h).contains(point))
+        || file_menu_rect(state, viewport_w, traffic_controls, 0)
+            .is_some_and(|rect| rect.contains(point))
+        || (ui.export_quick_menu_open && export_quick_menu_rect(state, viewport_w).contains(point))
+}
+
+/// Panels painted strictly above Chat (Design-MD, Icon picker, Prompt Center,
+/// Component Browser). Variables is intentionally excluded because it sits
+/// below Chat in z-order.
+pub fn over_true_topmost_panel(
+    state: &EditorState,
+    point: Point2D,
+    viewport_w: f32,
+    viewport_h: f32,
+) -> bool {
+    design_md_panel_rect(state, viewport_w, viewport_h).is_some_and(|rect| rect.contains(point))
+        || icon_picker_panel_rect(state, viewport_w, viewport_h)
+            .is_some_and(|rect| rect.contains(point))
+        || prompt_center_panel_rect(state, viewport_w, viewport_h)
+            .is_some_and(|rect| rect.contains(point))
+        || component_browser_panel_rect(state, viewport_w, viewport_h)
+            .is_some_and(|rect| rect.contains(point))
+}
+
+/// Whether `point` is inside ANY top-most floating panel (HTML diagnostics,
+/// Design-MD, Variables, Icon picker, Prompt Center, or Component Browser).
+pub fn over_topmost_panel(
+    state: &EditorState,
+    point: Point2D,
+    viewport_w: f32,
+    viewport_h: f32,
+) -> bool {
+    super::html_import_diagnostics_flow::panel_rect(state, viewport_w, viewport_h)
+        .is_some_and(|rect| rect.contains(point))
+        || over_true_topmost_panel(state, point, viewport_w, viewport_h)
+        || super::variables_panel_geometry_flow::variables_panel_rect(
+            state,
+            canvas_region(state, viewport_w, viewport_h),
+            TOOLBAR_INSET_X,
+            TOOLBAR_INSET_Y,
+        )
+        .is_some_and(|rect| rect.contains(point))
+}
+
 #[cfg(test)]
 #[path = "host_overlay_geometry_tests.rs"]
 mod host_overlay_geometry_tests;

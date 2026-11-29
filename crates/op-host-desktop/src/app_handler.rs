@@ -364,14 +364,12 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         self.publish_live_mcp_port();
 
         if self.try_init_render_context(event_loop) {
-            if let (Some(ctx), Some(backend)) = (self.ctx.as_mut(), self.backend.as_mut()) {
+            if let Some(renderer) = self.renderer.as_mut() {
                 frame::paint(
-                    ctx,
-                    backend,
+                    renderer,
                     &mut self.host,
                     self.viewport_width,
                     self.viewport_height,
-                    self.dpi,
                 );
             }
         }
@@ -478,25 +476,13 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.on_scale_factor_changed(scale_factor)
             }
-            WindowEvent::RedrawRequested => {
-                if !self.on_redraw_requested(event_loop) {
-                    return;
-                }
-            }
-            WindowEvent::CursorMoved { position, .. } => {
-                if !self.on_cursor_moved(position) {
-                    return;
-                }
-            }
+            WindowEvent::RedrawRequested if !self.on_redraw_requested(event_loop) => return,
+            WindowEvent::CursorMoved { position, .. } if !self.on_cursor_moved(position) => return,
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 ..
-            } => {
-                if !self.on_left_press(event_loop) {
-                    return;
-                }
-            }
+            } if !self.on_left_press(event_loop) => return,
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Right,
@@ -611,12 +597,12 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
                 self.win_maximized,
             ));
         }
-        if let Some(mut ctx) = self.ctx.take() {
-            if let Err(err) = ctx.teardown() {
+        if let Some(mut renderer) = self.renderer.take() {
+            use op_host_native::DesktopSurface as _;
+            if let Err(err) = renderer.teardown() {
                 eprintln!("openpencil-desktop: teardown failed: {err}");
             }
         }
-        self.backend.take();
         self.window.take();
     }
 }

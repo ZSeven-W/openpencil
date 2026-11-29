@@ -6,6 +6,14 @@ rust-version.workspace = true
 license.workspace = true
 description = "OpenPencil editor state — selection/tool/history/viewport on jian PenDocument"
 
+[features]
+# Embed the ~7.9 MiB shipped scene-template `.op` documents via `include_str!`
+# on desktop/iOS/Android hosts. Disabled automatically on `wasm32` and
+# HarmonyOS (`target_env = "ohos"`), or explicitly via `--no-default-features`,
+# where templates load on demand through the runtime template loader hook.
+default = ["embedded-templates"]
+embedded-templates = []
+
 [dependencies]
 jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema" }
 jian-core = { path = "../../vendor/jian/crates/jian-core" }

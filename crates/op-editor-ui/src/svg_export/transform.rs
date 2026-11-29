@@ -1,5 +1,5 @@
 use crate::layout_scene::SceneNode;
-use crate::{Point2D, Rect};
+use crate::Rect;
 use std::fmt::Write as _;
 
 #[derive(Clone)]
@@ -162,11 +162,4 @@ fn intersect(a: Rect, b: Rect) -> Option<Rect> {
     (x1 > x0 && y1 > y0).then(|| Rect::xywh(x0, y0, x1 - x0, y1 - y0))
 }
 
-fn normalize_rect(r: Rect) -> Rect {
-    let x0 = r.origin.x.min(r.origin.x + r.size.x);
-    let y0 = r.origin.y.min(r.origin.y + r.size.y);
-    Rect {
-        origin: Point2D::new(x0, y0),
-        size: Point2D::new(r.size.x.abs(), r.size.y.abs()),
-    }
-}
+pub(super) use crate::scene_bounds::normalize_rect;

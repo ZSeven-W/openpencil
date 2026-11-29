@@ -42,9 +42,8 @@ const BUNDLED: &[&[u8]] = &[
     include_bytes!("../../op-host-desktop/assets/fonts/CormorantGaramond-VF.ttf"),
 ];
 
-/// Register the bundled fonts with `jian-skia` so its draw + measure
-/// paths resolve them. Idempotent (first call wins); call once before
-/// any layout / render pass.
+/// Register the bundled fonts with `jian-text` so draw + measure paths resolve
+/// them. Idempotent (first call wins); call once before any layout / render pass.
 pub fn register() {
-    jian_skia::register_bundled_fonts(BUNDLED.iter().map(|b| b.to_vec()).collect());
+    let _ = jian_text::register_bundled_fonts(BUNDLED.iter().map(|b| b.to_vec()).collect());
 }

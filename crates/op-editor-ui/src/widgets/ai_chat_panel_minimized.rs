@@ -130,21 +130,28 @@ pub(crate) fn paint_minimized_bar(
         MINIMIZED_RADIUS,
         (Color::BLACK).with_alpha(0.05),
     );
-    cx.backend
-        .fill_round_rect(rect, MINIMIZED_RADIUS, (theme.card).with_alpha(0.98));
+    crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+        cx,
+        theme,
+        rect,
+        MINIMIZED_RADIUS,
+        Some((theme.card).with_alpha(0.98)),
+        Some((theme.border).with_alpha(0.82)),
+    );
     // The whole bar is one button, so its feedback wash covers the whole
     // surface — the same neutral hover/press pair the header buttons use.
     let hovered = widget.header_hover == Some(ChatHeaderButton::ToggleCollapse);
     let pressed = widget.header_pressed == Some(ChatHeaderButton::ToggleCollapse);
     if hovered || pressed {
-        cx.backend.fill_round_rect(
+        crate::widgets::ai_chat_panel_controls::paint_kit_surface(
+            cx,
+            theme,
             rect,
             MINIMIZED_RADIUS,
-            chat_neutral_feedback_color(theme, pressed),
+            Some(chat_neutral_feedback_color(theme, pressed)),
+            None,
         );
     }
-    cx.backend
-        .stroke_round_rect(rect, MINIMIZED_RADIUS, (theme.border).with_alpha(0.82), 1.0);
 
     let selected_model = widget.state.selected_model_entry();
     let model_name: &str = selected_model

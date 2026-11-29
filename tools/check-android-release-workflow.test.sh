@@ -121,7 +121,7 @@ expect_rejected \
     '<verify-metadata>true</verify-metadata>' \
     '<verify-metadata>false</verify-metadata>'
 
-# Execute the real staging step against the downloader's assignment output
+# Execute the real staging step against the downloader's bundletool output
 # contract. No network, SDK, archive, or signing credential is needed here.
 stage_fixture=$temporary/staging
 mkdir -p "$stage_fixture/tools" "$stage_fixture/runner temp"
@@ -129,7 +129,7 @@ ruby - "$workflow" "$stage_fixture/stage.sh" <<'RUBY'
 require "yaml"
 document = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 step = document.fetch("jobs").fetch("build").fetch("steps").find do |item|
-  item["name"] == "Stage reviewed Android Skia and bundletool inputs"
+  item["name"] == "Stage reviewed Android bundletool input"
 end
 File.write(ARGV.fetch(1), step.fetch("run"))
 RUBY
@@ -137,26 +137,6 @@ cat > "$stage_fixture/tools/pinned-release-tools.sh" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 case $1 in
-    skia)
-        [[ $# -eq 4 && $2 == android && -z ${GITHUB_ENV:-} ]]
-        url="file://$4/skia-binaries-{key}.tar.gz"
-        case ${SKIA_CASE:-valid} in
-            empty) ;;
-            bare-url) printf '%s\n' "$url" ;;
-            relative) printf 'SKIA_BINARIES_URL=file://relative/archive\n' ;;
-            empty-path) printf 'SKIA_BINARIES_URL=file:///\n' ;;
-            wrong-name) printf 'OTHER_URL=%s\n' "$url" ;;
-            duplicate) printf 'SKIA_BINARIES_URL=%s\nSKIA_BINARIES_URL=%s\n' "$url" "$url" ;;
-            carriage-return) printf 'SKIA_BINARIES_URL=%s\r\n' "$url" ;;
-            failed-download) printf 'SKIA_BINARIES_URL=%s\n' "$url"; exit 19 ;;
-            failed-second-target)
-                printf 'SKIA_BINARIES_URL=%s\n' "$url"
-                [[ $3 != x86_64-linux-android ]] || exit 19
-                ;;
-            valid) printf 'SKIA_BINARIES_URL=%s\n' "$url" ;;
-            *) exit 20 ;;
-        esac
-        ;;
     bundletool) printf '%s/bundletool-all-1.18.3.jar\n' "$2" ;;
     *) exit 21 ;;
 esac
@@ -166,37 +146,15 @@ stage_env=$stage_fixture/github-env
 (
     cd "$stage_fixture"
     GITHUB_ENV="$stage_env" RUNNER_TEMP="$stage_fixture/runner temp" \
-        SKIA_CASE=valid bash stage.sh
+        bash stage.sh
 )
-{
-    printf 'ANDROID_SKIA_AARCH64_BINARIES_URL=file://%s/runner temp/skia-aarch64-linux-android/skia-binaries-{key}.tar.gz\n' "$stage_fixture"
-    printf 'ANDROID_SKIA_X86_64_BINARIES_URL=file://%s/runner temp/skia-x86_64-linux-android/skia-binaries-{key}.tar.gz\n' "$stage_fixture"
-    printf 'BUNDLETOOL_JAR=%s/runner temp/bundletool-1.18.3/bundletool-all-1.18.3.jar\n' "$stage_fixture"
-} > "$stage_fixture/expected-env"
+printf 'BUNDLETOOL_JAR=%s/runner temp/bundletool-1.18.3/bundletool-all-1.18.3.jar\n' "$stage_fixture" \
+    > "$stage_fixture/expected-env"
 cmp "$stage_fixture/expected-env" "$stage_env" || {
-    printf 'error: Android staging did not export bare per-ABI Skia URLs\n' >&2
+    printf 'error: Android staging did not export BUNDLETOOL_JAR\n' >&2
     exit 1
 }
-staging_rejections=0
-for scenario in empty bare-url relative empty-path wrong-name duplicate \
-    carriage-return failed-download failed-second-target; do
-    rm -f "$stage_env"
-    if (
-        cd "$stage_fixture"
-        GITHUB_ENV="$stage_env" RUNNER_TEMP="$stage_fixture/runner temp" \
-            SKIA_CASE="$scenario" bash stage.sh
-    ) > "$stage_fixture/$scenario.log" 2>&1; then
-        printf 'error: Android staging accepted invalid downloader output: %s\n' "$scenario" >&2
-        exit 1
-    fi
-    [[ ! -s "$stage_env" ]] || {
-        printf 'error: failed Android staging exported a partial handoff: %s\n' "$scenario" >&2
-        exit 1
-    }
-    staging_rejections=$((staging_rejections + 1))
-done
-printf 'check-android-release-workflow.test.sh: staging round-trip and %s malformed/failing outputs passed.\n' \
-    "$staging_rejections"
+printf 'check-android-release-workflow.test.sh: bundletool staging round-trip passed.\n'
 
 python3 "$script_dir/check-android-packaged-native.test.py"
 

@@ -10,10 +10,9 @@
 //! — the same operator-trust tier as the desktop path — so they dial with
 //! a plain client; nothing in this route dials a browser-supplied URL.
 //!
-//! Unlike the desktop, fetched thumbnails are NOT re-encoded/down-scaled
-//! here: `image_downscale` needs skia and this crate must stay GL-free for
-//! `op-host-web-server`. The 4 MiB per-image cap still bounds what can be
-//! embedded.
+//! Fetched thumbnails pass through `fetch::renderable_image_data_url`
+//! (pure-Rust `image` down-scaling/transcoding) and the 4 MiB per-image cap
+//! still bounds what can be embedded.
 
 mod brand_fence;
 mod catalog;
@@ -359,7 +358,7 @@ async fn run_first_search_with_judge(
 
 /// The full search ladder over a caller-supplied client + thumbnail
 /// materializer. Shared by this daemon route (plain embed) and the desktop
-/// popover (its own user-agent + skia down-scale pass on each thumbnail).
+/// popover (its own user-agent + down-scale pass on each thumbnail).
 ///
 /// `fetch_data_url` downloads one thumbnail URL into a `data:` URL; hits
 /// whose thumbnails fail to download are dropped.

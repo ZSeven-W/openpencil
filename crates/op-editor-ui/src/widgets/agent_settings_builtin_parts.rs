@@ -75,18 +75,58 @@ pub fn paint_kind_toggle(
         .iter()
         .position(|o| o.kind == agent.kind)
         .unwrap_or(0);
-    jian_widgets::components::toggle_group::ToggleGroup {
-        options: &labels,
-        icons: None,
-        active,
-        hover: None,
-        font_size: if touch { 14.0 } else { 10.0 },
-    }
-    .paint(
-        cx.backend,
-        kind_rect(card, touch),
-        &crate::widgets::button::tokens_from_theme(theme),
+    let group_rect = kind_rect(card, touch);
+    let radius = if touch { 10.0 } else { 6.0 };
+    crate::widgets::agent_settings_form_actions::paint_settings_kit_box(
+        cx,
+        theme,
+        group_rect,
+        radius,
+        Some(theme.background),
+        Some(theme.border),
     );
+    let count = labels.len().max(1);
+    let seg_w = group_rect.size.x / count as f32;
+    let font_size = if touch { 14.0 } else { 10.0 };
+    for (idx, label) in labels.iter().enumerate() {
+        let seg = Rect::xywh(
+            group_rect.origin.x + idx as f32 * seg_w,
+            group_rect.origin.y,
+            seg_w,
+            group_rect.size.y,
+        );
+        let is_active = idx == active;
+        if is_active {
+            let inset = 2.0;
+            let pill = Rect::xywh(
+                seg.origin.x + inset,
+                seg.origin.y + inset,
+                (seg.size.x - inset * 2.0).max(1.0),
+                (seg.size.y - inset * 2.0).max(1.0),
+            );
+            crate::widgets::agent_settings_form_actions::paint_settings_kit_box(
+                cx,
+                theme,
+                pill,
+                (radius - 1.5).max(3.0),
+                Some(theme.card),
+                None,
+            );
+        }
+        let tw = crate::widgets::text_metrics::measure_chrome(cx.backend, label, font_size);
+        draw_text(
+            cx,
+            label,
+            font_size,
+            if is_active {
+                theme.foreground
+            } else {
+                theme.muted_foreground
+            },
+            seg.origin.x + (seg.size.x - tw) / 2.0,
+            jian_widgets::centered_text_baseline_y(seg, font_size),
+        );
+    }
 }
 
 pub fn kind_toggle_target(
@@ -146,20 +186,14 @@ pub fn paint_provider_select(
         card.origin.x + if touch { 16.0 } else { 12.0 },
         label_y,
     );
-    jian_widgets::components::select_trigger::SelectTrigger {
-        icon_paths: None,
-        label: preset_label(agent.preset),
-        placeholder: "",
-        hovered: false,
-        pressed: false,
-        enabled: true,
-        font_size: if touch { 15.0 } else { 11.0 },
-        bordered: true,
-    }
-    .paint(
-        cx.backend,
+    crate::widgets::agent_settings_form_actions::paint_settings_kit_select_trigger(
+        cx,
+        theme,
         input,
-        &crate::widgets::button::tokens_from_theme(theme),
+        preset_label(agent.preset),
+        false,
+        false,
+        if touch { 15.0 } else { 11.0 },
     );
 }
 

@@ -9,8 +9,8 @@
 use op_editor_core::size_class::EditorSizeClass;
 use op_editor_core::{HomeFamily, TaskDraft, Tool, WorkspacePhase};
 use op_editor_ui::widgets::WorksReader;
-use op_host_native::backend::{NativeBackend, NativeFrameBackend};
 use op_host_native::widget_host::WidgetHostNative;
+use op_host_native::{encode_rgba8_to_png, DecodedImageStore, WgpuDesktopRenderer};
 
 const W: f32 = 390.0;
 const H: f32 = 844.0;
@@ -49,15 +49,13 @@ fn phone_host(file: &str, family: HomeFamily, brief: &str) -> WidgetHostNative {
 }
 
 fn shoot(host: &mut WidgetHostNative, out_dir: &str, name: &str) {
-    let mut backend = NativeBackend::with_dpi(2.0);
-    let mut surface =
-        skia_safe::surfaces::raster_n32_premul((W as i32, H as i32)).expect("raster surface");
+    let mut renderer =
+        WgpuDesktopRenderer::new_headless(W as u32, H as u32, 2.0).expect("wgpu renderer");
+    let mut store = DecodedImageStore::new();
+    let mut rgba = Vec::new();
     for frame in 0..6 {
         host.set_now_ms(2_000 + frame * 300);
-        {
-            let mut frame_backend = NativeFrameBackend::new(&mut backend, surface.canvas());
-            host.paint(&mut frame_backend, W, H);
-        }
+        rgba = renderer.paint_host_to_rgba8(host).expect("paint reader");
         for pending in
             op_editor_ui::widgets::canvas_viewport_image::take_pending_decodes(usize::MAX)
         {
@@ -65,7 +63,7 @@ fn shoot(host: &mut WidgetHostNative, out_dir: &str, name: &str) {
                 .and_then(|bytes| op_host_native::decode_raster_capped(&bytes, pending.max_edge_px))
             {
                 Some((image, covers)) => {
-                    backend.install_raster_image(pending.id, image, covers);
+                    store.install_raster_image(pending.id, image, covers);
                     op_editor_ui::widgets::canvas_viewport_image::mark_decode_done(pending.id);
                 }
                 None => {
@@ -74,12 +72,10 @@ fn shoot(host: &mut WidgetHostNative, out_dir: &str, name: &str) {
             }
         }
     }
-    let data = surface
-        .image_snapshot()
-        .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
-        .expect("encode png");
+    let (pw, ph) = renderer.physical_size();
+    let data = encode_rgba8_to_png(&rgba, pw, ph).expect("encode png");
     let target = format!("{out_dir}/{name}.png");
-    std::fs::write(&target, data.as_bytes()).expect("write png");
+    std::fs::write(&target, &data).expect("write png");
     println!("reader-shots: wrote {target}");
 }
 

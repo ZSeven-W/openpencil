@@ -257,7 +257,7 @@ mod tests {
 }
 
 // The storage partitions only exist in the build that has a settings store.
-#[cfg(all(test, feature = "canvaskit"))]
+#[cfg(all(test, feature = "web"))]
 mod partition_tests {
     use super::*;
 

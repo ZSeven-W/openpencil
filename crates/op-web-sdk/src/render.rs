@@ -68,7 +68,7 @@ use wasm_bindgen::JsCast;
 use op_editor_core::Viewport as DocViewport;
 use op_editor_ui::theme::Theme;
 use op_editor_ui::RenderBackend;
-use op_host_web::canvaskit::{init_backend, CanvasKitBackend};
+use op_host_web::wgpu_backend::{init_wgpu_backend, WgpuWebBackend};
 
 use crate::dirty_state::{DirtyState, FailureAction};
 use crate::Viewer;
@@ -84,6 +84,9 @@ extern "C" {
     /// Used exactly once per paint-failure breaker trip.
     #[wasm_bindgen(js_namespace = console, js_name = error)]
     fn js_console_error(msg: &str);
+    /// `console.warn` binding for retired-query fallback notices.
+    #[wasm_bindgen(js_namespace = console, js_name = warn)]
+    fn js_console_warn(msg: &str);
 }
 
 // ---------------------------------------------------------------------------
@@ -120,7 +123,7 @@ struct RenderShared {
 
 /// The mutable paint payload for one mounted Viewer.
 struct RenderInner {
-    backend: CanvasKitBackend,
+    backend: Box<WgpuWebBackend>,
     /// Physical width of the canvas element (CSS pixels).
     logical_w: f32,
     /// Physical height of the canvas element (CSS pixels).
@@ -210,7 +213,15 @@ impl Viewer {
         let css_w_f = css_w as f32;
         let dpr = (dev_w / css_w_f).max(1.0);
 
-        let backend = init_backend(&canvas_id, dpr, css_w, css_h).await?;
+        let resolution = self.renderer_resolution();
+        if let Some(reason) = resolution.fallback_reason.as_ref() {
+            js_console_warn(&reason.to_string());
+        }
+        let backend = Box::new(
+            init_wgpu_backend(&canvas_id, dpr, css_w, css_h)
+                .await
+                .map_err(|err| JsValue::from_str(&err.to_string()))?,
+        );
 
         // Snapshot the current scene and viewport into the shared state so
         // the pump can paint immediately. Subsequent `load_str` + `push_scene`
@@ -575,10 +586,60 @@ fn paint_frame(shared: &RenderShared) -> bool {
     // owns its own pump and therefore must service that queue itself.
     b.backend.drain_pending_decodes(2);
     b.backend.begin_frame();
-    crate::viewer_host::paint_scene(&mut b.backend, &scene_rc, vp, Theme::dark(), w, h);
+    crate::viewer_host::paint_scene(b.backend.as_mut(), &scene_rc, vp, Theme::dark(), w, h);
     b.backend.end_frame();
     if b.backend.drain_pending_decodes(2) > 0 {
         mark_and_arm(shared);
     }
     true
+}
+
+#[cfg(all(test, feature = "wgpu-backend", not(target_arch = "wasm32")))]
+mod wgpu_sdk_tests {
+    use super::*;
+
+    #[test]
+    fn viewer_paints_loaded_op_document_through_headless_wgpu_backend() {
+        let mut viewer = Viewer::new();
+        assert_eq!(viewer.select_renderer_from_query("?renderer=wgpu"), "wgpu");
+        viewer
+            .load(
+                r##"{
+                    "version": "2.9",
+                    "children": [
+                        {
+                            "id": "card",
+                            "type": "rectangle",
+                            "x": 20,
+                            "y": 20,
+                            "width": 120,
+                            "height": 80,
+                            "cornerRadius": 10,
+                            "fill": [{"type": "solid", "color": "#2563EB"}]
+                        }
+                    ]
+                }"##,
+            )
+            .expect("load .op json");
+        let scene = viewer.scene().expect("built layout scene").clone();
+        let mut backend = WgpuWebBackend::new_headless(1.0, 200, 140).expect("headless wgpu");
+        backend.begin_frame();
+        crate::viewer_host::paint_scene(
+            &mut backend,
+            &scene,
+            viewer.viewport,
+            Theme::dark(),
+            200.0,
+            140.0,
+        );
+        backend.end_frame();
+        assert!(
+            backend.last_error().is_none(),
+            "err={:?}",
+            backend.last_error()
+        );
+        assert_eq!(backend.frames_presented(), 1);
+        let rgba = backend.readback_offscreen_rgba8().expect("readback");
+        assert_eq!(rgba.len(), 200 * 140 * 4);
+    }
 }

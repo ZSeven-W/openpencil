@@ -2,9 +2,9 @@
 #
 # Dockerfile.web-rust — container for the RUST web host (C1).
 #
-# Serves the Rust CanvasKit web editor: the `op-host-web-server` daemon running
-# in `--serve-web` mode, hosting the wasm-bindgen bundle + the vendored
-# CanvasKit artifact out of a `web-bundle/` directory placed next to the binary.
+# Serves the pure-Rust wgpu (WebGPU/WebGL2) web editor: the `op-host-web-server`
+# daemon running in `--serve-web` mode, hosting the wasm-bindgen bundle out of a
+# `web-bundle/` directory placed next to the binary (zero Skia, zero CanvasKit).
 # This is the sole web container now that the TypeScript/Nitro web app (and its
 # root `Dockerfile`) have been retired.
 #
@@ -33,15 +33,13 @@
 #   for what online mode refuses, and `hub_auth_client.rs` for the identity call.
 #
 # Why wasm-in-Docker is the default (vs. always COPY-artifact): the production
-# `canvaskit` feature is pure Rust + web_sys + serde — it needs NO emscripten /
-# EMSDK / skia-safe / libc shim (the from-scratch skia path that needed those
-# was retired 2026-06-17; the editor renders through the official CanvasKit
-# skia WASM loaded separately). So the only extra toolchain over a normal cargo
-# build is the wasm32 target + wasm-bindgen-cli + pinned Binaryen (wasm-opt) +
-# node + Python, all installed in the builder stage. That keeps the image
-# self-contained and reproducible. The `WEB_BUNDLE_SOURCE=copy` build arg is the
-# fast path: it skips the wasm rebuild and copies a `./web-bundle` provided as
-# build context (e.g. the Task-1 CI artifact).
+# `web` + `wgpu-backend` bundle is pure Rust + wgpu + web_sys + serde — it needs
+# NO emscripten / EMSDK / skia-safe / CanvasKit / libc shim. So the only extra
+# toolchain over a normal cargo build is the wasm32 target + wasm-bindgen-cli +
+# pinned Binaryen (wasm-opt) + node + Python, all installed in the builder stage.
+# That keeps the image self-contained and reproducible. The
+# `WEB_BUNDLE_SOURCE=copy` build arg is the fast path: it skips the wasm rebuild
+# and copies a `./web-bundle` provided as build context (e.g. the CI artifact).
 
 # ── Stage 1: builder ──────────────────────────────────────────────────────────
 # rust:1.94 ships cargo + a Debian (bookworm) base. Debian's apt binaryen is
@@ -54,21 +52,17 @@ FROM rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba
 #                              prebuilt ./web-bundle from the build context.
 ARG WEB_BUNDLE_SOURCE=build
 ENV BINARYEN_VERSION=version_123 \
-    BINARYEN_SHA256=e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe \
-    SKIA_BINARY_KEY=da8fc6731fc439bc3b6a-x86_64-unknown-linux-gnu-jpegd-jpege-pdf-textlayout \
-    SKIA_BINARY_SHA256=c066658b13e257d418f647447d06eb8a83cb060b037228da838589dd863bf053 \
-    SKIA_BINARIES_URL=file:///opt/openpencil-skia-cache/skia-binaries-{key}.tar.gz
+    BINARYEN_SHA256=e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe
 
 # Port baked into the image's CMD; overridable at build + run time.
 ARG SERVE_PORT=3100
 
 # pinned Binaryen -> wasm-opt -Oz ; nodejs -> the 0-env-import assert in the gate
 # script; python3 -> deterministic runtime i18n catalog export during asset
-# staging. op-host-web-server is the headless raster daemon (links
-# op-host-services only — no winit/glutin/skia-GL under Approach Y), so NONE of
-# the GL/X11 link-time libs the desktop binary needed are required here. It does
-# need OpenSSL for SDK/native-tls compatibility plus freetype/fontconfig (+ CJK
-# fonts) for skia's raster text shaping at export.
+# staging. op-host-web-server is the headless pure-Rust daemon (links
+# op-host-services only — zero winit/glutin/Skia/GL), so NONE of the desktop
+# GUI link-time libs are required here. It needs OpenSSL for SDK/native-tls
+# compatibility plus freetype/fontconfig (+ CJK fonts) for system font discovery.
 RUN sed -ri \
       -e 's|^URIs: http://deb.debian.org/debian$|URIs: http://snapshot.debian.org/archive/debian/20260406T000000Z|' \
       -e 's|^URIs: http://deb.debian.org/debian-security$|URIs: http://snapshot.debian.org/archive/debian-security/20260406T000000Z|' \
@@ -90,12 +84,7 @@ RUN sed -ri \
     && tar -xzf /tmp/binaryen.tar.gz -C /opt \
     && rm -f /tmp/binaryen.tar.gz \
     && ln -s "/opt/binaryen-${BINARYEN_VERSION}/bin/wasm-opt" /usr/local/bin/wasm-opt \
-    && wasm-opt --version \
-    && mkdir -p /opt/openpencil-skia-cache \
-    && curl -fsSL --output "/opt/openpencil-skia-cache/skia-binaries-${SKIA_BINARY_KEY}.tar.gz" \
-      "https://github.com/rust-skia/skia-binaries/releases/download/0.97.2/skia-binaries-${SKIA_BINARY_KEY}.tar.gz" \
-    && printf '%s  %s\n' "$SKIA_BINARY_SHA256" "/opt/openpencil-skia-cache/skia-binaries-${SKIA_BINARY_KEY}.tar.gz" \
-      | sha256sum -c -
+    && wasm-opt --version
 
 WORKDIR /src
 
@@ -104,16 +93,16 @@ WORKDIR /src
 # the CI checkout uses `submodules: recursive`.
 COPY . .
 
-# Build the headless web/MCP server binary (the `--serve-web` host) — links
-# op-host-services only, no winit/skia-GL. Always built; this is the runtime
-# binary regardless of how the web bundle is produced.
-RUN cargo build -p op-host-web-server --features pinned-skia-binaries --release --locked
+# Build the headless pure-Rust web/MCP server binary (the `--serve-web` host) —
+# links op-host-services only, zero winit/Skia/GL. Always built; this is the
+# runtime binary regardless of how the web bundle is produced.
+RUN cargo build -p op-host-web-server --release --locked
 
-# Build the canvaskit wasm bundle in-image, UNLESS WEB_BUNDLE_SOURCE=copy.
-# Mirrors `tools/check-wasm-bundle.sh` exactly (cargo build --features canvaskit
-# -> wasm-bindgen --target web -> 0-env-import assert -> wasm-opt -Oz -> gzip
-# size gate). The script reads the locked wasm-bindgen-cli version requirement
-# from Cargo.lock so the CLI matches the linked runtime.
+# Build the pure-Rust wgpu wasm bundle in-image, UNLESS WEB_BUNDLE_SOURCE=copy.
+# Mirrors `tools/check-wasm-bundle.sh` exactly (cargo build -> wasm-bindgen
+# --target web -> 0-env-import assert -> wasm-opt -Oz -> gzip size gate). The
+# script reads the locked wasm-bindgen-cli version requirement from Cargo.lock
+# so the CLI matches the linked runtime.
 RUN if [ "$WEB_BUNDLE_SOURCE" = "build" ]; then \
       rustup target add wasm32-unknown-unknown && \
       version="$(awk '/^name = "wasm-bindgen"$/{found=1; next} found && /^version = /{gsub(/[" ]/,"",$3); print $3; exit}' Cargo.lock)" && \
@@ -127,16 +116,14 @@ RUN if [ "$WEB_BUNDLE_SOURCE" = "build" ]; then \
     fi
 
 # Assemble the deployable web-bundle/ layout the daemon's `web_static.rs`
-# resolves: the wasm-bindgen `pkg/` output (which now also carries the runtime
+# resolves: the wasm-bindgen `pkg/` output (which also carries the runtime
 # product assets under `assets/`, staged by `tools/stage-web-assets.sh` inside
-# the gate script) PLUS the vendored CanvasKit artifact under a `canvaskit/`
-# subdir. For the `copy` path the bundle already exists in the build context
-# (./web-bundle); just normalize it into /out/web-bundle so the runtime stage
-# has one stable source path either way.
+# the gate script). For the `copy` path the bundle already exists in the build
+# context (./web-bundle); normalize it into /out/web-bundle so the runtime
+# stage has one stable source path either way.
 RUN mkdir -p /out/web-bundle && \
     if [ "$WEB_BUNDLE_SOURCE" = "build" ]; then \
-      cp -R crates/op-host-web/pkg/. /out/web-bundle/ && \
-      cp -R crates/op-host-web/assets/canvaskit /out/web-bundle/canvaskit ; \
+      cp -R crates/op-host-web/pkg/. /out/web-bundle/ ; \
     else \
       cp -R web-bundle/. /out/web-bundle/ ; \
     fi && \
@@ -163,7 +150,8 @@ RUN mkdir -p /out/web-bundle && \
 
 # ── Stage 2: runtime (slim) ───────────────────────────────────────────────────
 # Only the runtime shared libs the daemon needs (OpenSSL, fontconfig/freetype,
-# and CJK fonts). No Rust toolchain, no node, no build deps.
+# CJK fonts, and Mesa lavapipe software Vulkan ICD for headless Linux wgpu
+# export). No Rust toolchain, no node, no build deps.
 FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241 AS runtime
 
 ARG SERVE_PORT=3100
@@ -182,6 +170,7 @@ RUN sed -ri \
       ca-certificates wget \
       libssl3 \
       libfreetype6 libfontconfig1 fonts-noto-cjk \
+      mesa-vulkan-drivers \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 openpencil \
     && useradd -r -u 10001 -g openpencil -M -d /app openpencil
@@ -189,9 +178,8 @@ RUN sed -ri \
 WORKDIR /app
 
 # Lay out the bundle the way `web_static.rs` expects: the daemon resolves the
-# bundle as `<exe_dir>/web-bundle` (and CanvasKit as `<exe_dir>/web-bundle/
-# canvaskit`). Keep the binary + the bundle dir as siblings under /app so that
-# `<exe_dir> == /app`.
+# pure-Rust wgpu web bundle as `<exe_dir>/web-bundle`. Keep the binary + the
+# bundle dir as siblings under /app so that `<exe_dir> == /app`.
 COPY --from=builder --chown=10001:10001 /src/target/release/op-host-web-server /app/op-host-web-server
 COPY --from=builder --chown=10001:10001 /out/web-bundle /app/web-bundle
 

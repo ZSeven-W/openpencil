@@ -179,8 +179,9 @@ pub(super) fn paint_status_note(
             theme.muted_foreground,
         )
     };
-    backend.fill_round_rect(status, 11.0, background);
-    backend.stroke_round_rect(status, 11.0, border, 1.0);
+    crate::kit_panels::overlays_chrome_panels::paint_kit_surface(
+        backend, theme, status, 11.0, background, border,
+    );
 
     let font_size = 10.5;
     let icon_size = 13.0;

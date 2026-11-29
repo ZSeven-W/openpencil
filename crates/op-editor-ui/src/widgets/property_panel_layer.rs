@@ -167,11 +167,14 @@ fn paint_labeled_input(
 ) {
     let value = edit.value_for(focus, fallback);
     let focused = edit.focus == Some(focus);
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
-    if focused {
-        cx.backend
-            .stroke_round_rect(rect, INPUT_RADIUS, theme.primary, 1.5);
-    }
+    crate::widgets::property_panel_inputs::paint_input_box(
+        cx,
+        theme,
+        rect,
+        INPUT_RADIUS,
+        theme.muted,
+        focused.then_some((theme.primary, 1.5)),
+    );
     cx.backend.save();
     cx.backend.clip_rect(rect);
 

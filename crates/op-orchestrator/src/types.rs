@@ -134,9 +134,9 @@ pub trait PreValidator: Send + Sync {
     fn run_pre_validation_fixes(&self, sink: &mut dyn DocSink) -> PreValidationResult;
 }
 
-/// 截图出口。host 实现调用 `SkiaEngine.captureRegion`(Rust 侧走
-/// `op_pen_loader::editor_state_to_layout_scene` + raster 导出);stub
-/// 返回 `None` 表示"跳过视觉轮次"。
+/// Screenshot hook. Hosts implement this via
+/// `op_pen_loader::editor_state_to_layout_scene` + `op-render-export` pure-Rust
+/// `wgpu` raster export; the stub returns `None` to skip the vision pass.
 ///
 /// `state` 是**当前已变更**的文档 —— 校验循环在每一轮 apply 修复**之后**
 /// 调用本方法,所以 host 必须渲染 `sink.state()` 此刻持有的实时状态。

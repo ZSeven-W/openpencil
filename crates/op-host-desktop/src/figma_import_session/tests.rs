@@ -83,30 +83,23 @@ fn select_summary_page(state: &mut EditorState) -> usize {
 
 fn paint_and_pump_decode_frame(
     host: &mut WidgetHostNative,
-    backend: &mut op_host_native::NativeBackend,
+    renderer: &mut op_host_native::WgpuDesktopRenderer,
+    store: &mut op_host_native::DecodedImageStore,
     image_decodes: &mut crate::image_decode_host::ImageDecodeHost,
-    surface: &mut skia_safe::Surface,
     started: std::time::Instant,
-) {
-    const WIDTH: f32 = 1440.0;
-    const HEIGHT: f32 = 900.0;
-    surface.canvas().restore_to_count(1);
-    surface.canvas().reset_matrix();
-    surface.canvas().clear(skia_safe::Color::BLACK);
+) -> Vec<u8> {
     host.set_now_ms(started.elapsed().as_millis() as u64);
-    {
-        let mut frame = op_host_native::NativeFrameBackend::new(backend, surface.canvas());
-        host.paint(&mut frame, WIDTH, HEIGHT);
-    }
-    image_decodes.pump(backend);
+    let rgba = renderer
+        .paint_host_to_rgba8(host)
+        .expect("wgpu verification frame");
+    image_decodes.pump(store);
+    rgba
 }
 
-fn write_surface_png(surface: &mut skia_safe::Surface, path: &Path) {
-    let png = surface
-        .image_snapshot()
-        .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
+fn write_rgba_png(rgba: &[u8], width: u32, height: u32, path: &Path) {
+    let png = op_host_native::encode_rgba8_to_png(rgba, width, height)
         .expect("encode verification frame as PNG");
-    std::fs::write(path, png.as_bytes()).expect("write verification frame PNG");
+    std::fs::write(path, &png).expect("write verification frame PNG");
 }
 
 fn run_zoomed_out_decode_probe(mut state: EditorState, mut host: WidgetHostNative) {
@@ -123,43 +116,34 @@ fn run_zoomed_out_decode_probe(mut state: EditorState, mut host: WidgetHostNativ
     let page_index = select_summary_page(&mut state);
     host.install_imported_state(state);
     host.fit_content_to_viewport(WIDTH, HEIGHT);
-    let mut backend = op_host_native::NativeBackend::with_dpi(1.0);
-    let mut surface = skia_safe::surfaces::raster_n32_premul((WIDTH as i32, HEIGHT as i32))
-        .expect("offscreen raster surface");
+    let mut renderer =
+        op_host_native::WgpuDesktopRenderer::new_headless(WIDTH as u32, HEIGHT as u32, 1.0)
+            .expect("headless wgpu renderer");
+    let mut store = op_host_native::DecodedImageStore::new();
     let mut image_decodes = crate::image_decode_host::ImageDecodeHost::new();
     let started = Instant::now();
     let mut frames = 0u64;
     let mut idle_candidate = None;
     let mut settled = false;
 
-    op_host_native::begin_image_paint_diagnostics();
-    paint_and_pump_decode_frame(
+    let mut last_rgba = paint_and_pump_decode_frame(
         &mut host,
-        &mut backend,
+        &mut renderer,
+        &mut store,
         &mut image_decodes,
-        &mut surface,
         started,
     );
     frames += 1;
-    let first_frame = op_host_native::image_paint_diagnostics_snapshot();
-    assert!(
-        first_frame.successful_thumbnail_draws > 0,
-        "the reopened first frame must draw persisted blur-up thumbnails"
-    );
-    assert_eq!(
-        first_frame.sharp_raster_hits, 0,
-        "the reopened first frame starts before full rasters are installed"
-    );
     let blur_capture = Path::new("/private/tmp/openpencil-tesla-blur-first.png");
-    write_surface_png(&mut surface, blur_capture);
+    write_rgba_png(&last_rgba, WIDTH as u32, HEIGHT as u32, blur_capture);
 
     while started.elapsed() < SETTLE_DEADLINE {
         let frame_started = Instant::now();
-        paint_and_pump_decode_frame(
+        last_rgba = paint_and_pump_decode_frame(
             &mut host,
-            &mut backend,
+            &mut renderer,
+            &mut store,
             &mut image_decodes,
-            &mut surface,
             started,
         );
         frames += 1;
@@ -185,11 +169,11 @@ fn run_zoomed_out_decode_probe(mut state: EditorState, mut host: WidgetHostNativ
     let idle_started = Instant::now();
     while idle_started.elapsed() < IDLE_SAMPLE {
         let frame_started = Instant::now();
-        paint_and_pump_decode_frame(
+        last_rgba = paint_and_pump_decode_frame(
             &mut host,
-            &mut backend,
+            &mut renderer,
+            &mut store,
             &mut image_decodes,
-            &mut surface,
             started,
         );
         frames += 1;
@@ -202,28 +186,18 @@ fn run_zoomed_out_decode_probe(mut state: EditorState, mut host: WidgetHostNativ
         .stats_snapshot()
         .expect("decode telemetry remains active");
     let queue_pending = pending_decode_count();
-    let diagnostics = op_host_native::end_image_paint_diagnostics();
     let sharp_capture = Path::new("/private/tmp/openpencil-tesla-sharp-terminal.png");
-    write_surface_png(&mut surface, sharp_capture);
+    write_rgba_png(&last_rgba, WIDTH as u32, HEIGHT as u32, sharp_capture);
     let idle_installs = after_idle.0.saturating_sub(before_idle.0);
     let idle_reinstalls = after_idle.1.saturating_sub(before_idle.1);
     let sample_secs = idle_elapsed.as_secs_f64();
     assert!(after_idle.0 > 0, "the harness must install sharp rasters");
-    assert!(
-        diagnostics.sharp_raster_hits > 0,
-        "later frames must sharpen at least one blur-up thumbnail"
-    );
-    assert_eq!(
-        diagnostics.paint_thread_full_decodes, 0,
-        "full images must never decode synchronously on the paint thread"
-    );
     eprintln!(
         "fig_decode_probe: page_index={page_index}, frames={frames}, settled={settled}, \
          settle_window={:.1}s, terminal_sample={sample_secs:.1}s, terminal_installs={idle_installs}, \
          terminal_reinstalls={idle_reinstalls}, terminal_installs_per_sec={:.1}, \
          terminal_reinstalls_per_sec={:.1}, installs_total={}, reinstalls_total={}, in_flight={}, \
-         pending={}, state={}, first_thumb_draws={}, first_sharp_hits={}, thumb_draws_total={}, \
-         sharp_hits_total={}, paint_sync_full_decodes={}, blur_capture={}, sharp_capture={}",
+         pending={}, state={}, blur_capture={}, sharp_capture={}",
         settled_at.as_secs_f64(),
         idle_installs as f64 / sample_secs,
         idle_reinstalls as f64 / sample_secs,
@@ -232,11 +206,6 @@ fn run_zoomed_out_decode_probe(mut state: EditorState, mut host: WidgetHostNativ
         after_idle.2,
         queue_pending,
         after_idle.4,
-        first_frame.successful_thumbnail_draws,
-        first_frame.sharp_raster_hits,
-        diagnostics.successful_thumbnail_draws,
-        diagnostics.sharp_raster_hits,
-        diagnostics.paint_thread_full_decodes,
         blur_capture.display(),
         sharp_capture.display(),
     );

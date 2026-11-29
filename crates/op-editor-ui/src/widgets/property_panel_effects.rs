@@ -4,12 +4,15 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{EffectKind, EffectSummary, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
-    paint_section_divider, paint_section_label_with_add, INPUT_RADIUS, PAD_X, SECTION_GAP,
+    kit_theme, paint_input_box, paint_popover_card, paint_section_divider,
+    paint_section_label_with_add, paint_surface_pill, INPUT_RADIUS, PAD_X, SECTION_GAP,
 };
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
+use jian_kit::paint_element_into;
+use jian_ui::prelude::*;
 use op_editor_core::PropertyFocus;
 
 pub const EFFECT_ROW_HEIGHT: f32 = 36.0;
@@ -157,10 +160,7 @@ pub(crate) fn paint_effect_add_menu(
     hover: Option<usize>,
 ) {
     let menu = effect_add_menu_rect(add_rect);
-    cx.backend
-        .fill_round_rect(menu, INPUT_RADIUS, theme.popover);
-    cx.backend
-        .stroke_round_rect(menu, INPUT_RADIUS, theme.border, 1.0);
+    paint_popover_card(cx, theme, menu, INPUT_RADIUS);
     for (index, (_, kind)) in EFFECT_ADD_MENU_ROWS.iter().enumerate() {
         let row = Rect::xywh(
             menu.origin.x + 4.0,
@@ -169,7 +169,7 @@ pub(crate) fn paint_effect_add_menu(
             EFFECT_ADD_MENU_ROW_H,
         );
         if hover == Some(index) {
-            cx.backend.fill_round_rect(row, 6.0, theme.muted);
+            paint_surface_pill(cx, theme, row, 6.0, theme.muted);
         }
         let label = effect_label(labels, *kind);
         let text = TextLayout::single_run(
@@ -216,9 +216,14 @@ fn paint_effect_row(
     width: f32,
 ) {
     let rects = effect_row_rects(x, y, width, touch_controls);
-    cx.backend.fill_round_rect(rects.row, 8.0, theme.muted);
-    cx.backend
-        .stroke_round_rect(rects.row, 8.0, theme.border, 1.0);
+    paint_input_box(
+        cx,
+        theme,
+        rects.row,
+        8.0,
+        theme.muted,
+        Some((theme.border, 1.0)),
+    );
     let foreground = if effect.visible {
         theme.foreground
     } else {
@@ -255,20 +260,18 @@ fn paint_effect_row(
         rects.slider.size.x,
         4.0,
     );
-    cx.backend.fill_round_rect(track, 2.0, theme.border);
-    cx.backend.fill_round_rect(
-        Rect::xywh(
-            track.origin.x,
-            track.origin.y,
-            track.size.x * value / 100.0,
-            4.0,
-        ),
-        2.0,
-        theme.primary,
-    );
+    let kit = kit_theme(theme, touch_controls);
+    let fill_w = (track.size.x * value / 100.0).clamp(0.0, track.size.x);
+    let slider_track = h_flex()
+        .size_full()
+        .items_center()
+        .bg(theme.border)
+        .rounded(2.0)
+        .child(div().w(fill_w).h_full().bg(theme.primary).rounded(2.0));
+    let _ = paint_element_into(cx.backend, track, &kit, slider_track);
     cx.backend.fill_oval(
         Rect::xywh(
-            track.origin.x + track.size.x * value / 100.0 - 4.0,
+            track.origin.x + fill_w - 4.0,
             track.origin.y - 2.0,
             8.0,
             8.0,
@@ -277,17 +280,20 @@ fn paint_effect_row(
     );
 
     let focus = PropertyFocus::EffectRadius(index);
-    cx.backend
-        .fill_round_rect(rects.value, 6.0, theme.background);
-    cx.backend.stroke_round_rect(
+    paint_input_box(
+        cx,
+        theme,
         rects.value,
         6.0,
-        if edit.focus == Some(focus) {
-            theme.ring
-        } else {
-            theme.border
-        },
-        if edit.focus == Some(focus) { 1.5 } else { 1.0 },
+        theme.background,
+        Some((
+            if edit.focus == Some(focus) {
+                theme.ring
+            } else {
+                theme.border
+            },
+            if edit.focus == Some(focus) { 1.5 } else { 1.0 },
+        )),
     );
     let fallback = format!("{}", value.round() as i32);
     let text = edit.value_for(focus, &fallback);

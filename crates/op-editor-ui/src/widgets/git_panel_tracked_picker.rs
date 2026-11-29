@@ -157,8 +157,7 @@ impl GitPanel<'_> {
     pub(super) fn paint_tracked_picker(&self, cx: &mut PaintCx<'_>, panel_rect: Rect) {
         let t = self.theme;
         let p = self.tracked_picker_panel(panel_rect);
-        cx.backend.fill_round_rect(p, 8.0, t.popover);
-        cx.backend.stroke_round_rect(p, 8.0, t.border, 1.0);
+        self.paint_git_kit_box(cx, p, 8.0, Some(t.popover), Some(t.border), None);
 
         if self.state.candidate_files.is_empty() {
             self.paint_picker_empty(cx, panel_rect);
@@ -198,12 +197,11 @@ impl GitPanel<'_> {
             } else {
                 t.card
             };
-            cx.backend.fill_round_rect(*row, 8.0, bg);
+            self.paint_git_kit_box(cx, *row, 8.0, Some(bg), Some(border), None);
             let pressed = self.state.tracked_picker.pressed == Some(i);
             if hovered || pressed {
                 paint_button_feedback_wash(cx.backend, &self.theme, *row, 8.0, hovered, pressed);
             }
-            cx.backend.stroke_round_rect(*row, 8.0, border, 1.0);
             // Leading icon — Check when selected, else FileText.
             let icon = if selected {
                 Icon::Check

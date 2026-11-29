@@ -5,6 +5,7 @@
 use crate::widgets::top_bar::*;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect};
+use jian_ui::Styled;
 
 /// A window-control dot in the TopBar's left cluster. Resolved by
 /// [`TopBar::window_control_at`]; the desktop runner maps each onto
@@ -118,15 +119,18 @@ pub fn paint_window_control_dots(cx: &mut PaintCx<'_>, bar_rect: Rect, hover: bo
         }, // #28C840
     ];
     let first_dot_cx = rect.origin.x + PAD + TRAFFIC_DOT / 2.0;
+    let kit_theme = jian_kit::Theme::default();
     for (i, color) in traffic.into_iter().enumerate() {
         let dot_cx = first_dot_cx + i as f32 * TRAFFIC_STEP;
-        cx.backend.fill_oval(
-            Rect {
-                origin: Point2D::new(dot_cx - TRAFFIC_DOT / 2.0, center_y - TRAFFIC_DOT / 2.0),
-                size: Point2D::new(TRAFFIC_DOT, TRAFFIC_DOT),
-            },
-            color,
-        );
+        let dot_rect = Rect {
+            origin: Point2D::new(dot_cx - TRAFFIC_DOT / 2.0, center_y - TRAFFIC_DOT / 2.0),
+            size: Point2D::new(TRAFFIC_DOT, TRAFFIC_DOT),
+        };
+        let dot_el = jian_ui::div()
+            .size_full()
+            .rounded(TRAFFIC_DOT / 2.0)
+            .bg(color);
+        let _ = jian_kit::paint_element_into(cx.backend, dot_rect, &kit_theme, dot_el);
         // Hovering the cluster reveals each dot's glyph
         // (macOS-style): ✕ close, − minimise, + maximise.
         if hover {

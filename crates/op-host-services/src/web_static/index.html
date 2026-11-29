@@ -40,7 +40,7 @@
       bundle (JS glue + .wasm) is served from `/pkg/*` by the same daemon.
 
       The hidden IME composition <textarea> the web shell needs is created
-      by `mount_ck()` itself, so this page only has to provide the <canvas>.
+      by `mount_web()` itself, so this page only has to provide the <canvas>.
     -->
     <canvas id="op"></canvas>
     <pre id="op-error"></pre>
@@ -95,7 +95,7 @@
         const mod = await import('/pkg/op_host_web.js');
         await mod.default();
         sizeCanvasForDisplay(STEADY_CANVAS_PIXEL_BUDGET);
-        await mod.mount_ck('op');
+        await mod.mount_web('op');
         markSmoke('ok');
       } catch (e) {
         showError(

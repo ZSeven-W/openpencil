@@ -2,17 +2,17 @@
 //!
 //! `editor_state_to_layout_scene` rebuilds the layout scene whenever the
 //! document is dirty, re-running the taffy flex solve — which calls
-//! `MeasureBackend::measure` once per text leaf. Under the real skia shaper
-//! (`SkiaMeasure`) each call builds and lays out a fresh `Paragraph`, the single
-//! most expensive op in the layout pass. Text rarely changes between
-//! reconversions (a drag / resize / colour edit leaves every string identical),
-//! so memoizing on the full shaping input turns repeat measurements into hash
-//! lookups. The backend lives in a thread-local that outlives individual passes,
-//! so the cache spans reconversions.
+//! `MeasureBackend::measure` once per text leaf. Under the pure-Rust `jian-text`
+//! shaper each call shapes and lays out a paragraph, the single most expensive
+//! op in the layout pass. Text rarely changes between reconversions (a drag /
+//! resize / colour edit leaves every string identical), so memoizing on the
+//! full shaping input turns repeat measurements into hash lookups. The backend
+//! lives in a thread-local that outlives individual passes, so the cache spans
+//! reconversions.
 //!
 //! Measurement is a pure function of its inputs *for a fixed font set*, so
 //! cached entries only go stale when the process-global font registry changes
-//! (a runtime import/removal bumps [`jian_skia::font_generation`]). The cache
+//! (a runtime import/removal bumps the `jian-text` font generation). The cache
 //! watches that generation and drops every entry when it advances, so an
 //! already-open document re-measures with the new faces. Within a generation it
 //! only grows with the set of distinct (text, font, width) tuples in play and

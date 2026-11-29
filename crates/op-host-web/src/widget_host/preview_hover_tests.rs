@@ -1,6 +1,6 @@
 //! CanvasKit preview hover forwarding coverage.
 
-#![cfg(all(test, feature = "canvaskit"))]
+#![cfg(all(test, feature = "web"))]
 
 use super::WidgetHost;
 use op_editor_core::EditorState;

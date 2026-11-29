@@ -147,8 +147,8 @@ impl DesktopApp {
         Self {
             window: None,
             a11y: None,
-            ctx: None,
-            backend: None,
+            renderer: None,
+            renderer_selection: op_host_native::RendererSelection::from_env(),
             host,
             viewport_width: INITIAL_VIEWPORT_W,
             viewport_height: INITIAL_VIEWPORT_H,

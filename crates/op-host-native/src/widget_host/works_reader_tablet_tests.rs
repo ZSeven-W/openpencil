@@ -85,10 +85,7 @@ fn tap(host: &mut WidgetHostNative, point: Point2D, (w, h): (f32, f32)) {
 }
 
 fn paint_once(host: &mut WidgetHostNative, (w, h): (f32, f32)) {
-    let mut backend = crate::backend::NativeBackend::with_dpi(1.0);
-    let mut surface =
-        skia_safe::surfaces::raster_n32_premul((w as i32, h as i32)).expect("raster surface");
-    let mut frame = crate::backend::NativeFrameBackend::new(&mut backend, surface.canvas());
+    let mut frame = jian_render::PainterSceneAdapter::new(w as u32, h as u32, 1.0);
     host.paint(&mut frame, w, h);
 }
 

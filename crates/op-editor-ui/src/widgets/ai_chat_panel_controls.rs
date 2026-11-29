@@ -19,7 +19,10 @@ use super::ai_chat_hit::AIChatHit;
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect, TextLayout};
+use crate::{Color, Density, Point2D, Rect, TextLayout};
+use jian_kit::paint_bridge::paint_element_into;
+use jian_kit::Separator;
+use jian_ui::prelude::*;
 use op_editor_core::chat::ChatState;
 
 /// Height of the staged-attachment strip — shown only when at least
@@ -84,6 +87,42 @@ fn truncate_name(name: &str) -> String {
     }
 }
 
+/// Paint a themed rounded surface box via `jian-kit`'s embedded paint bridge.
+pub(crate) fn paint_kit_surface(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    rect: Rect,
+    radius: f32,
+    fill: Option<Color>,
+    border: Option<Color>,
+) {
+    if rect.size.x <= 0.0 || rect.size.y <= 0.0 {
+        return;
+    }
+    let kit_theme = theme.to_jian_kit_theme(Density::Default, false);
+    let mut el = div().w(rect.size.x).h(rect.size.y).rounded(radius);
+    if let Some(bg) = fill {
+        el = el.bg(bg);
+    }
+    if let Some(stroke) = border {
+        el = el.border_1().border_color(stroke);
+    }
+    let _ = paint_element_into(cx.backend, rect, &kit_theme, el);
+}
+
+/// Paint a horizontal `jian_kit::Separator` divider into `rect`.
+pub(crate) fn paint_kit_separator(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, color: Color) {
+    if rect.size.x <= 0.0 {
+        return;
+    }
+    let mut kit_theme = theme.to_jian_kit_theme(Density::Default, false);
+    kit_theme.border = color;
+    let sep = Separator::horizontal("ai-chat-separator")
+        .length(rect.size.x)
+        .theme(kit_theme);
+    let _ = paint_element_into(cx.backend, rect, &kit_theme, sep);
+}
+
 /// Paint the staged-attachment strip — one chip (name + trailing ✕)
 /// per pending attachment.
 pub fn paint_attachment_row(
@@ -94,8 +133,7 @@ pub fn paint_attachment_row(
 ) {
     let rects = attachment_chip_rects(row_rect, state.pending_attachments.len());
     for (chip, att) in rects.iter().zip(state.pending_attachments.iter()) {
-        cx.backend.fill_round_rect(*chip, 6.0, theme.muted);
-        cx.backend.stroke_round_rect(*chip, 6.0, theme.border, 1.0);
+        paint_kit_surface(cx, theme, *chip, 6.0, Some(theme.muted), Some(theme.border));
         let cy = chip.origin.y + chip.size.y / 2.0;
         let name = TextLayout::single_run(
             &truncate_name(&att.name),

@@ -95,14 +95,14 @@ mod design_md_press;
 #[cfg(test)]
 mod design_md_press_tests;
 pub(crate) mod icon_ingest;
-#[cfg(all(test, feature = "canvaskit"))]
+#[cfg(all(test, feature = "web"))]
 mod preview_asset_sync_tests;
 mod preview_effects;
-#[cfg(all(test, feature = "canvaskit"))]
+#[cfg(all(test, feature = "web"))]
 mod preview_hover_tests;
 // Browser file-IO ingestion (Open / Figma import / clipboard paste)
 // — needs the codegen-gated document-pipeline deps (jian-ops-schema).
-#[cfg(feature = "canvaskit")]
+#[cfg(feature = "web")]
 mod file_ingest;
 #[cfg(test)]
 mod file_menu_paint_tests;
@@ -125,7 +125,7 @@ mod image_panel_overlay_tests;
 mod image_panel_selection;
 #[cfg(test)]
 mod image_panel_selection_tests;
-#[cfg(all(test, feature = "canvaskit"))]
+#[cfg(all(test, feature = "web"))]
 mod io_tests;
 mod keyboard;
 mod keyboard_edit_ops;
@@ -138,6 +138,7 @@ mod keyboard_settings_commit;
 #[cfg(test)]
 mod keyboard_tests;
 mod keyboard_text_inputs;
+mod kit_shell;
 #[cfg(test)]
 mod layer_context_history_tests;
 #[cfg(test)]
@@ -145,8 +146,6 @@ mod layer_panel_rename_tests;
 #[cfg(test)]
 mod locale_picker_scroll_tests;
 mod missing_fonts_press;
-#[cfg(all(test, target_arch = "wasm32", feature = "canvaskit"))]
-mod motion_scroll_browser_tests;
 mod motion_timeline_host;
 mod node_drag;
 #[cfg(test)]
@@ -178,10 +177,10 @@ mod press_surface_tiers;
 mod preview_edge_swipe;
 mod preview_frame;
 mod preview_frame_teardown;
-#[cfg(all(test, feature = "canvaskit"))]
+#[cfg(all(test, feature = "web"))]
 mod preview_frame_tests;
 mod preview_slideshow;
-#[cfg(feature = "canvaskit")]
+#[cfg(feature = "web")]
 mod preview_video;
 #[cfg(test)]
 mod prompt_center_host_tests;
@@ -294,7 +293,7 @@ pub struct WidgetHost {
     /// consumed by the 2 s document-push tick instead of the paint pass
     /// (a conservative superset of document edits — the push path's
     /// content-hash check absorbs UI-only false positives).
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     doc_sync_dirty: bool,
     /// Monotonic identity of the complete EditorState installed in this host.
     /// EditorState's generation may restart at zero across Open/New/import, so
@@ -434,7 +433,7 @@ pub struct WidgetHost {
     /// Live preview session when preview mode is active (`editor_ui.preview.mode`).
     /// Holds the interactive runtime, layout, and rendering state.
     /// `None` when not previewing or if preview entry failed.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     preview: Option<op_preview_core::PreviewSession>,
     /// Cached device-frame geometry for the active preview presentation.
     /// Derived state: rebuilt by `recompute_device_frame` on enter,
@@ -465,14 +464,10 @@ pub struct WidgetHost {
     /// Viewport the cached device frame was solved against, so paint can
     /// notice a resize and rebuild rather than scaling stale geometry.
     preview_frame_viewport: Option<(f32, f32)>,
-    /// CanvasKit bridge for text measurement — required for preview construction.
-    /// Set by the mount / repaint path after the backend is initialized.
-    #[cfg(feature = "canvaskit")]
-    op_ck: Option<crate::canvaskit::OpCk>,
     /// Track M-1: canvas ↔ device-frame merge animation state during enter/exit preview.
     /// Lives here (not in `PreviewSession`) because it must survive the session teardown
     /// on exit and be driven from the paint loop.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub(in crate::widget_host) preview_mode_transition: Option<op_preview_core::ModeTransition>,
     /// Current pointer position for slideshow gesture tracking (swipe detection).
     pub(in crate::widget_host) slideshow_cursor: Option<(f32, f32)>,
@@ -497,6 +492,8 @@ pub struct WidgetHost {
     /// When the workspace run's turn went idle — the start of the settle
     /// grace window (`studio_workspace_run.rs`).
     pub(in crate::widget_host) workspace_idle_since_ms: Option<u64>,
+    #[allow(dead_code)]
+    pub(in crate::widget_host) kit_shell: Option<op_editor_ui::kit_panels::EditorKitHostMount>,
 }
 
 impl WidgetHost {
@@ -565,14 +562,14 @@ impl WidgetHost {
     /// truth. Mirrors the native host's accessor; used by the web codegen
     /// session (`codegen_web`) to read the selection + codegen state, and by
     /// the live-sync glue to serialize the document + selection for pushes.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub fn editor_state(&self) -> &op_editor_core::EditorState {
         &self.editor_state
     }
 
     /// Take the live-sync push gate (see the field docs) — `true` when any
     /// mutation may have touched the document since the last take.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub fn take_doc_sync_dirty(&mut self) -> bool {
         std::mem::take(&mut self.doc_sync_dirty)
     }
@@ -583,13 +580,13 @@ impl WidgetHost {
     /// progress into `editor_state.codegen`.
     ///
     /// [`mark_editor_state_dirty`]: WidgetHost::mark_editor_state_dirty
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub fn editor_state_mut(&mut self) -> &mut op_editor_core::EditorState {
         &mut self.editor_state
     }
 
     /// Identity of the currently installed complete EditorState.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub(crate) fn document_epoch(&self) -> u64 {
         self.document_epoch
     }
@@ -598,7 +595,7 @@ impl WidgetHost {
     /// `EditorState::replace_document`, which would drop incoming document-
     /// adjacent state. Every whole-state seam uses this helper so async work
     /// observes one monotonic identity and host caches cannot alias revision 0.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub(crate) fn replace_editor_state(&mut self, mut state: op_editor_core::EditorState) {
         state.editor_ui.motion_export.mp4_available =
             self.editor_state.editor_ui.motion_export.mp4_available;
@@ -615,10 +612,10 @@ impl WidgetHost {
     /// Public dirty-flag — mirrors the native host. Web codegen mutates
     /// `editor_state` through `editor_state_mut()` and calls this so the next
     /// paint re-derives the layout scene.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub fn mark_editor_state_dirty(&mut self) {
         self.editor_state_dirty = true;
-        #[cfg(feature = "canvaskit")]
+        #[cfg(feature = "web")]
         {
             self.doc_sync_dirty = true;
         }
@@ -630,7 +627,7 @@ impl WidgetHost {
     /// doc/page/theme, and the web build has no `jian_skia` font-generation
     /// signal for the scene cache to detect it (the native host watches that
     /// generation instead). So the font paths call this to avoid a stale scene.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub fn invalidate_layout_scene(&mut self) {
         self.scene_cache.invalidate();
     }
@@ -646,8 +643,6 @@ pub(in crate::widget_host) use op_editor_core::host_drag_state::{
     CodeSelectionDragState, DragState, LayerDragState, MarqueeDragState, PanelDragState,
     PathAnchorDragState,
 };
-#[cfg(all(feature = "canvaskit", target_arch = "wasm32"))]
-pub(crate) use paint::paint_motion_export_node;
 
 impl WidgetHost {}
 

@@ -30,7 +30,7 @@ impl WidgetHost {
     /// `undoable` = the sync client was already initialized, i.e. this
     /// is NOT the mount-time first pull (starter → daemon doc), so the
     /// external write (AI turn / MCP client) lands as one undo step.
-    #[cfg(feature = "canvaskit")]
+    #[cfg(feature = "web")]
     pub(crate) fn replace_document_from_sync(
         &mut self,
         doc: op_editor_core::PenDocument,
@@ -49,44 +49,29 @@ impl WidgetHost {
     }
 
     pub(in crate::widget_host) fn apply_property_action(&mut self, action: PropertyPanelAction) {
-        use dispatch::{
-            InstanceLifecycleOutcome, PropertyActionFollowUp as F, PropertyActionOutcome as O,
-        };
-        use PropertyPanelAction as A;
-        // ImageTileScale lives in the floating image-fill editor. Any button
-        // action may close that editor (or switch away from Tile), so commit
-        // its draft before the instance-write scope and before the input can
-        // disappear. Regular PropertyPanel presses already blur inputs; this
-        // also covers popup-owned actions and direct dispatch in tests/hosts.
+        use dispatch::{PropertyActionFollowUp as F, PropertyActionOutcome as O};
+        use op_editor_ui::widgets::property_panel_dispatch_support as support;
         self.commit_image_tile_scale_focus_if_any();
-        // Compositing and page-background edits share the same exact
-        // undo contract as native: snapshot before the instance-write
-        // redirect and push only after the routed document really changed.
-        let document_before =
-            dispatch::updates_document(&action).then(|| self.editor_state.snapshot_for_history());
-        // Instance / component lifecycle actions act on the REAL Ref node,
-        // so they dispatch BEFORE the instance-write redirect scope below.
-        if let InstanceLifecycleOutcome::Handled {
-            page_switched,
-            select,
-        } = dispatch::apply_instance_lifecycle_action(&mut self.editor_state, &action)
-        {
-            if page_switched {
-                self.fit_active_page_after_switch(self.last_viewport_w, self.last_viewport_h);
-            }
-            if let Some(master) = select {
-                self.editor_state.set_single_selection(master);
-            }
-            self.mark_dirty();
-            return;
-        }
-        // Resolve Fill/Hug pixels against the real scene before an instance
-        // write scope temporarily swaps a Ref anchor for its display node.
-        let resolved_sizing_fallback = match action {
-            A::ToggleSizeFillWidth | A::ToggleSizeHugWidth => self.selected_resolved_size(true),
-            A::ToggleSizeFillHeight | A::ToggleSizeHugHeight => self.selected_resolved_size(false),
-            _ => None,
-        };
+        let (document_before, resolved_sizing_fallback) =
+            match support::prepare_property_dispatch(&mut self.editor_state, &action) {
+                support::PropertyDispatchPrep::InstanceLifecycle { page_switched } => {
+                    if page_switched {
+                        self.fit_active_page_after_switch(
+                            self.last_viewport_w,
+                            self.last_viewport_h,
+                        );
+                    }
+                    self.mark_dirty();
+                    return;
+                }
+                support::PropertyDispatchPrep::Ready {
+                    document_before,
+                    sizing_axis_horizontal,
+                } => (
+                    document_before,
+                    sizing_axis_horizontal.and_then(|w| self.selected_resolved_size(w)),
+                ),
+            };
         let instance_scope = self.editor_state.begin_instance_write_for_anchor();
         let outcome = dispatch::apply_property_action(
             &mut self.editor_state,
@@ -99,29 +84,16 @@ impl WidgetHost {
             },
         );
         match outcome {
-            O::Handled => {}
+            O::Handled | O::FollowUp(F::EnsureSystemFontsLoaded) => {}
             O::FollowUp(F::EnterImageCropEdit) => {
                 let _ = self.enter_selected_image_crop_edit();
             }
             O::FollowUp(F::ExitImageCropEdit) => {
-                self.exit_image_crop_edit();
-            }
-            O::FollowUp(F::EnsureSystemFontsLoaded) => {
-                // The web entry drains Local Font Access after this
-                // press; until the browser resolves / rejects that
-                // permission flow the picker paints the bundled group
-                // plus the TS fallback system list.
+                let _ = self.exit_image_crop_edit();
             }
             O::HostOwned => self.apply_host_property_action(action),
         }
-        if let Some(scope) = instance_scope {
-            self.editor_state.finish_instance_write(scope);
-        }
-        if let Some(before) = document_before {
-            if self.editor_state.snapshot_for_history() != before {
-                self.editor_state.history_push_past(before);
-            }
-        }
+        support::finish_property_dispatch(&mut self.editor_state, instance_scope, document_before);
         self.mark_dirty();
     }
 
@@ -185,11 +157,11 @@ impl WidgetHost {
                 self.code_selection_drag = None;
             }
             CodegenFollowUp::Copy(_code) => {
-                #[cfg(feature = "canvaskit")]
+                #[cfg(feature = "web")]
                 self.host_copy_text(&_code);
             }
             CodegenFollowUp::Download => {
-                #[cfg(feature = "canvaskit")]
+                #[cfg(feature = "web")]
                 crate::codegen_web::download_generated(&self.editor_state, self.document_epoch());
             }
             CodegenFollowUp::ExportBundle => {
@@ -198,7 +170,7 @@ impl WidgetHost {
                 // built FRESH from the selection (or active page) at click
                 // time — no completed generation required. Nothing to bundle
                 // returns silently, like the TS handler.
-                #[cfg(feature = "canvaskit")]
+                #[cfg(feature = "web")]
                 {
                     if let Some(bytes) =
                         crate::codegen_bundle::build_live_bundle_zip(&self.editor_state)

@@ -16,12 +16,11 @@
 //! workspace_page_edit`).
 
 use super::WidgetHostNative;
-use crate::backend::NativeFrameBackend;
 use op_editor_core::preview_slideshow::active_page_boards;
 use op_editor_core::size_class::MobileSheetKind;
 use op_editor_core::{reads_as_long_page, EntrySurface, NodeId, ReaderHit, Viewport};
 use op_editor_ui::widgets::{PaintCx, Widget, WorksReader};
-use op_editor_ui::{Point2D, Rect};
+use op_editor_ui::{Point2D, Rect, RenderBackend};
 
 /// A live one-finger drag on the reader's stage.
 #[derive(Debug, Clone, Copy)]
@@ -505,7 +504,7 @@ impl WidgetHostNative {
     /// painted into the stage.
     pub(in crate::widget_host) fn paint_works_reader(
         &mut self,
-        frame: &mut NativeFrameBackend<'_>,
+        frame: &mut dyn RenderBackend,
         viewport_w: f32,
         viewport_h: f32,
     ) {
@@ -519,9 +518,7 @@ impl WidgetHostNative {
         let reader = reader
             .with_board_screen(board_screen)
             .with_detail_zoom(self.reader_detail_zoomed(viewport_w, viewport_h));
-        let mut cx = PaintCx {
-            backend: &mut *frame,
-        };
+        let mut cx = PaintCx { backend: frame };
         reader.paint(&mut cx, Rect::xywh(0.0, 0.0, viewport_w, viewport_h));
         let layout = reader.layout(viewport_w, viewport_h);
         let boards = reader.boards.clone();

@@ -1,17 +1,15 @@
 //! OpenPencil read-only web embedding SDK. Parses a `.op` document and
-//! renders it to a `<canvas>` via CanvasKit, with pan/zoom navigation,
-//! read-only snapshots, and SVG export. No editing.
-// `dirty_state` is compiled unconditionally (not gated behind the
-// `canvaskit` feature, unlike `render.rs` which owns the wasm rAF plumbing
-// around it) so its transition-logic unit tests run in the crate's default
-// native test build.
+//! renders it to a `<canvas>` via pure-Rust `wgpu` (WebGPU primary + WebGL2
+//! fallback, zero CanvasKit / zero Skia), with pan/zoom navigation, read-only
+//! snapshots, and SVG export. No editing.
 mod dirty_state;
 mod document;
 pub mod error;
 mod export;
 mod navigation;
-#[cfg(feature = "canvaskit")]
+#[cfg(feature = "wgpu-backend")]
 mod render;
+pub mod renderer_kind;
 mod scene;
 mod snapshot;
 mod viewer_host;
@@ -35,6 +33,8 @@ pub struct Viewer {
     /// Current pan/zoom state. Defaults to identity (origin pan, 100% zoom).
     /// Mutated by `set_viewport`, `zoom_to_fit`, and `forward_wheel`.
     viewport: DocViewport,
+    /// Configured renderer preference (`?renderer=wgpu|ck`, defaults to `CanvasKit`).
+    renderer_kind: renderer_kind::WebRendererKind,
 }
 
 #[wasm_bindgen]
@@ -48,13 +48,42 @@ impl Viewer {
             preserve_authored_geometry: false,
             scene: None,
             viewport: DocViewport::IDENTITY,
+            renderer_kind: renderer_kind::WebRendererKind::default_for_build(),
         }
+    }
+
+    /// Configure the requested renderer backend (`"ck"`, `"canvaskit"`, or `"wgpu"`).
+    pub fn set_renderer(&mut self, renderer: &str) -> Result<(), JsValue> {
+        let parsed = renderer_kind::WebRendererKind::parse(renderer)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        self.renderer_kind = parsed;
+        Ok(())
+    }
+
+    /// Select the viewer renderer from a URL query string (e.g. `"?renderer=wgpu"`)
+    /// and return the effective active renderer token (`"ck"` or `"wgpu"`).
+    pub fn select_renderer_from_query(&mut self, query: &str) -> String {
+        let resolution = renderer_kind::WebRendererKind::from_query_string(query);
+        self.renderer_kind = resolution.requested;
+        resolution.active.as_str().to_string()
+    }
+
+    /// Return the effective active renderer token (`"ck"` or `"wgpu"`) for this viewer.
+    pub fn renderer(&self) -> String {
+        self.renderer_resolution().active.as_str().to_string()
     }
 
     /// Parse a canonical `.op` JSON string and render. Wraps `load` for JS.
     pub fn load_str(&mut self, src: &str) -> Result<(), JsValue> {
         self.load(src)
             .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+}
+
+impl Viewer {
+    /// Resolve the viewer's configured renderer against compile-time backend support.
+    pub fn renderer_resolution(&self) -> renderer_kind::WebRendererResolution {
+        self.renderer_kind.resolve()
     }
 }
 

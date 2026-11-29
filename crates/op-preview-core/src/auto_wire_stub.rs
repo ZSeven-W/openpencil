@@ -6,7 +6,7 @@
 //! hand-drawn multi-screen document enters App Mode without the automatic
 //! screen/nav wiring — authored `screen` markers still work.
 
-#![cfg(not(feature = "gl-host"))]
+#![cfg(not(feature = "desktop-host"))]
 
 /// Returns `None` — the auto-wire pass is desktop-only; documents with
 /// authored `screen` markers are unaffected.
