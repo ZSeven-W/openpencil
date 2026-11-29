@@ -13,10 +13,8 @@
 //! `op_editor_core::selection_resolve`.
 
 use super::{NodeDragState, WidgetHostNative};
-use op_editor_core::host_drag_transitions as core_drag;
 use op_editor_core::NodeId;
 use op_editor_ui::widgets::drag_flow;
-use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::widgets::CanvasNodeDragOverlay;
 
 #[cfg(test)]
@@ -50,60 +48,16 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let Some(resolved) = core_drag::resolve_canvas_press(
-            &mut self.editor_state,
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+        self.apply_canvas_node_press_shared(
             &hit_path,
-            self.now_ms,
-            self.shift_held,
-        ) else {
-            return false;
-        };
-        if let Some(editing) = self.editor_state.editor_ui.image_crop_editing.clone() {
-            // A crop can be selected directly from the Layer panel while its
-            // ancestors remain the canvas depth resolver's primary target.
-            // The rendered hit path is authoritative: any descendant hit
-            // inside the editing node should pan that node's bitmap.
-            if hit_path.contains(&editing)
-                && self.start_active_image_crop_drag(&editing, &hit_path, x, y)
-            {
-                return true;
-            }
-            // A press on another node exits the dedicated crop editor, then
-            // continues through ordinary selection/drag routing.
-            self.exit_image_crop_edit();
-        }
-        if resolved.is_double
-            && !text_edit_was_active
-            && resolved.selected_crop_is_deepest
-            && self.enter_selected_image_crop_edit()
-        {
-            return true;
-        }
-        match drag_flow::resolve_canvas_press_action(
-            &mut self.editor_state,
-            resolved,
-            &hit_path,
+            x,
+            y,
             text_edit_was_active,
-            self.shift_held,
-            self.now_ms,
-        ) {
-            drag_flow::CanvasPressResolution::DeepestTextEdit
-            | drag_flow::CanvasPressResolution::EnteredChildScope => {
-                self.last_hover_probe = None;
-                self.scroll_layer_panel_selection_into_view(viewport_width, viewport_height);
-                self.mark_dirty();
-            }
-            drag_flow::CanvasPressResolution::StartedPrimaryTextEdit => {
-                self.mark_dirty();
-            }
-            drag_flow::CanvasPressResolution::Selected { should_start_drag } => {
-                self.scroll_layer_panel_selection_into_view(viewport_width, viewport_height);
-                if should_start_drag {
-                    self.start_node_drag(x, y);
-                }
-            }
-        }
-        true
+            viewport_width,
+            viewport_height,
+            false,
+        )
     }
 
     /// Open a fresh node-drag gesture, snapshotting history so the whole
@@ -180,25 +134,14 @@ impl WidgetHostNative {
 
     /// Finalize a released node drag (drop commit + layout transition).
     pub(in crate::widget_host) fn finish_node_drag_release(&mut self, drag: NodeDragState) {
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
         self.canvas_drop_index = None;
-        self.refresh_layout_scene();
-        let before_scene = self.layout_scene.clone();
-        let prep =
-            drag_flow::prepare_node_drag_release(&mut self.editor_state, drag.overlay_bounds);
-        if prep.should_commit_drop {
-            let _ = self.commit_node_drag(&drag);
-        }
-        self.option_drag_source_ids.clear();
-        self.mark_dirty();
-        if prep.should_commit_drop {
-            self.start_layout_transition_from_scene(before_scene);
-        } else {
-            self.refresh_layout_scene();
-            if let Some((node_id, bounds)) = prep.release_overlay {
-                self.start_layout_transition_from_bounds(&node_id, bounds);
-            }
-        }
-        self.mark_dirty();
+        self.finish_node_drag_release_shared(
+            drag.moved,
+            drag.total_dx,
+            drag.total_dy,
+            drag.overlay_bounds,
+        );
     }
 
     pub(in crate::widget_host) fn node_drag_overlay_for_paint(

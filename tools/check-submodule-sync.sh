@@ -84,7 +84,11 @@ if ! printf '%s\n' "${submod_head}" | grep -Eq '^[0-9a-f]{40}$'; then
 fi
 
 gitlink_sha="$(git -C "${REPO_ROOT}" ls-tree HEAD "${SUBMOD_REL}" | awk '$2 == "commit" { print $3 }')"
-if [ -n "${gitlink_sha}" ] && [ "${gitlink_sha}" != "${submod_head}" ]; then
+if [ -z "${gitlink_sha}" ]; then
+  if [ "${STRICT}" -eq 1 ]; then
+    fail "${SUBMOD_REL} is not recorded as a 160000 commit gitlink in HEAD"
+  fi
+elif [ "${gitlink_sha}" != "${submod_head}" ]; then
   if [ "${STRICT}" -eq 1 ]; then
     fail "${SUBMOD_REL} HEAD (${submod_head}) differs from committed gitlink (${gitlink_sha})"
   fi

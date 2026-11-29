@@ -1,8 +1,6 @@
 //! Thin native dispatch arm for the shared Scene Template Center press flow.
 
-use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
-use op_editor_ui::widgets::press_flow;
-use op_editor_ui::Point2D;
+use op_editor_ui::widgets::host_scroll_slides_bridge::OverlayPickerHostExt;
 
 use super::WidgetHostNative;
 
@@ -14,16 +12,9 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let Some(panel_rect) = self.scene_template_panel_rect(viewport_width, viewport_height)
+        let Some(changed) =
+            self.dispatch_scene_template_press_shared(x, y, viewport_width, viewport_height)
         else {
-            return false;
-        };
-        let Some(changed) = press_flow::press_scene_template_center(
-            &mut self.editor_state,
-            panel_rect,
-            Point2D::new(x, y),
-            self.now_ms,
-        ) else {
             return false;
         };
         if changed {

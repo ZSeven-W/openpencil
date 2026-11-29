@@ -102,7 +102,7 @@ jobs:
           packages=(
             libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
-            libegl1-mesa-dev libgles2-mesa-dev libgbm-dev mesa-utils \
+            libegl1-mesa-dev libgles2-mesa-dev libgbm-dev mesa-utils mesa-vulkan-drivers \
             libfreetype-dev libfontconfig1-dev fonts-noto-cjk \
             pkg-config libssl-dev \
             xvfb
@@ -141,24 +141,16 @@ jobs:
         run: cargo check --workspace --target ${{ matrix.target }}
       - name: Test (host, Linux)
         if: matrix.cross == false && runner.os == 'Linux'
-        # Linux GPU smoke + gpu_chrome_stub_composition now run un-ignored:
-        # Skia loads its GL interface through the provider's
-        # `gl_proc_address` (eglGetProcAddress), closing the old
-        # LINUX_GPU_SKIA_LOADER_TBD gap. On runners without a working
-        # EGL/Mesa stack they soft-skip (INCONCLUSIVE eprintln); set
-        # STEP1A_REQUIRE_GPU=1 on a known-good GPU runner to fail hard.
+        # Pure-Rust wgpu headless tests use mesa-vulkan-drivers (lavapipe)
+        # installed above on GPU-less Linux runners.
         run: cargo test --workspace --target ${{ matrix.target }}
       - name: Test (host, macOS — parallel)
         if: matrix.cross == false && matrix.check_only != true && runner.os == 'macOS'
         run: cargo test --workspace --target ${{ matrix.target }}
-      # Windows: skia's FontMgr (DirectWrite) segfaults when a test spawns a
-      # worker thread doing font layout (SkiaMeasure) concurrently with the
-      # main thread — an intra-test race --test-threads=1 can't serialize.
-      # nextest runs each test in its own process so such a crash is isolated
-      # + named. Keep those test processes serial on Windows: DirectWrite/Skia
-      # still aborts in CI when several native text-layout processes run at
-      # once. Doctests run separately (nextest doesn't execute them). Matches
-      # rust-check.yml.
+      # Windows: run tests via cargo-nextest with per-process isolation and
+      # serial execution so platform font/graphics resources never collide on
+      # headless Windows runners. Doctests run separately (nextest doesn't
+      # execute them). Matches rust-check.yml.
       - name: Install cargo-nextest (Windows)
         if: matrix.cross == false && matrix.check_only != true && runner.os == 'Windows'
         uses: taiki-e/install-action@v2
@@ -282,11 +274,9 @@ jobs:
       # Step 1a spec §11 mobile invariants verify on iOS / Android cargo check:
       # - op-editor-ui wasm32/ios/android-clean (no platform deps) — the
       #   widget facade / editor-UI composition crate.
-      # - op-host-native compiles on mobile targets with EaglProvider /
-      #   AndroidEglProvider stubs (`unimplemented!("Step 1f")`); desktop GL
-      #   stack (glutin / winit) is target-gated to desktop in Cargo.toml +
-      #   GlutinProvider source is cfg-gated to desktop OS only. Real SDK
-      #   linking and iOS/Android runtime is Step 1f.
+      # - op-host-native compiles on mobile targets with pure-Rust wgpu
+      #   surfaces; desktop windowing (`casement` / `winit`) is target-gated
+      #   to desktop OSes only in Cargo.toml.
       # - op-engine-ffi (the player C ABI) + op-engine-jni (Android JNI
       #   marshalling) compile on every mobile target with the default
       #   pure-Rust wgpu-backend plus the full editor integration (`editor`).

@@ -103,17 +103,10 @@ impl WidgetHost {
     }
 
     fn press_home_model_chip(&mut self) {
-        if !self.editor_state.has_usable_chat_agent() {
-            self.editor_state.editor_ui.home.connect_card_open = true;
-            return;
-        }
-        if self.editor_state.editor_ui.toggle_chat_model_picker() {
-            self.editor_state.editor_ui.close_parallel_agents_picker();
-            self.editor_state
-                .editor_ui
-                .chat_model_picker_input
-                .touch(self.now_ms);
-        }
+        op_editor_ui::widgets::host_scene_home_flow::press_home_model_chip_shared(
+            &mut self.editor_state,
+            self.now_ms,
+        );
     }
 
     pub(in crate::widget_host) fn cursor_move_home(

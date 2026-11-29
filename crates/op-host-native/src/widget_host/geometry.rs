@@ -219,55 +219,8 @@ impl WidgetHostNative {
                 return true;
             }
         }
-        if self.editor_state.editor_ui.export_quick_menu_open {
-            self.refresh_layout_scene();
-            let panel = self.export_quick_menu_rect(self.last_viewport_w);
-            if op_editor_ui::widgets::overlay_hover_flow::update_export_quick_menu_hover(
-                &mut self.editor_state,
-                panel,
-                point,
-            ) {
-                self.mark_dirty();
-                return true;
-            }
-        }
-        if self.editor_state.editor_ui.import_menu_open {
-            self.refresh_layout_scene();
-            let (anchor, viewport) =
-                self.import_menu_anchor(self.last_viewport_w, self.last_viewport_h);
-            if op_editor_ui::widgets::overlay_hover_flow::update_import_menu_hover(
-                &mut self.editor_state,
-                anchor,
-                viewport,
-                point,
-            ) {
-                self.mark_dirty();
-                return true;
-            }
-        }
-        if self.editor_state.editor_ui.locale_picker.open
-            && op_editor_ui::widgets::locale_picker::update_locale_picker_hover(
-                &mut self.editor_state,
-                self.last_viewport_w,
-                point,
-            )
-        {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.shape_picker.open {
-            self.refresh_layout_scene();
-            let panel = self.shape_picker_rect(self.last_viewport_w, self.last_viewport_h);
-            if op_editor_ui::widgets::overlay_hover_flow::update_shape_picker_hover(
-                &mut self.editor_state,
-                panel,
-                point,
-            ) {
-                self.mark_dirty();
-                return true;
-            }
-        }
-        false
+        use op_editor_ui::widgets::host_scroll_slides_bridge::OverlayPickerHostExt;
+        self.update_shared_dropdown_hovers(point, self.last_viewport_w, self.last_viewport_h)
     }
 
     /// Update the Export-section select-popup row hover from the
@@ -475,23 +428,6 @@ impl WidgetHostNative {
         canvas_geometry::status_bar_rect(&self.editor_state, viewport_w, viewport_h)
     }
 
-    /// Step the canvas zoom from a StatusBar `[-]` / `[+]` click,
-    /// anchored at the canvas-region centre so the visible content
-    /// scales in place. `zoom_in` picks the sign; the magnitude maps
-    /// to ≈ ±20 % per click through `Viewport::zoom_at`.
-    /// Step the canvas zoom from a StatusBar `[-]` / `[+]` click.
-    /// Shared with the web host — see
-    /// `op_editor_ui::widgets::host_overlay_geometry::status_bar_zoom`.
-    pub(in crate::widget_host) fn status_bar_zoom(
-        &mut self,
-        zoom_in: bool,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) {
-        overlay_geometry::status_bar_zoom(&mut self.editor_state, zoom_in, viewport_w, viewport_h);
-        self.mark_dirty();
-    }
-
     /// Zoom + pan so the active page's content is framed within the
     /// canvas region (the StatusBar search action). No-op for an empty
     /// page.
@@ -516,14 +452,7 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> Option<(String, usize, super::AnchorDragTarget)> {
-        canvas_geometry::path_anchor_hit(
-            &self.editor_state,
-            &self.layout_scene,
-            x,
-            y,
-            viewport_w,
-            viewport_h,
-        )
+        self.path_anchor_hit_shared(x, y, viewport_w, viewport_h)
     }
 
     /// When a single Ellipse is selected with the Select tool,

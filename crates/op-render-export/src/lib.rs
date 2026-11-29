@@ -25,6 +25,7 @@ use std::path::Path as StdPath;
 
 mod editor;
 mod error;
+#[cfg(all(feature = "motion-export", not(target_env = "ohos")))]
 pub mod motion;
 pub mod pdf;
 pub mod pdf_krilla;
@@ -61,10 +62,78 @@ pub use wgpu_rasterizer::{
 
 const MARGIN: f32 = 0.0;
 
+#[cfg(all(feature = "motion-export", not(target_env = "ohos")))]
 use op_motion_export::clamp_scale;
+#[cfg(all(feature = "motion-export", not(target_env = "ohos")))]
 use op_motion_export::collect_raster_bounds as collect_bounds;
 /// Hard ceilings for the offscreen raster surface (16384 px per side, 64 MPx total).
+#[cfg(all(feature = "motion-export", not(target_env = "ohos")))]
 pub use op_motion_export::{MAX_RASTER_SIDE_PX, MAX_RASTER_TOTAL_PX};
+
+/// Hard ceilings for the offscreen raster surface (16384 px per side, 64 MPx total).
+#[cfg(not(all(feature = "motion-export", not(target_env = "ohos"))))]
+pub const MAX_RASTER_SIDE_PX: i64 = 16_384;
+/// Hard ceiling for total offscreen raster pixels (64 MPx).
+#[cfg(not(all(feature = "motion-export", not(target_env = "ohos"))))]
+pub const MAX_RASTER_TOTAL_PX: i64 = 64_000_000;
+
+#[cfg(not(all(feature = "motion-export", not(target_env = "ohos"))))]
+fn clamp_scale(scale: f32) -> f32 {
+    if scale.is_finite() {
+        scale.clamp(0.5, 8.0)
+    } else {
+        2.0
+    }
+}
+
+#[cfg(not(all(feature = "motion-export", not(target_env = "ohos"))))]
+fn collect_bounds(n: &SceneNode, parent_xform: glam::Affine2, acc: &mut BoundsAcc) {
+    use op_editor_ui::scene_bounds::{normalize_rect, own_paint_corners, PaintCornerRules};
+    const RASTER_PAINT_RULES: PaintCornerRules = PaintCornerRules {
+        gradient_paints: false,
+        image_paints: false,
+    };
+    if n.hidden {
+        return;
+    }
+    let pivot_rect = n.aggregate_bounds();
+    let rotate_self =
+        n.rotation.abs() > f32::EPSILON && (pivot_rect.size.x != 0.0 || pivot_rect.size.y != 0.0);
+    let local_xform = if rotate_self {
+        let pivot = glam::Vec2::new(
+            pivot_rect.origin.x + pivot_rect.size.x * 0.5,
+            pivot_rect.origin.y + pivot_rect.size.y * 0.5,
+        );
+        parent_xform
+            * glam::Affine2::from_translation(pivot)
+            * glam::Affine2::from_angle(n.rotation)
+            * glam::Affine2::from_translation(-pivot)
+    } else {
+        parent_xform
+    };
+    if let Some(local_corners) = own_paint_corners(n, RASTER_PAINT_RULES) {
+        for p in local_corners {
+            let w = local_xform.transform_point2(p);
+            acc.add(w.x, w.y, w.x, w.y);
+        }
+    }
+    if n.clip_content && !n.children.is_empty() && n.bounds.size.x > 0.0 && n.bounds.size.y > 0.0 {
+        let nr = normalize_rect(n.bounds);
+        for (x, y) in [
+            (nr.origin.x, nr.origin.y),
+            (nr.origin.x + nr.size.x, nr.origin.y),
+            (nr.origin.x + nr.size.x, nr.origin.y + nr.size.y),
+            (nr.origin.x, nr.origin.y + nr.size.y),
+        ] {
+            let w = local_xform.transform_point2(glam::Vec2::new(x, y));
+            acc.add(w.x, w.y, w.x, w.y);
+        }
+        return;
+    }
+    for child in &n.children {
+        collect_bounds(child, local_xform, acc);
+    }
+}
 
 /// Raster export format. Matches TS ExportDialog's PNG / JPEG / WEBP options;
 /// SVG has its own entry point (`export_svg`).
@@ -265,7 +334,30 @@ pub(crate) fn raster_size(
     scale: f32,
     margin: f32,
 ) -> Result<(i32, i32), ExportError> {
-    Ok(op_motion_export::raster_size(bounds, scale, margin)?)
+    #[cfg(all(feature = "motion-export", not(target_env = "ohos")))]
+    {
+        Ok(op_motion_export::raster_size(bounds, scale, margin)?)
+    }
+    #[cfg(not(all(feature = "motion-export", not(target_env = "ohos"))))]
+    {
+        let width = ((bounds.size.x + margin * 2.0) * scale).round();
+        let height = ((bounds.size.y + margin * 2.0) * scale).round();
+        if !width.is_finite() || !height.is_finite() {
+            return Err(ExportError::NonFiniteOutputSize);
+        }
+        let width_px = (width as i64).max(1);
+        let height_px = (height as i64).max(1);
+        if width_px > MAX_RASTER_SIDE_PX
+            || height_px > MAX_RASTER_SIDE_PX
+            || width_px.saturating_mul(height_px) > MAX_RASTER_TOTAL_PX
+        {
+            return Err(ExportError::OutputTooLarge {
+                width_px,
+                height_px,
+            });
+        }
+        Ok((width_px as i32, height_px as i32))
+    }
 }
 
 /// Bounding rect over every paintable node on `page`.

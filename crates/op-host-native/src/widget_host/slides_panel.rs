@@ -13,6 +13,7 @@ use super::WidgetHostNative;
 use op_editor_core::size_class::MobileSheetKind;
 use op_editor_core::LeftPanelTab;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
+use op_editor_ui::widgets::host_scroll_slides_bridge::SlidesPanelHostExt;
 use op_editor_ui::widgets::slides_panel_flow as flow;
 use op_editor_ui::widgets::SlidesPanelTabs;
 use op_editor_ui::{Point2D, Rect, RenderBackend};
@@ -218,9 +219,6 @@ impl WidgetHostNative {
         }
     }
 
-    /// Route a press. Returns whether the panel claimed it — a press
-    /// anywhere on the rail is the panel's, so it never also reaches the
-    /// canvas behind it.
     pub(in crate::widget_host) fn slides_panel_press(
         &mut self,
         x: f32,
@@ -228,21 +226,7 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let slides = self.slides_panel_frame(viewport_w, viewport_h);
-        let tabs = slides
-            .is_none()
-            .then(|| self.slides_tab_row(viewport_w, viewport_h))
-            .flatten();
-        if !flow::press_panel_or_tabs(
-            &mut self.editor_state,
-            slides.as_ref(),
-            tabs.as_ref(),
-            Point2D::new(x, y),
-        ) {
-            return false;
-        }
-        self.mark_dirty();
-        true
+        self.slides_panel_press_shared(x, y, viewport_w, viewport_h)
     }
 
     pub(in crate::widget_host) fn slides_panel_hover(
@@ -252,21 +236,7 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> (bool, bool) {
-        let slides = self.slides_panel_frame(viewport_w, viewport_h);
-        let tabs = slides
-            .is_none()
-            .then(|| self.slides_tab_row(viewport_w, viewport_h))
-            .flatten();
-        let (owns, changed) = flow::hover_panel_or_tabs(
-            &mut self.editor_state,
-            slides.as_ref(),
-            tabs.as_ref(),
-            Point2D::new(x, y),
-        );
-        if changed {
-            self.mark_dirty();
-        }
-        (owns, changed)
+        self.slides_panel_hover_shared(x, y, viewport_w, viewport_h)
     }
 
     /// Close a slides-panel gesture. Returns whether one was in flight.
@@ -275,58 +245,7 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        if self.editor_state.editor_ui.slides_panel.pressed.is_none() {
-            return false;
-        }
-        let outcome = match self.slides_panel_frame(viewport_w, viewport_h) {
-            Some(slides) => {
-                let outcome = flow::release(&mut self.editor_state, &slides.layout);
-                if let flow::SlidesRelease::Activate(index) = outcome {
-                    if let Some(chip) = slides.chips.get(index) {
-                        self.frame_slide_board(&chip.id.clone(), viewport_w, viewport_h);
-                    }
-                }
-                if let flow::SlidesRelease::Reorder { from, to } = outcome {
-                    if let Some(chip) = slides.chips.get(from) {
-                        self.apply_slides_reorder(&chip.id.clone(), to);
-                    }
-                }
-                outcome
-            }
-            None => flow::tab_release(&mut self.editor_state),
-        };
-        match outcome {
-            flow::SlidesRelease::Idle => false,
-            flow::SlidesRelease::SelectTab(tab) => {
-                self.select_left_panel_tab(tab);
-                self.mark_dirty();
-                true
-            }
-            flow::SlidesRelease::Present => {
-                // The same path the TopBar's Play button takes, so the
-                // action bar and the top bar cannot start two different
-                // kinds of presentation.
-                let (_x, _y, cw, ch) = self.canvas_region(viewport_w, viewport_h);
-                self.enter_preview((cw, ch));
-                self.mark_dirty();
-                true
-            }
-            // The export rows queued their file action in the shared
-            // flow; the desktop host's own pump drains
-            // `pending_file_action` on the next frame, which is where the
-            // save picker and `export_deck_pdf` live. Nothing platform-
-            // specific is left to do but repaint.
-            flow::SlidesRelease::ToggleExportMenu
-            | flow::SlidesRelease::ExportAllSlides
-            | flow::SlidesRelease::ExportSelectedSlides => {
-                self.mark_dirty();
-                true
-            }
-            _ => {
-                self.mark_dirty();
-                true
-            }
-        }
+        self.slides_panel_release_shared(viewport_w, viewport_h)
     }
 
     /// How many board thumbnails this host has rendered since it
@@ -337,7 +256,7 @@ impl WidgetHostNative {
     }
 
     /// Show a left-rail tab.
-    fn select_left_panel_tab(&mut self, tab: LeftPanelTab) {
+    pub(in crate::widget_host) fn select_left_panel_tab(&mut self, tab: LeftPanelTab) {
         if flow::select_tab(&mut self.editor_state, tab) {
             // The rail's two tabs are different heights of layer rows;
             // a scroll offset from the other tab would strand the tree.
@@ -347,7 +266,12 @@ impl WidgetHostNative {
 
     /// Frame one board in the canvas region. Camera only — navigating a
     /// deck must not land on the undo stack.
-    fn frame_slide_board(&mut self, board_id: &str, viewport_w: f32, viewport_h: f32) {
+    pub(in crate::widget_host) fn frame_slide_board(
+        &mut self,
+        board_id: &str,
+        viewport_w: f32,
+        viewport_h: f32,
+    ) {
         self.refresh_layout_scene();
         op_editor_ui::widgets::host_overlay_geometry::zoom_to_fit_node(
             &mut self.editor_state,
@@ -361,7 +285,7 @@ impl WidgetHostNative {
     /// Move a board to a new position in the page's child order, through
     /// the shared deck reorder so the rail can never write the deck order
     /// differently from the presentation that reads it.
-    fn apply_slides_reorder(&mut self, board_id: &str, to: usize) {
+    pub(in crate::widget_host) fn apply_slides_reorder(&mut self, board_id: &str, to: usize) {
         if !self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::NodeMove) {
             return;
         }

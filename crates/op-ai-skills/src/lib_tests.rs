@@ -38,6 +38,7 @@ fn copywriting_never_asks_for_sample_data_labels() {
     assert!(source.content.contains("needs no sample-data label"));
 }
 
+#[cfg(all(feature = "embedded-skills", not(target_env = "ohos")))]
 #[test]
 fn embeds_the_skill_corpus() {
     // The TS package ships ~95 skill + style-guide markdown files;

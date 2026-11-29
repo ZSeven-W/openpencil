@@ -2,9 +2,8 @@
 //! thin adapter over `op_editor_ui::widgets::chrome_menu_flow`.
 
 use super::WidgetHost;
-use op_editor_ui::widgets::chrome_menu_flow::{
-    self, ExportQuickMenuOutcome, FigmaImportPressOutcome, FileMenuPressOutcome,
-};
+use op_editor_ui::widgets::chrome_menu_flow::{self, FileMenuPressOutcome};
+use op_editor_ui::widgets::host_input_flow;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::Point2D;
 
@@ -51,17 +50,16 @@ impl WidgetHost {
     ) {
         self.refresh_layout_scene();
         let panel_rect = self.export_quick_menu_rect(viewport_width);
-        match chrome_menu_flow::press_export_quick_menu(
+        let (needs_blur, dirty) = host_input_flow::dispatch_export_quick_menu_press_shared(
             &mut self.editor_state,
             panel_rect,
             Point2D::new(x, y),
-        ) {
-            ExportQuickMenuOutcome::Swallow => {}
-            ExportQuickMenuOutcome::Applied => self.mark_dirty(),
-            ExportQuickMenuOutcome::ClosedOutside => {
-                let _ = self.blur_text_inputs_on_blank_press();
-                self.mark_dirty();
-            }
+        );
+        if needs_blur {
+            let _ = self.blur_text_inputs_on_blank_press();
+        }
+        if dirty {
+            self.mark_dirty();
         }
     }
 
@@ -73,19 +71,13 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) {
-        match chrome_menu_flow::press_figma_import_modal(
+        if host_input_flow::dispatch_figma_import_press_shared(
             &mut self.editor_state,
             Point2D::new(x, y),
             viewport_w,
             viewport_h,
         ) {
-            FigmaImportPressOutcome::Closed => {}
-            FigmaImportPressOutcome::ClosedOutside | FigmaImportPressOutcome::BlurInside => {
-                let _ = self.blur_text_inputs_on_blank_press();
-            }
-            FigmaImportPressOutcome::QueueAction(action) => {
-                chrome_menu_flow::apply_figma_import_action(&mut self.editor_state, action);
-            }
+            let _ = self.blur_text_inputs_on_blank_press();
         }
         self.mark_dirty();
     }

@@ -4,7 +4,7 @@
 use super::super::WidgetHostNative;
 use op_editor_core::PropertyFocus;
 use op_editor_ui::widgets::chrome_menu_flow::{
-    self, ExportQuickMenuOutcome, FigmaImportPressOutcome, FileMenuPressOutcome,
+    self, FigmaImportPressOutcome, FileMenuPressOutcome,
 };
 use op_editor_ui::widgets::host_overlay_geometry as overlay_geometry;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
@@ -110,17 +110,17 @@ impl WidgetHostNative {
     ) {
         self.refresh_layout_scene();
         let panel_rect = self.export_quick_menu_rect(viewport_width);
-        match chrome_menu_flow::press_export_quick_menu(
-            &mut self.editor_state,
-            panel_rect,
-            Point2D::new(x, y),
-        ) {
-            ExportQuickMenuOutcome::Swallow => {}
-            ExportQuickMenuOutcome::Applied => self.mark_dirty(),
-            ExportQuickMenuOutcome::ClosedOutside => {
-                let _ = self.blur_text_inputs_on_blank_press();
-                self.mark_dirty();
-            }
+        let (needs_blur, dirty) =
+            op_editor_ui::widgets::host_input_flow::dispatch_export_quick_menu_press_shared(
+                &mut self.editor_state,
+                panel_rect,
+                Point2D::new(x, y),
+            );
+        if needs_blur {
+            let _ = self.blur_text_inputs_on_blank_press();
+        }
+        if dirty {
+            self.mark_dirty();
         }
     }
 

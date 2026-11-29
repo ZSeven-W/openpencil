@@ -381,53 +381,9 @@ impl WidgetHost {
                 return true;
             }
         }
-        if self.editor_state.editor_ui.export_quick_menu_open {
-            self.refresh_layout_scene();
-            let panel = self.export_quick_menu_rect(self.last_viewport_w);
-            if op_editor_ui::widgets::overlay_hover_flow::update_export_quick_menu_hover(
-                &mut self.editor_state,
-                panel,
-                point,
-            ) {
-                self.mark_dirty();
-                return true;
-            }
-        }
-        if self.editor_state.editor_ui.import_menu_open {
-            self.refresh_layout_scene();
-            let (anchor, viewport) =
-                self.import_menu_anchor(self.last_viewport_w, self.last_viewport_h);
-            if op_editor_ui::widgets::overlay_hover_flow::update_import_menu_hover(
-                &mut self.editor_state,
-                anchor,
-                viewport,
-                point,
-            ) {
-                self.mark_dirty();
-                return true;
-            }
-        }
-        if self.editor_state.editor_ui.locale_picker.open
-            && op_editor_ui::widgets::locale_picker::update_locale_picker_hover(
-                &mut self.editor_state,
-                self.last_viewport_w,
-                point,
-            )
-        {
-            self.mark_dirty();
+        use op_editor_ui::widgets::host_scroll_slides_bridge::OverlayPickerHostExt;
+        if self.update_shared_dropdown_hovers(point, self.last_viewport_w, self.last_viewport_h) {
             return true;
-        }
-        if self.editor_state.editor_ui.shape_picker.open {
-            self.refresh_layout_scene();
-            let panel = self.shape_picker_rect(self.last_viewport_w, self.last_viewport_h);
-            if op_editor_ui::widgets::overlay_hover_flow::update_shape_picker_hover(
-                &mut self.editor_state,
-                panel,
-                point,
-            ) {
-                self.mark_dirty();
-                return true;
-            }
         }
         let property_rect = Rect {
             origin: Point2D::new(

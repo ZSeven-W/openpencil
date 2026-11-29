@@ -164,13 +164,8 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let Some(changed) = op_editor_core::use_workspace_variant(&mut self.editor_state, index)
-        else {
-            return false;
-        };
-        self.mark_dirty();
-        self.apply_workspace_fit(viewport_w, viewport_h);
-        changed
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+        self.use_workspace_variant_shared(index, viewport_w, viewport_h)
     }
 
     /// Re-derive the chat drawer mode from the window width (every frame
@@ -429,28 +424,12 @@ impl WidgetHostNative {
         if generating {
             self.refresh_layout_scene();
         }
-        let bounds = generating
-            .then(|| self.layout_scene.content_bounds())
-            .flatten()
-            .map(|content| {
-                (
-                    content.origin.x,
-                    content.origin.y,
-                    content.size.x,
-                    content.size.y,
-                )
-            });
-        let bounds_moved = match (bounds, self.editor_state.editor_ui.workspace.fitted_bounds) {
-            (Some(now), Some(then)) => {
-                let moved = (now.0 - then.0).abs()
-                    + (now.1 - then.1).abs()
-                    + (now.2 - then.2).abs()
-                    + (now.3 - then.3).abs();
-                moved > 0.5
-            }
-            (Some(_), None) => true,
-            _ => false,
-        };
+        let (bounds, bounds_moved) =
+            op_editor_ui::widgets::host_input_flow::check_workspace_bounds_moved(
+                &self.editor_state,
+                &self.layout_scene,
+                generating,
+            );
         let refit_due = generating && count > 0 && bounds_moved;
         if !refit_due && selected == self.editor_state.editor_ui.workspace.selected {
             return false;

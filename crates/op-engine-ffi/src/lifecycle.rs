@@ -95,6 +95,13 @@ impl Session {
             if templates_dir.is_dir() {
                 op_editor_core::scene_template_catalog::configure_scene_template_dir(templates_dir);
             }
+            #[cfg(feature = "editor")]
+            {
+                let skills_dir = base.join("ai_skills");
+                if skills_dir.is_dir() {
+                    op_ai_skills::configure_skills_dir(skills_dir);
+                }
+            }
             if base.join("scene_template_previews").is_dir()
                 || base.join("prompt_center_previews").is_dir()
             {

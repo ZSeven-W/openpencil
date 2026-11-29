@@ -195,6 +195,7 @@ impl fmt::Display for ExportError {
 
 impl std::error::Error for ExportError {}
 
+#[cfg(all(feature = "motion-export", not(target_env = "ohos")))]
 impl From<op_motion_export::MotionError> for ExportError {
     fn from(error: op_motion_export::MotionError) -> Self {
         use op_motion_export::MotionError;

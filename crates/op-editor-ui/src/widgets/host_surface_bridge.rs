@@ -328,6 +328,127 @@ pub trait EditorHostSurfaceExt: EditorHostSurface {
             viewport_h,
         )
     }
+    fn path_anchor_hit_shared(
+        &self,
+        x: f32,
+        y: f32,
+        viewport_w: f32,
+        viewport_h: f32,
+    ) -> Option<(
+        String,
+        usize,
+        op_editor_core::host_drag_state::AnchorDragTarget,
+    )> {
+        canvas_geometry::path_anchor_hit(
+            self.host_editor_state(),
+            self.host_layout_scene(),
+            x,
+            y,
+            viewport_w,
+            viewport_h,
+        )
+    }
+
+    fn press_status_bar_shared(
+        &mut self,
+        status_rect: Option<Rect>,
+        x: f32,
+        y: f32,
+        viewport_w: f32,
+        viewport_h: f32,
+    ) -> bool {
+        let Some(r) = status_rect else {
+            return false;
+        };
+        use crate::widgets::floating_panel_hover_flow::{press_status_bar, StatusBarPressOutcome};
+        let Some(outcome) = press_status_bar(self.host_editor_state_mut(), r, Point2D::new(x, y))
+        else {
+            return false;
+        };
+        match outcome {
+            StatusBarPressOutcome::ZoomToFit => self.zoom_to_fit(viewport_w, viewport_h),
+            StatusBarPressOutcome::ZoomOut => self.status_bar_zoom(false, viewport_w, viewport_h),
+            StatusBarPressOutcome::ZoomIn => self.status_bar_zoom(true, viewport_w, viewport_h),
+            StatusBarPressOutcome::Handled => {}
+        }
+        self.host_mark_dirty();
+        true
+    }
+
+    fn apply_chat_vertical_caret_shared(
+        &mut self,
+        chat_rect: Option<Rect>,
+        down: bool,
+        extend: bool,
+    ) -> bool {
+        use crate::widgets::keyboard_shortcut_flow as ks;
+        let now_ms = self.host_now_ms();
+        match ks::chat_input_vertical_caret(
+            self.host_editor_state_mut(),
+            chat_rect,
+            down,
+            extend,
+            now_ms,
+        ) {
+            ks::ChatVerticalCaretOutcome::NotFocused => false,
+            ks::ChatVerticalCaretOutcome::ConsumedUnchanged => true,
+            ks::ChatVerticalCaretOutcome::Moved => {
+                self.host_mark_dirty();
+                true
+            }
+        }
+    }
+
+    fn apply_prompt_center_caret_shared(&mut self, forward: bool, extend: bool) -> bool {
+        let now_ms = self.host_now_ms();
+        if op_editor_core::host_keyboard_transitions::prompt_center_caret(
+            self.host_editor_state_mut(),
+            forward,
+            extend,
+            now_ms,
+        ) {
+            self.host_mark_dirty();
+            return true;
+        }
+        false
+    }
+
+    fn apply_scene_template_caret_shared(&mut self, forward: bool, extend: bool) -> bool {
+        let now_ms = self.host_now_ms();
+        if op_editor_core::host_keyboard_transitions::scene_template_caret(
+            self.host_editor_state_mut(),
+            forward,
+            extend,
+            now_ms,
+        ) {
+            self.host_mark_dirty();
+            return true;
+        }
+        false
+    }
+
+    fn apply_property_caret_shared(&mut self, forward: bool) -> bool {
+        let now_ms = self.host_now_ms();
+        if op_editor_core::host_keyboard_transitions::property_caret_move(
+            self.host_editor_state_mut(),
+            forward,
+            now_ms,
+        ) {
+            self.host_mark_dirty();
+            return true;
+        }
+        if let Some(moved) = op_editor_core::host_preset_name_draft::preset_name_caret_move(
+            self.host_editor_state_mut(),
+            forward,
+            now_ms,
+        ) {
+            if moved {
+                self.host_mark_dirty();
+            }
+            return true;
+        }
+        false
+    }
 }
 
 impl<T: EditorHostSurface + ?Sized> EditorHostSurfaceExt for T {}

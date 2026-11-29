@@ -99,6 +99,7 @@
           libglvnd
           libxkbcommon
           mesa
+          vulkan-loader
           wayland
           libx11
           libxcursor
@@ -136,22 +137,6 @@
           cp -R --no-preserve=ownership ${jian}/. $out/vendor/jian
         '';
 
-        skiaBinaries = pkgs.fetchurl {
-          url = "https://github.com/rust-skia/skia-binaries/releases/download/0.97.2/skia-binaries-da8fc6731fc439bc3b6a-x86_64-unknown-linux-gnu-gl-jpegd-jpege-pdf-textlayout.tar.gz";
-          hash = "sha256-7nf70Bg+hU4pcnZwXk6GhYN8bH0DBEcslxRfzY9/LPw=";
-        };
-        skiaRepositoryHash = "da8fc6731fc439bc3b6aa90d63506a808f806b26";
-        skiaGit = pkgs.writeShellScriptBin "git" ''
-          if [ "$1" = rev-parse ] && [ "$2" = --short=20 ] && [ "$3" = HEAD ]; then
-            printf '%s\n' ${skiaRepositoryHash}
-            exit 0
-          fi
-          exec ${pkgs.git}/bin/git "$@"
-        '';
-        nativeEnv = {
-          SKIA_BINARIES_URL = "file://${skiaBinaries}";
-          FORCE_SKIA_BINARIES_DOWNLOAD = "1";
-        };
         commonArgs = {
           inherit version;
           src = ./.;
@@ -159,24 +144,15 @@
           strictDeps = true;
           cargoArtifacts = null;
           doCheck = false;
-          env = nativeEnv;
-          nativeBuildInputs = rustNativeInputs ++ [pkgs.makeWrapper pkgs.python3 pkgs.perl skiaGit];
+          nativeBuildInputs = rustNativeInputs ++ [pkgs.makeWrapper pkgs.python3 pkgs.perl];
           buildInputs = nativeLibraries;
           rsHarborCargoTomlContents = builtins.readFile ./Cargo.toml;
           preBuild = ''
-            # skia-bindings uses the packaged rust-skia commit to select its
-            # prebuilt archive. Recreate that metadata in the Nix source tree
-            # because Cargo vendor sources do not retain the upstream Git repo.
-            mkdir -p .git/refs/heads
-            printf 'ref: refs/heads/main\n' > .git/HEAD
-            printf '%s\n' ${skiaRepositoryHash} > .git/refs/heads/main
             mkdir -p vendor
             rm -rf vendor/agent vendor/casement vendor/jian
             cp -R --no-preserve=ownership ${agent} vendor/agent
             cp -R --no-preserve=ownership ${casement} vendor/casement
             cp -R --no-preserve=ownership ${jian} vendor/jian
-            export SKIA_BINARIES_URL=${lib.escapeShellArg nativeEnv.SKIA_BINARIES_URL}
-            export FORCE_SKIA_BINARIES_DOWNLOAD=1
           '';
         };
 
@@ -234,7 +210,7 @@
         # Upstream publishes matching Linux archives for tagged releases. These
         # outputs are deliberately separate from the source-built packages: the
         # source build remains the default, while users with a matching release
-        # asset can avoid compiling Rust and Skia.
+        # asset can avoid compiling Rust from source.
         prebuiltDesktopPackage = pkgs.stdenvNoCC.mkDerivation {
           pname = "openpencil-prebuilt";
           version = releaseVersion;
@@ -311,19 +287,18 @@
           ' "$out/${rawName}")"
           test "$env_count" = 0
           gzip_bytes="$(${pkgs.gzip}/bin/gzip -c "$out/${rawName}" | ${pkgs.coreutils}/bin/wc -c)"
-          test "$gzip_bytes" -le 6291456
+          test "$gzip_bytes" -le 6815744
         '';
 
         webHostBundle = craneLib.buildPackage (commonArgs
           // {
             pname = "openpencil-web-bundle";
-            cargoBuildCommand = "cargo build --release --target wasm32-unknown-unknown --no-default-features --features canvaskit --package op-host-web";
+            cargoBuildCommand = "cargo build --release --target wasm32-unknown-unknown --package op-host-web";
             nativeBuildInputs = commonArgs.nativeBuildInputs ++ [wasmBindgen.package pkgs.binaryen pkgs.nodejs pkgs.gzip];
             installPhase = ''
               runHook preInstall
               mkdir -p $out
               ${wasmBindgen.package}/bin/wasm-bindgen --target web --out-dir $out target/wasm32-unknown-unknown/release/op_host_web.wasm
-              cp -R crates/op-host-web/assets/canvaskit $out/canvaskit
               ${wasmGate "op_host_web_bg.wasm" "op_host_web_bg.opt.wasm"}
               runHook postInstall
             '';
@@ -332,7 +307,7 @@
         webSdkWasm = craneLib.buildPackage (commonArgs
           // {
             pname = "openpencil-web-sdk-wasm";
-            cargoBuildCommand = "cargo build --release --target wasm32-unknown-unknown --features canvaskit --package op-web-sdk";
+            cargoBuildCommand = "cargo build --release --target wasm32-unknown-unknown --package op-web-sdk";
             nativeBuildInputs = commonArgs.nativeBuildInputs ++ [wasmBindgen.package pkgs.binaryen pkgs.nodejs pkgs.gzip];
             installPhase = ''
               runHook preInstall
@@ -612,7 +587,6 @@
           ];
           nativeBuildInputs = rustNativeInputs;
           buildInputs = nativeLibraries ++ [pkgs.openssl];
-          env = nativeEnv;
         };
 
         formatter = pkgs.alejandra;

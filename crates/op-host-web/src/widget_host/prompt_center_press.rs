@@ -1,8 +1,6 @@
 //! Thin web dispatch arm for the shared Prompt Center press flow.
 
-use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
-use op_editor_ui::widgets::press_flow;
-use op_editor_ui::Point2D;
+use op_editor_ui::widgets::host_scroll_slides_bridge::OverlayPickerHostExt;
 
 use super::WidgetHost;
 
@@ -14,22 +12,7 @@ impl WidgetHost {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let Some(panel_rect) = self.prompt_center_panel_rect(viewport_width, viewport_height)
-        else {
-            return false;
-        };
-        let Some(changed) = press_flow::press_prompt_center(
-            &mut self.editor_state,
-            panel_rect,
-            Point2D::new(x, y),
-            self.now_ms,
-            self.now_ms,
-        ) else {
-            return false;
-        };
-        if changed {
-            self.mark_dirty();
-        }
-        true
+        let now_ms = self.now_ms;
+        self.dispatch_prompt_center_press_shared(x, y, viewport_width, viewport_height, now_ms)
     }
 }

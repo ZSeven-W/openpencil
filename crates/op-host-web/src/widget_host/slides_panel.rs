@@ -7,6 +7,7 @@
 
 use super::WidgetHost;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
+use op_editor_ui::widgets::host_scroll_slides_bridge::SlidesPanelHostExt;
 use op_editor_ui::widgets::slides_panel_flow as flow;
 use op_editor_ui::widgets::SlidesPanelTabs;
 use op_editor_ui::{Point2D, Rect};
@@ -131,21 +132,7 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let slides = self.slides_panel_frame(viewport_w, viewport_h);
-        let tabs = slides
-            .is_none()
-            .then(|| self.slides_tab_row(viewport_h))
-            .flatten();
-        if !flow::press_panel_or_tabs(
-            &mut self.editor_state,
-            slides.as_ref(),
-            tabs.as_ref(),
-            Point2D::new(x, y),
-        ) {
-            return false;
-        }
-        self.mark_dirty();
-        true
+        self.slides_panel_press_shared(x, y, viewport_w, viewport_h)
     }
 
     pub(in crate::widget_host) fn slides_panel_hover(
@@ -155,38 +142,9 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> (bool, bool) {
-        let slides = self.slides_panel_frame(viewport_w, viewport_h);
-        let tabs = slides
-            .is_none()
-            .then(|| self.slides_tab_row(viewport_h))
-            .flatten();
-        let (owns, changed) = flow::hover_panel_or_tabs(
-            &mut self.editor_state,
-            slides.as_ref(),
-            tabs.as_ref(),
-            Point2D::new(x, y),
-        );
-        if changed {
-            self.mark_dirty();
-        }
-        (owns, changed)
+        self.slides_panel_hover_shared(x, y, viewport_w, viewport_h)
     }
 
-    /// Cursor-move tier for the panel. `Some(dirty)` when it claimed the
-    /// move.
-    ///
-    /// Above the layer-row hover below it because when the slides tab is
-    /// showing there are no layer rows under the cursor, and its tab row
-    /// sits over the tree in the other tab. A live row drag keeps
-    /// ownership wherever the pointer went, so a reorder does not cancel
-    /// the moment the cursor leaves the rail.
-    ///
-    /// `blocked_by_overlay` covers the chat model picker as well as the
-    /// floating panels. Native resolves the picker in an EARLIER tier
-    /// than the rail; web's ladder runs the rail first, so without this
-    /// the rail would claim a move the picker should have seen — and a
-    /// picker left open with no layoutable bounds heals on the very
-    /// dispatch the rail was swallowing.
     pub(in crate::widget_host) fn slides_panel_cursor_tier(
         &mut self,
         point: Point2D,
@@ -200,83 +158,20 @@ impl WidgetHost {
         owns.then_some(changed)
     }
 
-    /// Close a slides-panel gesture. Returns whether one was in flight.
     pub(in crate::widget_host) fn slides_panel_release(
         &mut self,
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        if self.editor_state.editor_ui.slides_panel.pressed.is_none() {
-            return false;
-        }
-        let outcome = match self.slides_panel_frame(viewport_w, viewport_h) {
-            Some(slides) => {
-                let outcome = flow::release(&mut self.editor_state, &slides.layout);
-                if let flow::SlidesRelease::Activate(index) = outcome {
-                    if let Some(chip) = slides.chips.get(index) {
-                        self.frame_slide_board(&chip.id.clone(), viewport_w, viewport_h);
-                    }
-                }
-                if let flow::SlidesRelease::Reorder { from, to } = outcome {
-                    if let Some(chip) = slides.chips.get(from) {
-                        // The shared deck reorder, so the rail can never
-                        // write the deck order differently from the
-                        // presentation that reads it. No collaboration
-                        // gate here, unlike native's twin: the web host
-                        // carries no collaboration session at all.
-                        op_editor_ui::widgets::deck_boards::apply_reorder(
-                            &mut self.editor_state,
-                            &chip.id.clone(),
-                            to,
-                        );
-                    }
-                }
-                outcome
-            }
-            None => flow::tab_release(&mut self.editor_state),
-        };
-        match outcome {
-            flow::SlidesRelease::Idle => false,
-            flow::SlidesRelease::SelectTab(tab) => {
-                if flow::select_tab(&mut self.editor_state, tab) {
-                    self.force_rotate_layer_panel_owner();
-                }
-                self.mark_dirty();
-                true
-            }
-            flow::SlidesRelease::Present => {
-                #[cfg(feature = "web")]
-                {
-                    let _ = self.enter_preview_from_browser(viewport_w, viewport_h);
-                }
-                #[cfg(not(feature = "web"))]
-                {
-                    self.editor_state.editor_ui.preview.mode = false;
-                    self.editor_state.editor_ui.preview.warnings =
-                        vec!["preview: not available in this build".to_string()];
-                }
-                self.mark_dirty();
-                true
-            }
-            // Same as native: the export rows queued their file action in
-            // the shared flow, and this host's own `pending_file_action`
-            // drain streams the document to the daemon's PDF route. The
-            // widget arm has only the repaint left.
-            flow::SlidesRelease::ToggleExportMenu
-            | flow::SlidesRelease::ExportAllSlides
-            | flow::SlidesRelease::ExportSelectedSlides => {
-                self.mark_dirty();
-                true
-            }
-            _ => {
-                self.mark_dirty();
-                true
-            }
-        }
+        self.slides_panel_release_shared(viewport_w, viewport_h)
     }
 
-    /// Frame one board in the canvas region. Camera only.
-    fn frame_slide_board(&mut self, board_id: &str, viewport_w: f32, viewport_h: f32) {
+    pub(in crate::widget_host) fn frame_slide_board(
+        &mut self,
+        board_id: &str,
+        viewport_w: f32,
+        viewport_h: f32,
+    ) {
         self.refresh_layout_scene();
         op_editor_ui::widgets::host_overlay_geometry::zoom_to_fit_node(
             &mut self.editor_state,
@@ -287,7 +182,6 @@ impl WidgetHost {
         );
     }
 
-    /// Wheel / trackpad scroll over the slide list.
     pub(in crate::widget_host) fn slides_panel_scroll(
         &mut self,
         point: Point2D,
@@ -295,8 +189,7 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> Option<bool> {
-        let slides = self.slides_panel_frame(viewport_w, viewport_h)?;
-        flow::scroll(&mut self.editor_state, Some(&slides.layout), point, delta_y)
+        self.slides_panel_scroll_shared(point, delta_y, viewport_w, viewport_h)
     }
 }
 

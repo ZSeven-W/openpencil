@@ -190,7 +190,6 @@ impl WidgetHostNative {
 // `press_helpers` paths so `press.rs` / `property_popovers.rs` call
 // sites stay unchanged.
 pub(in crate::widget_host) use op_editor_ui::widgets::property_panel_commit::property_focus_initial;
-pub(in crate::widget_host) use op_editor_ui::widgets::property_panel_dispatch_support::color_target;
 
 /// Open `url` in the user's default browser. Spawns the platform's
 /// URL launcher detached and ignores any error — opening a help link

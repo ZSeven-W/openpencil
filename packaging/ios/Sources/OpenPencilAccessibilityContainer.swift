@@ -181,8 +181,9 @@ final class OpenPencilAccessibilityContainer: NSObject {
     }
 
     /// Expose refreshed elements for `UIView.accessibilityElements`.
-    var accessibilityElements: [Any] {
-        refreshAccessibilityElements()
+    override var accessibilityElements: [Any]? {
+        get { refreshAccessibilityElements() }
+        set {}
     }
 
     /// Hit-test a surface-logical point via `op_a11y_hit_test` for Explore-by-Touch.

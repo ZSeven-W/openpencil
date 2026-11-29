@@ -88,6 +88,7 @@ impl WidgetHost {
             workspace_dock_drag: None,
             workspace_idle_since_ms: None,
             kit_shell: None,
+            shell_mode: op_editor_ui::kit_panels::EditorShellMode::from_env(),
         }
     }
 
@@ -197,36 +198,13 @@ impl WidgetHost {
         }
     }
 
-    pub(in crate::widget_host) fn start_layout_transition_from_scene(
-        &mut self,
-        before: op_editor_ui::layout_scene::LayoutScene,
-    ) {
-        self.refresh_layout_scene();
-        self.layout_transition =
-            bookkeeping::transition_between(&before, &self.layout_scene, self.now_ms);
-    }
-
     pub(in crate::widget_host) fn start_layout_transition_from_scene_excluding(
         &mut self,
         before: op_editor_ui::layout_scene::LayoutScene,
         excluded_id: &op_editor_core::NodeId,
     ) {
-        self.refresh_layout_scene();
-        self.layout_transition = bookkeeping::transition_between_excluding(
-            &before,
-            &self.layout_scene,
-            self.now_ms,
-            excluded_id,
-        );
-    }
-
-    pub(in crate::widget_host) fn start_layout_transition_from_bounds(
-        &mut self,
-        node_id: &op_editor_core::NodeId,
-        bounds: Rect,
-    ) {
-        self.layout_transition =
-            bookkeeping::transition_from_single_bounds(node_id, bounds, self.now_ms);
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+        self.start_layout_transition_from_scene_excluding_shared(before, excluded_id);
     }
 
     /// Mark `editor_state` as mutated so the next `refresh_layout_scene()`

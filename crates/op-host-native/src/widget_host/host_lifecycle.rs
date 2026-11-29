@@ -106,6 +106,7 @@ impl WidgetHostNative {
             reader_open_from_picker: false,
             reader_framed_stage: None,
             kit_shell: None,
+            shell_mode: op_editor_ui::kit_panels::EditorShellMode::from_env(),
             auth_login_handle: None,
             auth_pending_browser_url: None,
             auth_browser_opened: false,

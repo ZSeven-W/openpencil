@@ -21,11 +21,14 @@ use op_editor_ui::widgets::host_panel_bridge::A11yHostExt;
 
 impl WidgetHost {
     /// Assemble the accessibility tree (including Layer-3 Canvas `SceneNode`s).
-    pub(crate) fn accessibility_tree_update(
+    pub fn accessibility_tree_update(
         &mut self,
         viewport_width: f32,
         viewport_height: f32,
     ) -> accesskit::TreeUpdate {
+        if let Some(tree) = self.try_a11y_web_kit_primary(viewport_width, viewport_height) {
+            return tree;
+        }
         self.host_accessibility_tree_update(viewport_width, viewport_height)
     }
 

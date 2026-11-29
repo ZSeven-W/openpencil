@@ -655,6 +655,7 @@ pub struct WidgetHostNative {
     /// view and the tablet chat resize it; the board is reframed then).
     pub(in crate::widget_host) reader_framed_stage: Option<(f32, f32, f32, f32)>,
     pub(in crate::widget_host) kit_shell: Option<op_editor_ui::kit_panels::EditorKitHostMount>,
+    pub(in crate::widget_host) shell_mode: op_editor_ui::kit_panels::EditorShellMode,
 }
 
 // Transient pointer-drag records that carry no platform types are

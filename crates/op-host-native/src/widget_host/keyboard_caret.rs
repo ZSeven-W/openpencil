@@ -6,7 +6,7 @@
 
 use super::WidgetHostNative;
 use op_editor_core::host_keyboard_transitions as shared;
-use op_editor_core::host_preset_name_draft as preset_name;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 impl WidgetHostNative {
     /// Up / Down arrow on a focused numeric property input — steps
@@ -165,63 +165,25 @@ impl WidgetHostNative {
     /// first / last row too (collapsing to text start / end), which is what
     /// keeps it off `apply_nudge` and the selected node.
     pub fn apply_chat_input_vertical_caret(&mut self, down: bool, extend: bool) -> bool {
-        use op_editor_ui::widgets::keyboard_shortcut_flow as ks;
         let chat_rect = self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h);
-        match ks::chat_input_vertical_caret(
-            &mut self.editor_state,
-            chat_rect,
-            down,
-            extend,
-            self.now_ms,
-        ) {
-            ks::ChatVerticalCaretOutcome::NotFocused => false,
-            ks::ChatVerticalCaretOutcome::ConsumedUnchanged => true,
-            ks::ChatVerticalCaretOutcome::Moved => {
-                self.mark_dirty();
-                true
-            }
-        }
+        self.apply_chat_vertical_caret_shared(chat_rect, down, extend)
     }
 
     /// Left / Right arrow in the Prompt Center's focused input.
     pub fn apply_prompt_center_caret(&mut self, forward: bool, extend: bool) -> bool {
-        if shared::prompt_center_caret(&mut self.editor_state, forward, extend, self.now_ms) {
-            self.mark_dirty();
-            return true;
-        }
-        false
+        self.apply_prompt_center_caret_shared(forward, extend)
     }
 
     /// Left / Right arrow in the Scene Template Center's focused input.
     pub fn apply_scene_template_caret(&mut self, forward: bool, extend: bool) -> bool {
-        if shared::scene_template_caret(&mut self.editor_state, forward, extend, self.now_ms) {
-            self.mark_dirty();
-            return true;
-        }
-        false
+        self.apply_scene_template_caret_shared(forward, extend)
     }
 
     /// Left / Right arrow on a focused property input — moves the
     /// text caret one character. Returns `false` when no property
     /// input is focused, so the caller falls back to node-nudge.
     pub fn apply_property_caret(&mut self, forward: bool) -> bool {
-        if shared::property_caret_move(&mut self.editor_state, forward, self.now_ms) {
-            self.mark_dirty();
-            return true;
-        }
-        // #20: the preset-name input rides the flat legacy draft, not a
-        // `TextInputState`, so it has its own caret module. Consumed
-        // even when the caret can't move — an arrow over a focused
-        // input must never fall through to nudging the selected node.
-        if let Some(moved) =
-            preset_name::preset_name_caret_move(&mut self.editor_state, forward, self.now_ms)
-        {
-            if moved {
-                self.mark_dirty();
-            }
-            return true;
-        }
-        false
+        self.apply_property_caret_shared(forward)
     }
 
     /// Arrow-key nudge — translate selection by (dx, dy) doc px.

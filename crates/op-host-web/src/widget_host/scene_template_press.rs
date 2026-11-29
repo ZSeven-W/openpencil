@@ -11,9 +11,8 @@ use op_editor_core::scene_template_append::template_boards;
 use op_editor_core::scene_template_catalog::{
     scene_template_by_id, scene_template_document, scene_template_document_route,
 };
-use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+use op_editor_ui::widgets::host_scroll_slides_bridge::OverlayPickerHostExt;
 use op_editor_ui::widgets::press_flow;
-use op_editor_ui::Point2D;
 
 use super::WidgetHost;
 
@@ -25,16 +24,9 @@ impl WidgetHost {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let Some(panel_rect) = self.scene_template_panel_rect(viewport_width, viewport_height)
+        let Some(changed) =
+            self.dispatch_scene_template_press_shared(x, y, viewport_width, viewport_height)
         else {
-            return false;
-        };
-        let Some(changed) = press_flow::press_scene_template_center(
-            &mut self.editor_state,
-            panel_rect,
-            Point2D::new(x, y),
-            self.now_ms,
-        ) else {
             return false;
         };
         let brought_in = self.drain_pending_scene_template(viewport_width, viewport_height);

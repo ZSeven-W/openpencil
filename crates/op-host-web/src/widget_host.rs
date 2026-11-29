@@ -495,6 +495,7 @@ pub struct WidgetHost {
     pub(in crate::widget_host) workspace_idle_since_ms: Option<u64>,
     #[allow(dead_code)]
     pub(in crate::widget_host) kit_shell: Option<op_editor_ui::kit_panels::EditorKitHostMount>,
+    pub(in crate::widget_host) shell_mode: op_editor_ui::kit_panels::EditorShellMode,
 }
 
 impl WidgetHost {

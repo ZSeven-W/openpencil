@@ -2,11 +2,15 @@
 
 use std::path::Path;
 
-use op_editor_core::motion_export::{MotionExportFormat, MotionExportRequest};
+#[cfg(all(feature = "motion-export", not(target_env = "ohos")))]
+use op_editor_core::motion_export::MotionExportFormat;
+use op_editor_core::motion_export::MotionExportRequest;
 use op_editor_core::scene_template_catalog::TemplateScene;
+#[cfg(all(feature = "motion-export", not(target_env = "ohos")))]
 use op_editor_core::walkers::find_node;
 use op_editor_core::{EditorState, ExportFormat, HomeFamily};
 
+#[cfg(all(feature = "motion-export", not(target_env = "ohos")))]
 use crate::motion::{export_motion_bytes, MotionExportOptions, MotionFormat};
 use crate::pdf::{render_deck_pdf_boards_bytes, render_deck_pdf_bytes, render_pdf_bytes};
 use crate::{
@@ -81,6 +85,7 @@ pub fn export_editor_state_to_path(
     std::fs::write(target, artifact.bytes).map_err(|e| ExportError::Write(e.to_string()))
 }
 
+#[cfg(all(feature = "motion-export", not(target_env = "ohos")))]
 fn render_motion(
     state: &EditorState,
     request: &MotionExportRequest,
@@ -111,6 +116,14 @@ fn render_motion(
         ),
     };
     Ok((mime, export_motion_bytes(&scene, root, format, &options)?))
+}
+
+#[cfg(not(all(feature = "motion-export", not(target_env = "ohos"))))]
+fn render_motion(
+    _state: &EditorState,
+    _request: &MotionExportRequest,
+) -> Result<(&'static str, Vec<u8>), ExportError> {
+    Err(ExportError::UnsupportedFormat { format: "Motion" })
 }
 
 fn render_configured(state: &EditorState) -> Result<(&'static str, Vec<u8>), ExportError> {

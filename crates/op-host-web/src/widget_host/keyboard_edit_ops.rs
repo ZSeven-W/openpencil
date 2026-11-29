@@ -5,9 +5,8 @@
 use super::WidgetHost;
 use op_editor_core::figma_import_state::ImportSource;
 use op_editor_core::host_keyboard_transitions as shared;
-use op_editor_core::host_preset_name_draft as preset_name;
 use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
-use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
+use op_editor_ui::widgets::host_surface_bridge::{EditorHostSurfaceExt, ImageCropHostExt};
 
 impl WidgetHost {
     /// Copy `text` for the current surface. The VS Code embed relays the
@@ -63,17 +62,8 @@ impl WidgetHost {
             }
             return toggled;
         }
-        let tool = match key.to_ascii_lowercase().as_str() {
-            "v" => op_editor_core::Tool::Select,
-            "r" => op_editor_core::Tool::Rect,
-            "o" => op_editor_core::Tool::Ellipse,
-            "l" => op_editor_core::Tool::Line,
-            "t" => op_editor_core::Tool::Text,
-            "f" => op_editor_core::Tool::Frame,
-            "p" => op_editor_core::Tool::Pen,
-            "y" => op_editor_core::Tool::Polygon,
-            "h" => op_editor_core::Tool::Hand,
-            _ => return false,
+        let Some(tool) = op_editor_ui::widgets::host_input_flow::bare_tool_for_key(key) else {
+            return false;
         };
         self.apply_set_tool(tool);
         true
@@ -218,11 +208,16 @@ impl WidgetHost {
         if self.apply_image_panel_select_all() {
             return true;
         }
-        if self.editor_state.editor_ui.agent_settings.focus.is_some() {
-            let ui = &mut self.editor_state.editor_ui;
-            ui.settings_input.select_all();
-            ui.settings_input.touch(self.now_ms);
-            self.mark_dirty();
+        if let Some(dirty) =
+            op_editor_ui::widgets::host_keyboard_flow::apply_common_input_select_all(
+                &mut self.editor_state,
+                self.now_ms,
+                |_| false,
+            )
+        {
+            if dirty {
+                self.mark_dirty();
+            }
             return true;
         }
         if let Some(consumed) = self.apply_git_input_select_all() {
@@ -239,23 +234,7 @@ impl WidgetHost {
     }
 
     pub fn apply_property_caret(&mut self, forward: bool) -> bool {
-        if shared::property_caret_move(&mut self.editor_state, forward, self.now_ms) {
-            self.mark_dirty();
-            return true;
-        }
-        // #20: the preset-name input rides the flat legacy draft, not a
-        // `TextInputState`, so it has its own caret module. Consumed
-        // even when the caret can't move — an arrow over a focused
-        // input must never fall through to nudging the selected node.
-        if let Some(moved) =
-            preset_name::preset_name_caret_move(&mut self.editor_state, forward, self.now_ms)
-        {
-            if moved {
-                self.mark_dirty();
-            }
-            return true;
-        }
-        false
+        self.apply_property_caret_shared(forward)
     }
 
     /// Left / Right arrow on the focused chat input. Consumes the key
@@ -273,31 +252,13 @@ impl WidgetHost {
     /// first / last row too (collapsing to text start / end), which is what
     /// keeps it off `apply_nudge` and the selected node.
     pub fn apply_chat_input_vertical_caret(&mut self, down: bool, extend: bool) -> bool {
-        use op_editor_ui::widgets::keyboard_shortcut_flow as ks;
         let chat_rect = self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h);
-        match ks::chat_input_vertical_caret(
-            &mut self.editor_state,
-            chat_rect,
-            down,
-            extend,
-            self.now_ms,
-        ) {
-            ks::ChatVerticalCaretOutcome::NotFocused => false,
-            ks::ChatVerticalCaretOutcome::ConsumedUnchanged => true,
-            ks::ChatVerticalCaretOutcome::Moved => {
-                self.mark_dirty();
-                true
-            }
-        }
+        self.apply_chat_vertical_caret_shared(chat_rect, down, extend)
     }
 
     /// Move the Prompt Center search/title caret without reaching canvas nudge.
     pub fn apply_prompt_center_caret(&mut self, forward: bool, extend: bool) -> bool {
-        if shared::prompt_center_caret(&mut self.editor_state, forward, extend, self.now_ms) {
-            self.mark_dirty();
-            return true;
-        }
-        false
+        self.apply_prompt_center_caret_shared(forward, extend)
     }
 
     /// Cmd/Ctrl+C — copy the selection into the clipboard.

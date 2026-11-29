@@ -21,65 +21,14 @@ const MAX_SMART_GUIDE_NODES: usize = 1_000;
 impl WidgetHostNative {
     /// True iff a text-input surface owns the keyboard.
     pub(in crate::widget_host) fn input_active(&self) -> bool {
-        // Preview (Play) mode disables every editor edit shortcut — the
-        // canvas belongs to the live runtime, so duplicate / nudge /
-        // boolean-op / etc. must all bail.
-        if self.editor_state.editor_ui.home.visible {
-            return true;
-        }
-        if self.preview.is_some() {
-            return true;
-        }
-        let ui = &self.editor_state.ui;
-        self.editor_state.editor_ui.save_name_dialog.open
-            || self.editor_state.editor_ui.comments.owns_keyboard()
-            || self.editor_state.editor_ui.collab_join_input_active()
-            || ui.layer_rename.is_some()
-            || ui.text_editing.is_some()
-            || ui.property_focus.is_some()
-            || self.editor_state.editor_ui.variable_row_focus.is_some()
-            || self
-                .editor_state
-                .editor_ui
-                .variables_theme_rename_axis
-                .is_some()
-            || self
-                .editor_state
-                .editor_ui
-                .variables_variant_rename_value
-                .is_some()
-            // #20: preset dropdown's save-as-name input.
-            || self.editor_state.editor_ui.preset_name_input_active()
-            || self.variables_search_active()
-            || self.editor_state.editor_ui.effect_param_focus.is_some()
+        self.preview.is_some()
+            || self.editor_state.editor_ui.save_name_dialog.open
             || self.editor_state.color_picker_hex_focused()
             || self.editor_state.color_picker_rgb_focused()
-            || self.editor_state.editor_ui.font_picker.open
-            || self.editor_state.editor_ui.image_panel.search_open
-            || self.editor_state.editor_ui.image_panel.generate_open
-            || (self.editor_state.editor_ui.agent_settings_open
-                && self.editor_state.editor_ui.agent_settings.focus.is_some())
-            || self.editor_state.editor_ui.icon_picker.open
-            || self.editor_state.editor_ui.prompt_center.open
-            // The Asset Center owns the keyboard while a visible field has
-            // explicit focus. Desktop opens search-focused; touch waits for a
-            // field tap so opening the gallery cannot raise the software
-            // keyboard over its cards. Its
-            // absence here is what left the gallery unable to take IME input:
-            // `text_input_focus_active` reads this list, and a `false` there
-            // makes the desktop shell call `set_ime_allowed(false)`, so the
-            // platform never opens a composition session and pinyin produced
-            // nothing at all while ASCII still went through `apply_text`.
-            || self.editor_state.editor_ui.scene_template_center.input_active()
-            || self.editor_state.editor_ui.chat_model_picker.open
-            || self.editor_state.editor_ui.component_browser_open
-            || self.editor_state.chat.focused
-            || self.git_commit_focus_active()
-            || self.git_remote_focus_active()
-            || self.git_https_focus_active()
-            || self.git_branch_create_focus_active()
-            || self.git_author_focus_active()
-            || self.git_clone_input_active()
+            || op_editor_ui::widgets::host_keyboard_flow::editor_input_active_shared(
+                &self.editor_state,
+                self.variables_search_active(),
+            )
     }
 
     pub fn settings_focus_active(&self) -> bool {
@@ -213,67 +162,35 @@ impl WidgetHostNative {
         y: f32,
     ) -> Option<bool> {
         let drag = self.node_drag?;
-        if !drag.moved
-            && (x - drag.press_screen_x).abs() <= NODE_DRAG_THRESHOLD_PX
-            && (y - drag.press_screen_y).abs() <= NODE_DRAG_THRESHOLD_PX
-        {
-            return Some(false);
-        }
-        let zoom = self.editor_state.viewport.zoom.max(0.0001);
-        let total_dx = ((x - drag.press_screen_x) / zoom) as f64;
-        let total_dy = ((y - drag.press_screen_y) / zoom) as f64;
-        if !drag.moved {
-            // A previous drop/reflow transition paints interpolated geometry.
-            // Once direct manipulation starts, the cursor owns the dragged
-            // node's position exactly.
-            self.layout_transition = None;
-            let mutation = if self.alt_held {
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::Duplicate,
-                )
-            } else {
-                op_editor_core::CollabDocumentMutation::NodeMove
-            };
-            if !self.collab_allows_document_mutation(mutation) {
+        use op_editor_ui::widgets::host_scene_home_flow::{
+            HostInteractionExt, NodeDragStepActivation,
+        };
+        let (zoom, total_dx, total_dy) = match self.step_node_drag_activate_shared(
+            x,
+            y,
+            drag.moved,
+            drag.press_screen_x,
+            drag.press_screen_y,
+            NODE_DRAG_THRESHOLD_PX,
+        ) {
+            NodeDragStepActivation::BelowThreshold => return Some(false),
+            NodeDragStepActivation::CancelDrag => {
                 self.node_drag = None;
                 return Some(true);
             }
-            let result = if let Some(allocator) = self.collab_id_allocator.as_mut() {
-                op_editor_core::host_drag_transitions::activate_node_drag_with_allocator(
-                    &mut self.editor_state,
-                    allocator,
-                    self.alt_held,
-                    total_dx,
-                    total_dy,
-                )
-            } else {
-                Ok(op_editor_core::host_drag_transitions::activate_node_drag(
-                    &mut self.editor_state,
-                    &mut self.next_node_id,
-                    self.alt_held,
-                    total_dx,
-                    total_dy,
-                ))
-            };
-            let activation = match result {
-                Ok(activation) => activation,
-                Err(error) => {
-                    self.node_drag = None;
-                    self.show_collab_id_error(error);
-                    return Some(true);
+            NodeDragStepActivation::Ready {
+                zoom,
+                total_dx,
+                total_dy,
+            } => {
+                if !drag.moved {
+                    if let Some(d) = self.node_drag.as_mut() {
+                        d.moved = true;
+                    }
                 }
-            };
-            if activation.duplicated {
-                self.option_drag_source_ids = activation.option_drag_source_ids;
-                // The drag snapshot already advanced the revision before the
-                // clone and any flex reorder were authored.
-                self.scene_cache.invalidate();
-                self.mark_dirty();
+                (zoom, total_dx, total_dy)
             }
-            if let Some(d) = self.node_drag.as_mut() {
-                d.moved = true;
-            }
-        }
+        };
         // Net doc-space travel since the press — the release commit
         // uses it to locate dropped flex children (which never
         // doc-translate during the drag). Recomputed from the press
@@ -409,13 +326,13 @@ impl WidgetHostNative {
 
     fn chat_input_text_offset_at_screen(&self, x: f32, y: f32) -> Option<usize> {
         let chat_rect = self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h)?;
-        match AIChatPlaceholder::from_editor_at(&self.editor_state, self.now_ms)
-            .owned_by(self.chat_panel_owner)
-            .hit_test(chat_rect, Point2D::new(x, y))
-        {
-            Some(AIChatHit::SelectInputText(offset)) => Some(offset),
-            _ => None,
-        }
+        op_editor_ui::widgets::host_input_flow::probe_chat_input_offset(
+            &self.editor_state,
+            chat_rect,
+            self.chat_panel_owner,
+            self.now_ms,
+            Point2D::new(x, y),
+        )
     }
 
     pub(in crate::widget_host) fn apply_chat_input_selection_drag_cursor_move(
@@ -426,15 +343,14 @@ impl WidgetHostNative {
         let Some(drag) = self.chat_input_selection_drag else {
             return false;
         };
-        if let Some(focus) = self.chat_input_text_offset_at_screen(x, y) {
-            if self
-                .editor_state
-                .chat
-                .drag_input_selection(drag.anchor, focus, self.now_ms)
-            {
-                self.editor_state.chat.focused = true;
-                self.mark_dirty();
-            }
+        let focus = self.chat_input_text_offset_at_screen(x, y);
+        if op_editor_ui::widgets::host_input_flow::apply_chat_input_drag_focus(
+            &mut self.editor_state,
+            drag.anchor,
+            focus,
+            self.now_ms,
+        ) {
+            self.mark_dirty();
         }
         true
     }
@@ -447,18 +363,14 @@ impl WidgetHostNative {
         let Some(drag) = self.chat_text_selection_drag else {
             return false;
         };
-        if let Some((message_index, focus)) = self.chat_transcript_text_offset_at_screen(x, y) {
-            if message_index == drag.message_index {
-                let next = Some(op_editor_core::chat::ChatTranscriptSelection {
-                    message_index,
-                    anchor: drag.anchor,
-                    focus,
-                });
-                if self.editor_state.chat.transcript_selection != next {
-                    self.editor_state.chat.transcript_selection = next;
-                    self.mark_dirty();
-                }
-            }
+        let hit = self.chat_transcript_text_offset_at_screen(x, y);
+        if op_editor_ui::widgets::host_input_flow::apply_chat_transcript_drag_focus(
+            &mut self.editor_state,
+            drag.message_index,
+            drag.anchor,
+            hit,
+        ) {
+            self.mark_dirty();
         }
         true
     }

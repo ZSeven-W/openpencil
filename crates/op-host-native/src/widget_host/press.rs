@@ -211,6 +211,9 @@ impl WidgetHostNative {
     ) -> bool {
         self.last_viewport_w = viewport_width;
         self.last_viewport_h = viewport_height;
+        if let Some(consumed) = self.try_press_kit_primary(x, y, viewport_width, viewport_height) {
+            return consumed;
+        }
         // Home is a full-surface first-launch entry and owns every pointer
         // event before document chrome or canvas tiers can see it — but the
         // overlays Home itself opens (agent settings, sign-in modal, the

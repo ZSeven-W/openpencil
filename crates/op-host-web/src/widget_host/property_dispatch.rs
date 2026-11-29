@@ -79,12 +79,3 @@ impl WidgetHost {
         }
     }
 }
-
-/// Public alias for the shared colour-target mapping — used by the
-/// press dispatch in `press.rs` so it can anchor the colour picker at
-/// the clicked y instead of always passing `0.0`.
-pub(in crate::widget_host) fn color_target_public(
-    t: op_editor_core::ColorTarget,
-) -> op_editor_core::ui_draft::ColorTarget {
-    dispatch::color_target(t)
-}

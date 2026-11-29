@@ -91,31 +91,11 @@ impl WidgetHost {
             }
             return changed;
         }
-        if let Some(changed) = shared::text_edit_text(&mut self.editor_state, c, self.now_ms) {
-            if changed {
-                self.mark_dirty();
-            }
-            return changed;
-        }
-        // Variables-panel search filter — live append.
-        if shared::variables_search_text(&mut self.editor_state, c, self.now_ms) {
-            self.mark_dirty();
-            return true;
-        }
-        // Variables-panel theme/variant header rename drafts.
-        if shared::variables_header_text(&mut self.editor_state, c, self.now_ms) {
-            self.mark_dirty();
-            return true;
-        }
-        // #20: the variables preset dropdown's save-as-name input types into
-        // the flat `property_input_draft` the ThemePresetMenu widget paints.
-        if preset_name::preset_name_text(&mut self.editor_state, c, self.now_ms) {
-            self.mark_dirty();
-            return true;
-        }
-        // Variables-panel row/cell drafts — per-kind char gates
-        // (numeric / free text / hex) live in the shared router.
-        if let Some(changed) = shared::variable_row_text(&mut self.editor_state, c, self.now_ms) {
+        if let Some(changed) = op_editor_ui::widgets::host_input_flow::apply_common_text_char(
+            &mut self.editor_state,
+            c,
+            self.now_ms,
+        ) {
             if changed {
                 self.mark_dirty();
             }
@@ -215,43 +195,12 @@ impl WidgetHost {
             }
             return changed;
         }
-        // Variables-panel search filter — pop one char.
         if let Some(changed) =
-            shared::variables_search_backspace(&mut self.editor_state, self.now_ms)
+            op_editor_ui::widgets::host_keyboard_flow::apply_common_backspace_tail(
+                &mut self.editor_state,
+                self.now_ms,
+            )
         {
-            if changed {
-                self.mark_dirty();
-            }
-            return changed;
-        }
-        // #20: preset save-as-name input — delete before the caret (or
-        // clear a select-all draft).
-        if let Some(changed) =
-            preset_name::preset_name_backspace(&mut self.editor_state, self.now_ms)
-        {
-            if changed {
-                self.mark_dirty();
-            }
-            return changed;
-        }
-        if self.editor_state.editor_ui.variables_header_rename_active() {
-            let changed = shared::variables_header_backspace(&mut self.editor_state, self.now_ms);
-            if changed {
-                self.mark_dirty();
-            }
-            return changed;
-        }
-        if self.editor_state.editor_ui.variable_row_focus.is_some() {
-            let changed = shared::variable_row_backspace(&mut self.editor_state, self.now_ms);
-            if changed {
-                self.mark_dirty();
-            }
-            return changed;
-        }
-        if self.editor_state.ui.property_focus.is_some()
-            || self.editor_state.editor_ui.effect_param_focus.is_some()
-        {
-            let changed = shared::property_input_backspace(&mut self.editor_state, self.now_ms);
             if changed {
                 self.mark_dirty();
             }
@@ -350,40 +299,14 @@ impl WidgetHost {
             }
             return true;
         }
-        // #20: Enter in the preset save-as-name input saves the preset
-        // (native parity, `variable-theme-manager.tsx:298`).
-        if self.commit_variables_preset_name_if_any() {
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+        if self.commit_variables_preset_name_if_any() || self.try_commit_enter_focus_shared() {
             return true;
         }
-        // Enter in the variables search box just blurs it (the filter
-        // is already live) — the same transition Escape runs.
-        if self.editor_state.editor_ui.blur_variables_search() {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.variables_header_rename_active() {
-            self.commit_variables_panel_header_focus_if_any();
-            return true;
-        }
-        if self.editor_state.editor_ui.variable_row_focus.is_some() {
-            self.commit_variable_row_focus_if_any();
-            return true;
-        }
-        if self.editor_state.editor_ui.effect_param_focus.is_some() {
-            self.commit_effect_param_focus_if_any();
-            return true;
-        }
-        if self.editor_state.ui.property_focus.is_some() {
-            self.commit_property_focus_if_any();
-            return true;
-        }
-        if self.editor_state.chat.available_models.is_empty() {
+        if !op_editor_ui::widgets::host_scene_home_flow::prepare_chat_composer_for_send(
+            &mut self.editor_state,
+        ) {
             return false;
-        }
-        // Same as the click path: a send from the composer-only card
-        // moves the user to the rail's Agent tab, where the reply is.
-        if self.editor_state.editor_ui.chat_composer_only() {
-            self.editor_state.editor_ui.enter_chat_tab();
         }
         // Real send with the AI transport (`codegen`); an honest
         // offline error on transport-less builds. See
@@ -410,8 +333,6 @@ impl WidgetHost {
             }
             return true;
         }
-        // The comment popover paints above every panel input (top-most
-        // overlay band), so it owns the keyboard while open.
         if let Some(changed) =
             op_editor_core::comment_ui::comment_delete_forward(&mut self.editor_state, self.now_ms)
         {
@@ -423,24 +344,16 @@ impl WidgetHost {
         if self.apply_image_panel_delete() {
             return true;
         }
-        // Forward deletion in the join input. A no-op falls through to
-        // `delete_owned_by_chrome_input`, which still swallows the key
-        // before it can reach the canvas selection.
-        if self.editor_state.editor_ui.collab_join_input_active() {
-            let changed = op_editor_ui::widgets::collab_ui::join_address_delete_forward(
-                &mut self.editor_state.editor_ui,
+        if let Some(dirty) =
+            op_editor_ui::widgets::host_keyboard_flow::apply_common_delete_forward_overlays(
+                &mut self.editor_state,
                 self.now_ms,
+                |_| false,
             )
-            .unwrap_or(false);
-            if changed {
+        {
+            if dirty {
                 self.mark_dirty();
-                return true;
             }
-        }
-        // The open font picker owns Delete. Its search draft handles
-        // Backspace separately; forward-delete must never reach the canvas
-        // selection behind the overlay.
-        if self.editor_state.editor_ui.font_picker.open {
             return true;
         }
         // Settings-modal input owns Delete while focused (forward

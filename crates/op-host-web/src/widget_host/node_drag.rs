@@ -7,10 +7,8 @@
 //! layout transitions + layer-panel scrolling).
 
 use super::WidgetHost;
-use op_editor_core::host_drag_transitions as core_drag;
 use op_editor_core::NodeId;
 use op_editor_ui::widgets::drag_flow;
-use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::widgets::CanvasNodeDragOverlay;
 use op_editor_ui::Rect;
 
@@ -41,54 +39,16 @@ impl WidgetHost {
         text_edit_was_active: bool,
         viewport_height: f32,
     ) -> bool {
-        let Some(resolved) = core_drag::resolve_canvas_press(
-            &mut self.editor_state,
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+        self.apply_canvas_node_press_shared(
             &hit_path,
-            self.now_ms,
-            self.shift_held,
-        ) else {
-            return false;
-        };
-        if let Some(editing) = self.editor_state.editor_ui.image_crop_editing.clone() {
-            if hit_path.contains(&editing)
-                && self.start_active_image_crop_drag(&editing, &hit_path, x, y)
-            {
-                return true;
-            }
-            self.exit_image_crop_edit();
-        }
-        if resolved.is_double
-            && !text_edit_was_active
-            && resolved.selected_crop_is_deepest
-            && self.enter_selected_image_crop_edit()
-        {
-            return true;
-        }
-        match drag_flow::resolve_canvas_press_action(
-            &mut self.editor_state,
-            resolved,
-            &hit_path,
+            x,
+            y,
             text_edit_was_active,
-            self.shift_held,
-            self.now_ms,
-        ) {
-            drag_flow::CanvasPressResolution::DeepestTextEdit
-            | drag_flow::CanvasPressResolution::EnteredChildScope => {
-                self.scroll_layer_panel_selection_into_view(viewport_height);
-                self.mark_dirty();
-            }
-            drag_flow::CanvasPressResolution::StartedPrimaryTextEdit => {
-                self.mark_dirty();
-            }
-            drag_flow::CanvasPressResolution::Selected { should_start_drag } => {
-                self.scroll_layer_panel_selection_into_view(viewport_height);
-                if should_start_drag {
-                    self.start_node_drag(x, y);
-                }
-                self.mark_dirty();
-            }
-        }
-        true
+            self.last_viewport_w,
+            viewport_height,
+            true,
+        )
     }
 
     /// Open a fresh node-drag gesture, snapshotting history so the whole
@@ -113,55 +73,36 @@ impl WidgetHost {
         x: f32,
         y: f32,
     ) -> Option<bool> {
+        use op_editor_ui::widgets::host_scene_home_flow::{
+            HostInteractionExt, NodeDragStepActivation,
+        };
         let drag = self.node_drag?;
-        if !drag.moved
-            && (x - drag.press_screen_x).abs() <= NODE_DRAG_THRESHOLD_PX
-            && (y - drag.press_screen_y).abs() <= NODE_DRAG_THRESHOLD_PX
-        {
-            return Some(false);
-        }
-        let zoom = self.editor_state.viewport.zoom.max(0.0001);
-        let total_dx = ((x - drag.press_screen_x) / zoom) as f64;
-        let total_dy = ((y - drag.press_screen_y) / zoom) as f64;
-        if !drag.moved {
-            let result = if let Some(allocator) = self.collab_id_allocator.as_mut() {
-                core_drag::activate_node_drag_with_allocator(
-                    &mut self.editor_state,
-                    allocator,
-                    self.alt_held,
-                    total_dx,
-                    total_dy,
-                )
-            } else {
-                Ok(core_drag::activate_node_drag(
-                    &mut self.editor_state,
-                    &mut self.next_node_id,
-                    self.alt_held,
-                    total_dx,
-                    total_dy,
-                ))
-            };
-            let activation = match result {
-                Ok(activation) => activation,
-                Err(error) => {
-                    // Abandon the gesture: the alt-clone never landed, so
-                    // there is nothing to translate on the following moves.
-                    self.node_drag = None;
-                    self.show_collab_id_error(error);
-                    return Some(true);
+        let (zoom, total_dx, total_dy) = match self.step_node_drag_activate_shared(
+            x,
+            y,
+            drag.moved,
+            drag.press_screen_x,
+            drag.press_screen_y,
+            NODE_DRAG_THRESHOLD_PX,
+        ) {
+            NodeDragStepActivation::BelowThreshold => return Some(false),
+            NodeDragStepActivation::CancelDrag => {
+                self.node_drag = None;
+                return Some(true);
+            }
+            NodeDragStepActivation::Ready {
+                zoom,
+                total_dx,
+                total_dy,
+            } => {
+                if !drag.moved {
+                    if let Some(d) = self.node_drag.as_mut() {
+                        d.moved = true;
+                    }
                 }
-            };
-            if activation.duplicated {
-                self.option_drag_source_ids = activation.option_drag_source_ids;
-                // The drag snapshot already advanced the revision before the
-                // clone and any flex reorder were authored.
-                self.scene_cache.invalidate();
-                self.mark_dirty();
+                (zoom, total_dx, total_dy)
             }
-            if let Some(d) = self.node_drag.as_mut() {
-                d.moved = true;
-            }
-        }
+        };
 
         if let Some(d) = self.node_drag.as_mut() {
             d.total_dx = total_dx;
@@ -206,30 +147,20 @@ impl WidgetHost {
     }
 
     pub(in crate::widget_host) fn release_node_drag(&mut self) -> bool {
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
         let Some(drag) = self.node_drag.take() else {
             return false;
         };
-        self.refresh_layout_scene();
-        let before_scene = self.layout_scene.clone();
-        let prep =
-            drag_flow::prepare_node_drag_release(&mut self.editor_state, drag.overlay_bounds);
-        if prep.should_commit_drop {
-            let _ = self.commit_node_drag(&drag);
-        }
-        self.option_drag_source_ids.clear();
-        self.mark_dirty();
-        if prep.should_commit_drop {
-            self.start_layout_transition_from_scene(before_scene);
-        } else {
-            self.refresh_layout_scene();
-            if let Some((node_id, bounds)) = prep.release_overlay {
-                self.start_layout_transition_from_bounds(&node_id, bounds);
-            }
-        }
+        self.finish_node_drag_release_shared(
+            drag.moved,
+            drag.total_dx,
+            drag.total_dy,
+            drag.overlay_bounds,
+        );
         true
     }
 
-    fn commit_node_drag(&mut self, drag: &NodeDragState) -> bool {
+    pub(in crate::widget_host) fn commit_node_drag(&mut self, drag: &NodeDragState) -> bool {
         if !drag.moved {
             return false;
         }

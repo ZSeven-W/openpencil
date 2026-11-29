@@ -190,13 +190,8 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let Some(changed) = op_editor_core::use_workspace_variant(&mut self.editor_state, index)
-        else {
-            return false;
-        };
-        self.mark_dirty();
-        self.apply_workspace_fit(viewport_w, viewport_h);
-        changed
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+        self.use_workspace_variant_shared(index, viewport_w, viewport_h)
     }
 
     fn frame_workspace_board(&mut self, viewport_w: f32, viewport_h: f32) {

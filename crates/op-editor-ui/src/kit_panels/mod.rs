@@ -45,7 +45,7 @@ pub use dock_workbench::EditorDockWorkbench;
 pub use export_panel::{ExportFormat, ExportKitPanel, ExportRequestSpec};
 pub use home_assets_panels::{AssetCenterKitPanel, HomeWorkspaceKitPanel};
 pub use host_mount::{
-    EditorKitHostMount, KitShellCommandAction, KitShellIntent, KitShellIntentQueue,
+    EditorKitHostMount, EditorShellMode, KitShellCommandAction, KitShellIntent, KitShellIntentQueue,
 };
 pub use layers_tree::LayersTreePanel;
 pub use overlays_chrome_panels::{EditorChromeKitBar, OverlaysModalsKitLayer};

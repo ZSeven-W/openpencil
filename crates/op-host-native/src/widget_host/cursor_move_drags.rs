@@ -84,22 +84,22 @@ impl WidgetHostNative {
         if let Some(drag) = self.handle_drag {
             let patch_scene = self.prepare_live_bounds_update();
             let zoom = self.editor_state.viewport.zoom.max(0.0001);
-            let dx = (x - drag.start_screen_x) / zoom;
-            let dy = (y - drag.start_screen_y) / zoom;
-            let new_bounds = resize_bounds(drag.start_bounds, drag.handle, dx, dy);
-            let new_x = drag.handle.moves_left_edge().then(|| {
-                drag.start_authored_x.unwrap_or(0.0)
-                    + f64::from(new_bounds.origin.x - drag.start_bounds.origin.x)
-            });
-            let new_y = drag.handle.moves_top_edge().then(|| {
-                drag.start_authored_y.unwrap_or(0.0)
-                    + f64::from(new_bounds.origin.y - drag.start_bounds.origin.y)
-            });
-            self.editor_state.resize_selected_bounds(
-                rect_to_doc_rect(new_bounds),
-                drag.handle.resize_axes(),
-                new_x,
-                new_y,
+            let new_bounds = resize_bounds(
+                drag.start_bounds,
+                drag.handle,
+                (x - drag.start_screen_x) / zoom,
+                (y - drag.start_screen_y) / zoom,
+            );
+            op_editor_ui::widgets::host_input_flow::apply_selection_handle_resize_move(
+                &mut self.editor_state,
+                drag.handle,
+                drag.start_screen_x,
+                drag.start_screen_y,
+                drag.start_bounds,
+                drag.start_authored_x,
+                drag.start_authored_y,
+                x,
+                y,
             );
             self.finish_live_bounds_update(new_bounds, patch_scene);
             return Some(true);

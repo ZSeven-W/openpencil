@@ -8,6 +8,7 @@
 //! `mark_dirty` tails.
 
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_scroll_slides_bridge::ScrollHostExt;
 use op_editor_ui::widgets::missing_fonts_flow as fonts_flow;
 use op_editor_ui::widgets::{MissingFontsHit, MissingFontsPanel};
 use op_editor_ui::{Point2D, Rect};
@@ -21,20 +22,7 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let Some(changed) = fonts_flow::scroll_picker(
-            &mut self.editor_state,
-            x,
-            y,
-            delta_y,
-            viewport_width,
-            viewport_height,
-        ) else {
-            return false;
-        };
-        if changed {
-            self.mark_dirty();
-        }
-        true
+        self.try_scroll_missing_fonts_picker_shared(x, y, delta_y, viewport_width, viewport_height)
     }
 
     /// Route a press to the top-most missing-font modal.
@@ -55,11 +43,8 @@ impl WidgetHostNative {
         {
             return true;
         }
-        if !fonts_flow::press(&mut self.editor_state, panel_rect, viewport_rect, point) {
-            return false;
-        }
-        self.mark_dirty();
-        true
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+        self.dispatch_missing_fonts_press_shared(panel_rect, viewport_rect, point)
     }
 
     /// Drain the expected-family import request raised by either prompt surface.

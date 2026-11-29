@@ -159,7 +159,7 @@ jobs:
       - name: Install native design test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes pkg-config libfreetype-dev libfontconfig1-dev fonts-noto-cjk
+          sudo apt-get install --yes pkg-config libfreetype-dev libfontconfig1-dev fonts-noto-cjk mesa-vulkan-drivers
 
       - name: Install wasm-bindgen-cli matching Cargo.lock
         shell: bash

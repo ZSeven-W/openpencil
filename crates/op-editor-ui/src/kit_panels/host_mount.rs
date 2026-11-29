@@ -19,6 +19,55 @@ use super::{
 };
 use crate::{Color, Density, Point2D, Rect, RenderBackend, TextLayout, UiPreferences};
 
+/// Primary editor shell routing mode shared by `op-host-native` and `op-host-web`.
+///
+/// Defaults safely to [`Self::ClassicFallback`] while allowing opt-in cutover
+/// via `OPENPENCIL_SHELL_MODE=kit-primary` (or runtime setter) so the full
+/// main-frame chrome, panels, overlays, input routing, and AccessKit tree
+/// run directly through [`EditorKitHostMount`] / [`EditorKitShell`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EditorShellMode {
+    /// Retained `jian-ui` / `jian-kit` primary editor shell (`EditorKitShell`).
+    KitPrimary,
+    /// Default safe classic immediate-mode widget-host composition path.
+    #[default]
+    ClassicFallback,
+}
+
+impl EditorShellMode {
+    /// Environment variable controlling the default shell routing mode.
+    pub const ENV_VAR: &'static str = "OPENPENCIL_SHELL_MODE";
+
+    /// Parse a configuration string into an [`EditorShellMode`].
+    pub fn parse_config(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "kit" | "kit-primary" | "kit_primary" | "kitprimary" | "1" | "true" => Self::KitPrimary,
+            _ => Self::ClassicFallback,
+        }
+    }
+
+    /// Resolve the initial shell mode from [`Self::ENV_VAR`], defaulting safely
+    /// to [`Self::ClassicFallback`] when unset or running on `wasm32`.
+    pub fn from_env() -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            std::env::var(Self::ENV_VAR)
+                .ok()
+                .map(|v| Self::parse_config(&v))
+                .unwrap_or_default()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self::ClassicFallback
+        }
+    }
+
+    /// Returns `true` when [`EditorKitShell`] is the active primary shell.
+    pub const fn is_kit_primary(self) -> bool {
+        matches!(self, Self::KitPrimary)
+    }
+}
+
 /// Domain-level intent emitted by interactive [`EditorKitShell`] widgets
 /// (toolbar buttons, keyboard shortcuts, command palette, scroll wheel) and
 /// applied to live [`EditorState`] by [`EditorKitHostMount`].
@@ -103,6 +152,7 @@ pub struct EditorKitHostMount {
     intents: KitShellIntentQueue,
     last_bounds: Rect,
     last_dpi: f32,
+    last_pointer: Point2D,
     last_mode: ThemeMode,
     last_touch: bool,
     last_high_contrast: bool,
@@ -144,6 +194,7 @@ impl EditorKitHostMount {
             intents,
             last_bounds: Rect::xywh(0.0, 0.0, 1280.0, 760.0),
             last_dpi: 1.0,
+            last_pointer: Point2D::new(0.0, 0.0),
             last_mode: mode,
             last_touch: touch,
             last_high_contrast: false,
@@ -307,6 +358,11 @@ impl EditorKitHostMount {
         true
     }
 
+    /// Most recent pointer coordinate dispatched through this mount.
+    pub fn last_pointer(&self) -> Point2D {
+        self.last_pointer
+    }
+
     /// Route a pointer move event through the retained `jian-ui` [`Window`],
     /// updating hover states and applying any emitted intents or canvas
     /// drag-pan deltas to `state`.
@@ -316,6 +372,7 @@ impl EditorKitHostMount {
         modifiers: Modifiers,
         state: &mut EditorState,
     ) -> bool {
+        self.last_pointer = position;
         self.ensure_layout_ready();
         let canvas_before = self.canvas_surface_snapshot();
         let handled = self.window.dispatch_mouse_move(
@@ -340,6 +397,7 @@ impl EditorKitHostMount {
         click_count: u32,
         state: &mut EditorState,
     ) -> bool {
+        self.last_pointer = position;
         self.ensure_layout_ready();
         let handled = self.window.dispatch_mouse_down(
             MouseDownEvent {
@@ -352,6 +410,17 @@ impl EditorKitHostMount {
         );
         let applied = self.apply_pending_intents(state);
         handled || applied
+    }
+
+    /// Route a pointer up event at the most recent pointer coordinate.
+    pub fn dispatch_pointer_up_at_last(
+        &mut self,
+        button: MouseButton,
+        modifiers: Modifiers,
+        state: &mut EditorState,
+    ) -> bool {
+        let pos = self.last_pointer;
+        self.dispatch_pointer_up(pos, button, modifiers, state)
     }
 
     /// Route a pointer up event (firing `on_click` on hit widgets) through the
@@ -520,6 +589,40 @@ impl EditorKitHostMount {
                 }
                 _ => false,
             },
+        }
+    }
+}
+
+#[cfg(test)]
+mod shell_mode_tests {
+    use super::EditorShellMode;
+
+    #[test]
+    fn shell_mode_defaults_safely_to_classic_fallback_and_parses_kit_primary() {
+        assert_eq!(EditorShellMode::default(), EditorShellMode::ClassicFallback);
+        assert!(!EditorShellMode::ClassicFallback.is_kit_primary());
+        assert!(EditorShellMode::KitPrimary.is_kit_primary());
+
+        for raw in [
+            "kit",
+            "kit-primary",
+            "KIT_PRIMARY",
+            "kitprimary",
+            "1",
+            "true",
+        ] {
+            assert_eq!(
+                EditorShellMode::parse_config(raw),
+                EditorShellMode::KitPrimary,
+                "expected KitPrimary for {raw:?}"
+            );
+        }
+        for raw in ["", "classic", "classic-fallback", "0", "false", "unknown"] {
+            assert_eq!(
+                EditorShellMode::parse_config(raw),
+                EditorShellMode::ClassicFallback,
+                "expected ClassicFallback for {raw:?}"
+            );
         }
     }
 }

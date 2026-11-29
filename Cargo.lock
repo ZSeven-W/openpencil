@@ -3187,11 +3187,13 @@ version = "0.0.1"
 dependencies = [
  "fontique",
  "jian-core",
+ "js-sys",
  "parley",
  "png 0.18.1",
  "skrifa 0.49.0",
  "thiserror 1.0.69",
  "unicode-segmentation",
+ "wasm-bindgen",
  "zeno",
 ]
 

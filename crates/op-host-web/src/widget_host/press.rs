@@ -146,6 +146,11 @@ impl WidgetHost {
         self.last_viewport_h = viewport_height;
         self.last_cursor_x = x;
         self.last_cursor_y = y;
+        if let Some(consumed) =
+            self.try_press_web_kit_primary(x, y, viewport_width, viewport_height)
+        {
+            return consumed;
+        }
         // Refresh the derived paint doc once up front — every hit-test
         // below reads `&self.layout_scene`, so it must be current.
         self.refresh_layout_scene();

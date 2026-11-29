@@ -5,8 +5,7 @@
 //! scrim. Order inside the helper is the paint Z-order and is load-bearing.
 
 use super::WidgetHostNative;
-use op_editor_ui::widgets::cursor_hover_flow as hover_flow;
-use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+use op_editor_ui::widgets::host_scroll_slides_bridge::OverlayPickerHostExt;
 use op_editor_ui::Point2D;
 
 impl WidgetHostNative {
@@ -16,65 +15,20 @@ impl WidgetHostNative {
         x: f32,
         y: f32,
     ) -> Option<bool> {
-        // In-flight VariablesPanel edge resize — owns the cursor.
-        if self.variables_resize.is_some()
-            && self.apply_variables_panel_resize(x, y, self.last_viewport_w, self.last_viewport_h)
-        {
+        let (vw, vh) = (self.last_viewport_w, self.last_viewport_h);
+        if self.variables_resize.is_some() && self.apply_variables_panel_resize(x, y, vw, vh) {
             return Some(true);
         }
-        // Missing-fonts modal — owns the cursor while open. Hover the
-        // per-row choose-file buttons + the dismiss action.
-        if self.editor_state.editor_ui.missing_fonts_modal_open {
-            let changed = hover_flow::missing_fonts_modal_hover(
-                &mut self.editor_state,
-                self.last_viewport_w,
-                self.last_viewport_h,
-                Point2D::new(x, y),
-            );
-            if changed {
-                self.mark_dirty();
-            }
-            return Some(changed);
-        }
-        // Post-import HTML diagnostics notice — tints its own buttons and
-        // owns the cursor only while it is under the card, so hovers below
-        // keep working around it.
-        if self.editor_state.editor_ui.html_import_diagnostics_open
-            && self.update_html_import_diagnostics_hover(
-                x,
-                y,
-                self.last_viewport_w,
-                self.last_viewport_h,
-            )
-        {
-            return Some(true);
+        if let Some(handled) = self.cursor_move_missing_fonts_and_diagnostics_shared(x, y, vw, vh) {
+            return Some(handled);
         }
         if self.editor_state.editor_ui.agent_settings_open {
             return Some(self.update_agent_settings_hover(x, y));
         }
-        // Modal export dialog — owns the cursor while open. Update its
-        // per-button hover wash (format / scale / cancel / export) and
-        // swallow the move so lower-layer hovers don't fire beneath the
-        // scrim.
-        if self.editor_state.editor_ui.export_dialog_open {
-            use op_editor_ui::widgets::ExportDialog;
-            let dlg = ExportDialog::for_editor(
-                &self.editor_state,
-                self.last_viewport_w,
-                self.last_viewport_h,
-            );
-            let changed = dlg.update_hover(Point2D::new(x, y), &mut self.editor_state.editor_ui);
-            if changed {
-                self.mark_dirty();
-            }
-            return Some(changed);
-        }
-        // Modal Figma-import dialog — owns the cursor while open. Hover
-        // the close `✕` + the browse drop-zone.
         if self.editor_state.editor_ui.figma_import_open {
             use op_editor_ui::widgets::figma_import::FigmaImportModal;
             let modal = FigmaImportModal::for_editor(&self.editor_state);
-            let panel = modal.rect(self.last_viewport_w, self.last_viewport_h);
+            let panel = modal.rect(vw, vh);
             let new_hover = op_editor_ui::widgets::editor_state_ext::figma_import_button(
                 modal.hit_test(panel, Point2D::new(x, y)),
             );
@@ -85,36 +39,8 @@ impl WidgetHostNative {
             }
             return Some(changed);
         }
-        // Sign-in modal — owns the cursor while open. Hover the close
-        // `✕` + the primary sign-in button.
-        if (self.editor_state.editor_ui.account_ui_available
-            || self.editor_state.editor_ui.touch_chrome())
-            && self.editor_state.editor_ui.login_modal_open
-        {
-            let changed = hover_flow::login_modal_hover(
-                &mut self.editor_state,
-                self.last_viewport_w,
-                self.last_viewport_h,
-                Point2D::new(x, y),
-            );
-            if changed {
-                self.mark_dirty();
-            }
-            return Some(changed);
-        }
-        // Signed-in account dropdown — owns the cursor while open.
-        if self.editor_state.editor_ui.account_ui_available
-            && self.editor_state.editor_ui.account_menu_open
-        {
-            let changed = hover_flow::account_menu_hover(
-                &mut self.editor_state,
-                self.last_viewport_w,
-                Point2D::new(x, y),
-            );
-            if changed {
-                self.mark_dirty();
-            }
-            return Some(changed);
+        if let Some(handled) = self.cursor_move_export_and_account_modals_shared(x, y, vw, vh) {
+            return Some(handled);
         }
         if let Some(state) = self.editor_state.ui.color_picker.clone() {
             if let Some(kind) = state.drag {

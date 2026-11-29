@@ -3,12 +3,107 @@
 
 use super::WidgetHostNative;
 use op_editor_ui::kit_panels::{
-    EditorKitHostMount, KitModifiers, KitMouseButton, KitPanelResult, KitShellCommandAction,
-    KitShellIntent, KitShellSurface, PaintBridgeOutput,
+    EditorKitHostMount, EditorShellMode, KitModifiers, KitMouseButton, KitPanelResult,
+    KitShellCommandAction, KitShellIntent, KitShellSurface, PaintBridgeOutput,
 };
 use op_editor_ui::{Point2D, Rect, RenderBackend};
 
 impl WidgetHostNative {
+    /// Active shell routing mode (`ClassicFallback` by default, opt-in `KitPrimary`).
+    pub fn shell_mode(&self) -> EditorShellMode {
+        self.shell_mode
+    }
+
+    /// Switch the native host between `ClassicFallback` and `KitPrimary`.
+    pub fn set_shell_mode(&mut self, mode: EditorShellMode) {
+        self.shell_mode = mode;
+        self.mark_dirty();
+    }
+
+    /// Paint the full main-frame editor chrome via [`EditorKitHostMount`] when
+    /// [`EditorShellMode::KitPrimary`] is active. Returns `true` when painted.
+    pub(in crate::widget_host) fn try_paint_kit_primary(
+        &mut self,
+        backend: &mut dyn RenderBackend,
+        viewport_width: f32,
+        viewport_height: f32,
+    ) -> bool {
+        if !self.shell_mode.is_kit_primary() {
+            return false;
+        }
+        let bounds = Rect::xywh(0.0, 0.0, viewport_width.max(1.0), viewport_height.max(1.0));
+        self.paint_kit_shell(backend, bounds).is_ok()
+    }
+
+    /// Route a primary pointer-down press through [`EditorKitHostMount`] when
+    /// `KitPrimary` is active.
+    pub(in crate::widget_host) fn try_press_kit_primary(
+        &mut self,
+        x: f32,
+        y: f32,
+        viewport_width: f32,
+        viewport_height: f32,
+    ) -> Option<bool> {
+        if !self.shell_mode.is_kit_primary() {
+            return None;
+        }
+        let bounds = Rect::xywh(0.0, 0.0, viewport_width.max(1.0), viewport_height.max(1.0));
+        let _ = self.layout_kit_shell(bounds, 1.0);
+        let mut mods = KitModifiers::empty();
+        if self.shift_held {
+            mods |= KitModifiers::SHIFT;
+        }
+        if self.alt_held {
+            mods |= KitModifiers::ALT;
+        }
+        Some(
+            self.dispatch_kit_shell_pointer_down(Point2D::new(x, y), KitMouseButton::Left, mods)
+                .unwrap_or(false),
+        )
+    }
+
+    /// Route a primary pointer-up release at the last pointer position when
+    /// `KitPrimary` is active.
+    pub(in crate::widget_host) fn try_release_kit_primary(&mut self) -> Option<bool> {
+        if !self.shell_mode.is_kit_primary() {
+            return None;
+        }
+        if self.ensure_kit_shell().is_err() {
+            return Some(false);
+        }
+        let mut mods = KitModifiers::empty();
+        if self.shift_held {
+            mods |= KitModifiers::SHIFT;
+        }
+        if self.alt_held {
+            mods |= KitModifiers::ALT;
+        }
+        let handled = self
+            .kit_shell
+            .as_mut()
+            .expect("kit_shell mounted")
+            .dispatch_pointer_up_at_last(KitMouseButton::Left, mods, &mut self.editor_state);
+        if handled {
+            self.mark_editor_state_dirty();
+        }
+        Some(handled)
+    }
+
+    /// Build the AccessKit `TreeUpdate` directly from [`EditorKitHostMount`]
+    /// when `KitPrimary` is active.
+    pub(in crate::widget_host) fn try_a11y_kit_primary(
+        &mut self,
+        viewport_width: f32,
+        viewport_height: f32,
+    ) -> Option<accesskit::TreeUpdate> {
+        if !self.shell_mode.is_kit_primary() {
+            return None;
+        }
+        let bounds = Rect::xywh(0.0, 0.0, viewport_width.max(1.0), viewport_height.max(1.0));
+        let _ = self.layout_kit_shell(bounds, 1.0);
+        self.kit_shell_accessibility_tree().ok()
+    }
+
     /// Lazily mount and return the retained Wave 7/8 [`EditorKitHostMount`],
     /// synchronized to the host's live `EditorState` theme & touch density.
     pub fn ensure_kit_shell(&mut self) -> KitPanelResult<&mut EditorKitHostMount> {

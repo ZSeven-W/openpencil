@@ -13,13 +13,16 @@ path = "src/lib.rs"
 [features]
 # Pure-Rust export (`wgpu` + `jian-render` + `krilla` + `zenwebp` + `png` + `jpeg-encoder`)
 # is now the sole default backend with zero C++ Skia dependencies.
-default = ["pure-rust-export"]
+default = ["pure-rust-export", "motion-export"]
 pure-rust-export = []
+# Motion video/GIF/APNG/Lottie export (`op-motion-export`). Enabled by default
+# on desktop, CLI, iOS, and Android; omitted on HarmonyOS NEXT (`target_env = "ohos"`)
+# to keep `libopenpencil.so` strictly under the <= 28 MiB HAP budget.
+motion-export = ["dep:op-motion-export"]
 
 [dependencies]
 op-editor-core = { path = "../op-editor-core" }
 op-editor-ui = { path = "../op-editor-ui" }
-op-motion-export = { path = "../op-motion-export" }
 op-pen-loader = { path = "../op-pen-loader" }
 jian-core = { path = "../../vendor/jian/crates/jian-core" }
 jian-gpu = { path = "../../vendor/jian/crates/jian-gpu" }
@@ -40,10 +43,13 @@ zenwebp = "0.4.6"
 jpeg-encoder = "0.7.1"
 thiserror = { workspace = true }
 
+[target.'cfg(not(target_env = "ohos"))'.dependencies]
+op-motion-export = { path = "../op-motion-export", optional = true }
+
 [dev-dependencies]
 op-preview-core = { path = "../op-preview-core" }
 
-[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
+[target.'cfg(all(any(target_os = "macos", target_os = "linux", target_os = "windows"), not(target_env = "ohos")))'.dependencies]
 op-audio = { path = "../op-audio" }
 
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dev-dependencies]

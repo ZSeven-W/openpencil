@@ -30,6 +30,9 @@ impl WidgetHostNative {
         self.publish_viewport_geometry(viewport_width, viewport_height);
         self.rotate_chat_owner_if_session_changed();
         self.sync_theme_from_editor();
+        if self.try_paint_kit_primary(frame, viewport_width, viewport_height) {
+            return;
+        }
         // 1. Background fill so previous-frame pixels never bleed.
         frame.fill_rect(
             Rect {

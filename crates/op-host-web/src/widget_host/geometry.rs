@@ -3,6 +3,7 @@
 use super::WidgetHost;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use op_editor_ui::widgets::host_overlay_geometry as overlay_geometry;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{Toolbar, TopBar};
 use op_editor_ui::{Point2D, Rect};
 
@@ -99,13 +100,6 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> Option<(String, usize, super::AnchorDragTarget)> {
-        canvas_geometry::path_anchor_hit(
-            &self.editor_state,
-            &self.layout_scene,
-            x,
-            y,
-            viewport_w,
-            viewport_h,
-        )
+        self.path_anchor_hit_shared(x, y, viewport_w, viewport_h)
     }
 }

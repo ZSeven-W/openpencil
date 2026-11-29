@@ -348,8 +348,6 @@ mod tests {
             #[cfg(feature = "editor")]
             editor_mode: false,
             #[cfg(feature = "editor")]
-            storage_root: None,
-            #[cfg(feature = "editor")]
             documents_root: None,
         })
         .expect("create session");

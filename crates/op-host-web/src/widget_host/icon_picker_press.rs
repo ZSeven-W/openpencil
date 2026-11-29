@@ -1,11 +1,9 @@
 //! Icon-picker panel press dispatch — thin web adapter over
-//! `op_editor_ui::widgets::icon_picker_flow`.
+//! `op_editor_ui::widgets::host_scroll_slides_bridge::OverlayPickerHostExt`.
 
-use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
-use op_editor_ui::widgets::icon_picker_flow::{self, IconPickerPressOutcome};
-use op_editor_ui::Point2D;
+use op_editor_ui::widgets::host_scroll_slides_bridge::OverlayPickerHostExt;
 
-use super::{PanelDragState, WidgetHost};
+use super::WidgetHost;
 
 impl WidgetHost {
     pub(in crate::widget_host) fn dispatch_icon_picker_press(
@@ -15,39 +13,6 @@ impl WidgetHost {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let Some(panel_rect) = self.icon_picker_panel_rect(viewport_width, viewport_height) else {
-            return false;
-        };
-        match icon_picker_flow::apply_press(&mut self.editor_state, panel_rect, Point2D::new(x, y))
-        {
-            IconPickerPressOutcome::Miss => return false,
-            IconPickerPressOutcome::Consumed => {}
-            IconPickerPressOutcome::StartDrag { grab_dx, grab_dy } => {
-                self.icon_picker_drag = Some(PanelDragState { grab_dx, grab_dy });
-            }
-            IconPickerPressOutcome::SelectIcon {
-                collection,
-                name,
-                replace_selection,
-                feature: _,
-            } => {
-                let (_cx0, _cy0, cw, ch) = self.canvas_region(viewport_width, viewport_height);
-                if icon_picker_flow::apply_select_icon(
-                    &mut self.editor_state,
-                    &collection,
-                    &name,
-                    replace_selection,
-                    cw,
-                    ch,
-                ) {
-                    self.mark_dirty();
-                }
-            }
-            IconPickerPressOutcome::BlurInputs => {
-                self.blur_text_inputs_on_blank_press();
-            }
-        }
-        self.mark_dirty();
-        true
+        self.dispatch_icon_picker_press_shared(x, y, viewport_width, viewport_height)
     }
 }

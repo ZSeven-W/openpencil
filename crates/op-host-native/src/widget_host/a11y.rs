@@ -18,6 +18,9 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> accesskit::TreeUpdate {
+        if let Some(tree) = self.try_a11y_kit_primary(viewport_width, viewport_height) {
+            return tree;
+        }
         self.host_accessibility_tree_update(viewport_width, viewport_height)
     }
 

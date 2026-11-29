@@ -108,7 +108,7 @@ jobs:
             -o Acquire::Retries=3
             -o Acquire::http::Timeout=30
           )
-          packages=(libegl1 libgles2 libgl1-mesa-dri libgbm1 mesa-utils xvfb)
+          packages=(libegl1 libgles2 libgl1-mesa-dri libgbm1 mesa-utils mesa-vulkan-drivers xvfb)
           for attempt in 1 2 3 4; do
             if sudo apt-get "${apt_options[@]}" update && \
               sudo apt-get "${apt_options[@]}" install --yes "${packages[@]}"; then

@@ -52,7 +52,27 @@ pub fn parse_style_guide_file(raw: &str) -> Option<ParsedStyleGuide> {
 
 static REGISTRY: OnceLock<Vec<ParsedStyleGuide>> = OnceLock::new();
 
-/// The embedded style-guide registry, parsed + cached on first call.
+fn collect_style_guides_from_fs(dir: &std::path::Path, out: &mut Vec<ParsedStyleGuide>) {
+    let Ok(read_dir) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = read_dir.filter_map(|e| e.ok()).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("md") {
+            continue;
+        }
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            if let Some(guide) = parse_style_guide_file(&text) {
+                out.push(guide);
+            }
+        }
+    }
+}
+
+/// The style-guide registry, parsed + cached on first call from the embedded
+/// corpus or from `<configured_skills_dir>/style-guides` on OHOS.
 pub fn style_guide_registry() -> &'static [ParsedStyleGuide] {
     REGISTRY.get_or_init(|| {
         let mut out = Vec::new();
@@ -68,6 +88,8 @@ pub fn style_guide_registry() -> &'static [ParsedStyleGuide] {
                     }
                 }
             }
+        } else if let Some(fs_dir) = crate::configured_skills_dir() {
+            collect_style_guides_from_fs(&fs_dir.join("style-guides"), &mut out);
         }
         out
     })

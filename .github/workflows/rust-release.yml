@@ -21,7 +21,7 @@ name: Rust release artifacts
 # The `build` job packages `op-host-desktop` and the `op` CLI together.
 # Web uses `Dockerfile.web-rust`; SDK tarballs use `packages/op-web-sdk*`.
 # The standalone `.github/workflows/wasm-bundle-build.yml` still gates the
-# CanvasKit web bundle on push/PR. This release workflow only assembles the
+# pure-Rust wgpu web bundle on push/PR. This release workflow only assembles the
 # tagged, publishable artifacts.
 on:
   push:

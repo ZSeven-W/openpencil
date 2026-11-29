@@ -76,21 +76,8 @@ impl WidgetHostNative {
         }
         self.apply_staged_home_brand();
 
-        let (refine_now, brief) = home_flow::enter_workspace_for_template_draft(
-            &mut self.editor_state,
-            template_id,
-            self.now_ms,
-        );
-        if refine_now {
-            self.queue_draft_refine();
-        } else {
-            home_flow::note_draft_awaiting_model(&mut self.editor_state, template_id, &brief);
-        }
-        let (viewport_w, viewport_h) = (self.last_viewport_w, self.last_viewport_h);
-        if viewport_w > 0.0 && viewport_h > 0.0 {
-            self.apply_workspace_fit(viewport_w, viewport_h);
-        }
-        self.mark_dirty();
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+        self.finish_home_template_draft_shared(template_id);
         true
     }
 
@@ -106,12 +93,10 @@ impl WidgetHostNative {
     }
 
     pub(in crate::widget_host) fn run_workspace_draft_action(&mut self) {
-        if self.editor_state.has_usable_chat_agent() {
+        if op_editor_ui::widgets::host_keyboard_flow::run_workspace_draft_action_shared(
+            &mut self.editor_state,
+        ) {
             self.queue_draft_refine();
-        } else {
-            self.editor_state.editor_ui.agent_settings_open = true;
-            self.editor_state.editor_ui.agent_settings.tab =
-                op_editor_core::AgentSettingsTab::Agents;
         }
     }
 }

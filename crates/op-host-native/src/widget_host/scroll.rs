@@ -1,5 +1,6 @@
 //! Wheel and trackpad-pan routing for panels, previews, and the canvas.
 
+use op_editor_ui::widgets::host_scroll_slides_bridge::ScrollHostExt;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 #[path = "scroll_pan.rs"]
 mod pan_gesture;
@@ -7,7 +8,6 @@ mod pan_gesture;
 use super::WidgetHostNative;
 use op_editor_ui::util::scroll_by_max;
 use op_editor_ui::widgets::motion_timeline_flow;
-use op_editor_ui::widgets::press_flow;
 use op_editor_ui::widgets::scroll_flow;
 use op_editor_ui::widgets::GitPanel;
 use op_editor_ui::Point2D;
@@ -204,8 +204,6 @@ impl WidgetHostNative {
         true
     }
 
-    /// Scroll the floating VariablesPanel row list when the wheel /
-    /// trackpad fires over the open panel.
     fn try_scroll_variables_panel(
         &mut self,
         x: f32,
@@ -214,19 +212,7 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let panel_rect = self.variables_panel_rect(viewport_width, viewport_height);
-        let Some(dirty) = scroll_flow::scroll_variables_panel(
-            &mut self.editor_state,
-            panel_rect,
-            Point2D::new(x, y),
-            delta_y,
-        ) else {
-            return false;
-        };
-        if dirty {
-            self.mark_dirty();
-        }
-        true
+        self.try_scroll_variables_panel_shared(x, y, delta_y, viewport_width, viewport_height)
     }
 
     fn try_scroll_design_md_panel(
@@ -237,19 +223,7 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let panel_rect = self.design_md_panel_rect(viewport_width, viewport_height);
-        let Some(dirty) = scroll_flow::scroll_design_md_panel(
-            &mut self.editor_state,
-            panel_rect,
-            Point2D::new(x, y),
-            delta_y,
-        ) else {
-            return false;
-        };
-        if dirty {
-            self.mark_dirty();
-        }
-        true
+        self.try_scroll_design_md_panel_shared(x, y, delta_y, viewport_width, viewport_height)
     }
 
     pub(in crate::widget_host) fn try_scroll_locale_picker(
@@ -259,25 +233,9 @@ impl WidgetHostNative {
         delta_y: f32,
         viewport_width: f32,
     ) -> bool {
-        let picker_rect = self.locale_picker_rect(viewport_width);
-        let Some(dirty) = scroll_flow::scroll_locale_picker(
-            &mut self.editor_state,
-            picker_rect,
-            Point2D::new(x, y),
-            delta_y,
-        ) else {
-            return false;
-        };
-        if dirty {
-            self.mark_dirty();
-        }
-        true
+        self.try_scroll_locale_picker_shared(x, y, delta_y, viewport_width)
     }
 
-    /// Scroll the left-rail LayerPanel when a wheel / trackpad pan
-    /// lands over it — the Pages section if the cursor is above the
-    /// Layers row viewport, otherwise the Layers section. Returns
-    /// `true` when the cursor was over the panel.
     pub(in crate::widget_host) fn try_scroll_layer_panel(
         &mut self,
         x: f32,
@@ -287,39 +245,7 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        if !self.layers_panel_visible() {
-            return false;
-        }
-        // The slides tab owns the rail's wheel while it is on show; the
-        // layer tree only sees the event when the tree is what the rail
-        // is showing.
-        if let Some(dirty) = self.slides_panel_scroll(
-            Point2D::new(x, y),
-            delta_y,
-            self.last_viewport_w,
-            viewport_height,
-        ) {
-            if dirty {
-                self.mark_dirty();
-            }
-            return true;
-        }
-        let rect = self.layers_content_rect(viewport_width, viewport_height);
-        let panel = self.layer_panel();
-        let Some(dirty) = scroll_flow::scroll_layer_panel(
-            &mut self.editor_state,
-            &panel,
-            rect,
-            Point2D::new(x, y),
-            delta_x,
-            delta_y,
-        ) else {
-            return false;
-        };
-        if dirty {
-            self.mark_dirty();
-        }
-        true
+        self.try_scroll_layer_panel_shared(x, y, delta_x, delta_y, viewport_width, viewport_height)
     }
 
     pub(in crate::widget_host) fn scroll_layer_panel_selection_into_view(
@@ -336,12 +262,6 @@ impl WidgetHostNative {
         true
     }
 
-    /// Wheel event — zoom centered at (x, y) over the canvas.
-    /// Scroll the open icon picker's list when the pointer is over its panel.
-    /// Shared by `apply_wheel` and `apply_pan_gesture` so trackpad pans scroll
-    /// it too. The picker loads up to 120 local + remote icons — far more than
-    /// fit — so the list must scroll; runs before `over_topmost_panel`, which
-    /// would otherwise swallow the event without advancing the rows.
     fn try_scroll_icon_picker(
         &mut self,
         x: f32,
@@ -350,19 +270,7 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let panel_rect = self.icon_picker_panel_rect(viewport_width, viewport_height);
-        let Some(dirty) = scroll_flow::scroll_icon_picker(
-            &mut self.editor_state,
-            panel_rect,
-            Point2D::new(x, y),
-            delta_y,
-        ) else {
-            return false;
-        };
-        if dirty {
-            self.mark_dirty();
-        }
-        true
+        self.try_scroll_icon_picker_shared(x, y, delta_y, viewport_width, viewport_height)
     }
 
     pub(in crate::widget_host) fn try_scroll_scene_template_center(
@@ -373,22 +281,7 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let Some(panel_rect) = self.scene_template_panel_rect(viewport_width, viewport_height)
-        else {
-            return false;
-        };
-        let Some(dirty) = press_flow::scroll_scene_template_center(
-            &mut self.editor_state,
-            panel_rect,
-            Point2D::new(x, y),
-            delta_y,
-        ) else {
-            return false;
-        };
-        if dirty {
-            self.mark_dirty();
-        }
-        true
+        self.try_scroll_scene_template_center_shared(x, y, delta_y, viewport_width, viewport_height)
     }
 
     fn try_scroll_prompt_center(
@@ -399,19 +292,7 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        let panel_rect = self.prompt_center_panel_rect(viewport_width, viewport_height);
-        let Some(dirty) = scroll_flow::scroll_prompt_center(
-            &mut self.editor_state,
-            panel_rect,
-            Point2D::new(x, y),
-            delta_y,
-        ) else {
-            return false;
-        };
-        if dirty {
-            self.mark_dirty();
-        }
-        true
+        self.try_scroll_prompt_center_shared(x, y, delta_y, viewport_width, viewport_height)
     }
 
     pub fn apply_wheel(

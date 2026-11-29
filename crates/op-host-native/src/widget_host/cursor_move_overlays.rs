@@ -127,23 +127,8 @@ impl WidgetHostNative {
         let property_rect = ctx.property_rect;
         let over_topmost = ctx.over_topmost;
         let chat_or_picker_owns_point = ctx.chat_or_picker_owns_point;
-        let property_popover_open = self.editor_state.editor_ui.export_scale_picker_open
-            || self.editor_state.editor_ui.export_format_picker_open
-            || self.editor_state.editor_ui.compositing_picker.open
-            || self.editor_state.editor_ui.effect_add_picker_open
-            || self.editor_state.editor_ui.interaction_menu_open
-            || self.editor_state.editor_ui.padding_mode_popover_open
-            || self.editor_state.editor_ui.stroke_mode_popover_open
-            || self.editor_state.editor_ui.font_weight_picker_open
-            || self.editor_state.editor_ui.font_picker.open
-            || self
-                .editor_state
-                .editor_ui
-                .property_color_variable_picker_open
-                .is_some()
-            || self.editor_state.editor_ui.image_fill_popover_open
-            || self.editor_state.editor_ui.image_panel.search_open
-            || self.editor_state.editor_ui.image_panel.generate_open;
+        let property_popover_open =
+            op_editor_ui::widgets::host_input_flow::any_property_popover_open(&self.editor_state);
         if property_popover_open && ctx.property_panel_probe.is_none() {
             // The old per-popover helpers each refreshed and rebuilt the same
             // panel. Refresh once, then share one immutable snapshot across

@@ -103,14 +103,38 @@ impl WidgetHostNative {
             }
             return Some(true);
         };
-        match home_flow::apply_home_hit_shared(
+        let hit_followup = home_flow::apply_home_hit_shared(
             &mut self.editor_state,
             hit,
             input_offset,
             self.now_ms,
             false,
-        ) {
-            HomeHitFollowup::Handled => {}
+        );
+        let Some(followup) =
+            op_editor_ui::widgets::host_scene_home_flow::apply_home_common_followup(
+                &mut self.editor_state,
+                hit_followup,
+                self.now_ms,
+            )
+        else {
+            if self.editor_state.editor_ui.chat_model_picker.open {
+                self.editor_state.rebuild_chat_models();
+            }
+            if matches!(
+                self.editor_state.editor_ui.pending_file_action,
+                Some(op_editor_core::FileAction::New)
+            ) {
+                self.clear_reader_open_intent();
+            } else if matches!(
+                self.editor_state.editor_ui.pending_file_action,
+                Some(op_editor_core::FileAction::Open)
+            ) {
+                self.arm_reader_from_home_picker();
+            }
+            self.mark_dirty();
+            return Some(true);
+        };
+        match followup {
             HomeHitFollowup::SheetFocused => {
                 self.ensure_home_composer_visible(viewport_width, viewport_height);
             }
@@ -131,45 +155,22 @@ impl WidgetHostNative {
                     self.arm_reader_on_next_open();
                 }
             }
-            HomeHitFollowup::Recent(index) => {
-                if index < self.editor_state.editor_ui.recent_files.len() {
-                    self.editor_state.editor_ui.pending_file_action =
-                        Some(op_editor_core::FileAction::OpenRecent(index));
-                }
-            }
             HomeHitFollowup::Professional => {
                 self.clear_reader_open_intent();
                 self.enter_professional_canvas();
             }
-            HomeHitFollowup::ModelChip => {
-                if !self.editor_state.has_usable_chat_agent() {
-                    self.editor_state.editor_ui.home.connect_card_open = true;
-                } else if self.editor_state.editor_ui.toggle_chat_model_picker() {
-                    self.editor_state.rebuild_chat_models();
-                    self.editor_state.editor_ui.close_parallel_agents_picker();
-                    self.editor_state
-                        .editor_ui
-                        .chat_model_picker_input
-                        .touch(self.now_ms);
-                }
-            }
             HomeHitFollowup::Send => {
                 self.home_send();
-            }
-            HomeHitFollowup::NewCanvas => {
-                self.clear_reader_open_intent();
-                self.editor_state.editor_ui.pending_file_action =
-                    Some(op_editor_core::FileAction::New);
             }
             HomeHitFollowup::Account => {
                 self.open_account_entry();
             }
-            HomeHitFollowup::OpenFile => {
-                self.arm_reader_from_home_picker();
-                self.editor_state.editor_ui.pending_file_action =
-                    Some(op_editor_core::FileAction::Open);
-            }
             HomeHitFollowup::ReferenceLink => self.home_brand_press(),
+            HomeHitFollowup::Handled
+            | HomeHitFollowup::Recent(_)
+            | HomeHitFollowup::ModelChip
+            | HomeHitFollowup::NewCanvas
+            | HomeHitFollowup::OpenFile => {}
         }
         self.mark_dirty();
         Some(true)

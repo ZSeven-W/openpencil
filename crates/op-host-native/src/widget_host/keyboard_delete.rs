@@ -335,8 +335,6 @@ impl WidgetHostNative {
         if self.preview.is_some() {
             return self.preview_dispatch_key("Delete", false);
         }
-        // The comment popover paints above every panel input (top-most
-        // overlay band), so it owns the keyboard while open.
         if let Some(changed) =
             op_editor_core::comment_ui::comment_delete_forward(&mut self.editor_state, self.now_ms)
         {
@@ -348,24 +346,16 @@ impl WidgetHostNative {
         if self.apply_image_panel_delete() {
             return true;
         }
-        // Forward deletion in the join input. A no-op falls through to
-        // `delete_owned_by_chrome_input`, which still swallows the key
-        // before it can reach the canvas selection.
-        if self.editor_state.editor_ui.collab_join_input_active() {
-            let changed = op_editor_ui::widgets::collab_ui::join_address_delete_forward(
-                &mut self.editor_state.editor_ui,
+        if let Some(dirty) =
+            op_editor_ui::widgets::host_keyboard_flow::apply_common_delete_forward_overlays(
+                &mut self.editor_state,
                 self.now_ms,
+                |_| false,
             )
-            .unwrap_or(false);
-            if changed {
+        {
+            if dirty {
                 self.mark_dirty();
-                return true;
             }
-        }
-        // The open font picker owns Delete. Its search draft handles
-        // Backspace separately; forward-delete must never reach the canvas
-        // selection behind the overlay.
-        if self.editor_state.editor_ui.font_picker.open {
             return true;
         }
         // Settings-modal input owns Delete while focused (forward

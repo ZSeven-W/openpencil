@@ -3,9 +3,8 @@
 //! teardown. Split out of `widget_host.rs` to keep the spine under
 //! the repo's 800-line cap.
 
-use op_editor_core::{agent_settings::ImageGenField, AgentSettingsButton, ButtonPressTarget};
+use op_editor_core::ButtonPressTarget;
 use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
-use op_editor_ui::widgets::{FontWeightChoice, PropertyPanelAction};
 use op_editor_ui::Point2D;
 
 use super::{LayerDragState, MarqueeDragState, WidgetHost};
@@ -37,6 +36,9 @@ impl WidgetHost {
     pub fn apply_release_with_viewport(&mut self, viewport_w: f32, viewport_h: f32) -> bool {
         self.last_viewport_w = viewport_w;
         self.last_viewport_h = viewport_h;
+        if let Some(consumed) = self.try_release_web_kit_primary() {
+            return consumed;
+        }
         // Dispatch preview pointer up if preview is active
         #[cfg(feature = "web")]
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
@@ -214,21 +216,9 @@ impl WidgetHost {
     }
 
     fn release_pressed_feedback(&mut self) -> bool {
-        let pressed_button = self.editor_state.editor_ui.pressed_button.take();
-        let button_released = pressed_button.is_some();
-        let icon_picker_released = self
-            .editor_state
-            .editor_ui
-            .icon_picker
-            .pressed
-            .take()
-            .is_some();
-
+        let (released, pressed_button, _) =
+            op_editor_ui::widgets::host_input_flow::take_pressed_feedback(&mut self.editor_state);
         self.commit_deferred_pressed_button(pressed_button);
-
-        // Studio Home / workspace pressed washes end with the pointer.
-        let home_released = self.editor_state.editor_ui.home.pressed.take().is_some();
-        let released = button_released || icon_picker_released || home_released;
         if released {
             self.mark_dirty();
         }
@@ -236,30 +226,8 @@ impl WidgetHost {
     }
 
     fn commit_deferred_pressed_button(&mut self, pressed: Option<ButtonPressTarget>) {
-        match pressed {
-            Some(ButtonPressTarget::FontWeightPicker(index)) => {
-                if let Some(choice) = FontWeightChoice::ALL.get(index).copied() {
-                    self.apply_property_action(PropertyPanelAction::SetFontWeight(choice));
-                }
-            }
-            Some(ButtonPressTarget::AgentSettings(AgentSettingsButton::ImageProviderOption {
-                index,
-                provider,
-            })) => {
-                {
-                    let settings = &mut self.editor_state.editor_ui.agent_settings;
-                    if let Some(profile) = settings.image_gen_profiles.get_mut(index) {
-                        if profile.provider != provider {
-                            profile.provider = provider;
-                            profile.model.clear();
-                        }
-                    }
-                    settings.image_gen_provider_menu_open = None;
-                }
-                self.focus_image_gen_profile(index, ImageGenField::Name);
-            }
-            _ => {}
-        }
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+        self.commit_deferred_pressed_button_shared(pressed, false);
     }
 
     /// Resolve a layer drag-to-reorder gesture on release. Mirrors

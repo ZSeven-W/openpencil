@@ -9,24 +9,19 @@ impl WidgetHostNative {
         action: op_editor_ui::widgets::ToolbarAction,
     ) -> bool {
         use op_editor_ui::widgets::ToolbarAction;
+        if let Some(handled) =
+            op_editor_ui::widgets::host_scene_home_flow::apply_toolbar_panel_toggle(
+                &mut self.editor_state,
+                action,
+            )
+        {
+            self.mark_dirty();
+            return handled;
+        }
         match action {
             ToolbarAction::Undo => self.apply_undo(),
             ToolbarAction::Redo => self.apply_redo(),
-            ToolbarAction::ToggleVariablesPanel => {
-                self.editor_state.editor_ui.toggle_variables_panel();
-                self.mark_dirty();
-                true
-            }
-            ToolbarAction::ToggleDesignPanel => {
-                self.editor_state.editor_ui.toggle_design_md_panel();
-                self.mark_dirty();
-                true
-            }
-            ToolbarAction::ToggleComments => {
-                op_editor_core::comment_ui::toggle_comment_mode(&mut self.editor_state);
-                self.mark_dirty();
-                true
-            }
+            _ => false,
         }
     }
 }

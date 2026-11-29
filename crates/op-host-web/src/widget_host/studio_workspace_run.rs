@@ -233,28 +233,12 @@ impl WidgetHost {
         if generating {
             self.refresh_layout_scene();
         }
-        let bounds = generating
-            .then(|| self.layout_scene.content_bounds())
-            .flatten()
-            .map(|content| {
-                (
-                    content.origin.x,
-                    content.origin.y,
-                    content.size.x,
-                    content.size.y,
-                )
-            });
-        let bounds_moved = match (bounds, self.editor_state.editor_ui.workspace.fitted_bounds) {
-            (Some(now), Some(then)) => {
-                (now.0 - then.0).abs()
-                    + (now.1 - then.1).abs()
-                    + (now.2 - then.2).abs()
-                    + (now.3 - then.3).abs()
-                    > 0.5
-            }
-            (Some(_), None) => true,
-            _ => false,
-        };
+        let (bounds, bounds_moved) =
+            op_editor_ui::widgets::host_input_flow::check_workspace_bounds_moved(
+                &self.editor_state,
+                &self.layout_scene,
+                generating,
+            );
         let refit_due = generating && count > 0 && bounds_moved;
         if !refit_due && selected == self.editor_state.editor_ui.workspace.selected {
             return false;

@@ -152,7 +152,7 @@ jobs:
       - name: Install headless server build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes pkg-config libfreetype-dev libfontconfig1-dev fonts-noto-cjk
+          sudo apt-get install --yes pkg-config libfreetype-dev libfontconfig1-dev fonts-noto-cjk mesa-vulkan-drivers
 
       - name: Test native design planning and MCP tools
         run: >-

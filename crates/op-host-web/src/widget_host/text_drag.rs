@@ -1,10 +1,8 @@
-//! Text-offset probes and the text-selection drag moves they feed —
-//! code preview, chat transcript, chat input.
-//!
-//! Split out of the `widget_host.rs` spine to keep it under the repo's
-//! 800-line cap.
+//! Text-offset probes and text-selection drag moves — web host adapter over
+//! `op_editor_ui::widgets::host_input_flow`.
 
 use super::*;
+use op_editor_ui::widgets::host_input_flow as input_flow;
 
 impl WidgetHost {
     pub(in crate::widget_host) fn code_text_offset_at_screen(
@@ -41,46 +39,33 @@ impl WidgetHost {
         let Some(anchor) = self.code_selection_drag.map(|drag| drag.anchor) else {
             return false;
         };
-        if let Some(focus) = self.code_text_offset_at_screen(x, y) {
-            let next = Some(op_editor_core::codegen::CodeSelection { anchor, focus });
-            if self.editor_state.codegen.code_selection != next {
-                self.editor_state.codegen.code_selection = next;
-                self.mark_dirty();
-            }
+        let focus = self.code_text_offset_at_screen(x, y);
+        if input_flow::apply_code_selection_drag_focus(&mut self.editor_state, anchor, focus) {
+            self.mark_dirty();
         }
         true
     }
 
     fn chat_transcript_text_offset_at_screen(&self, x: f32, y: f32) -> Option<(usize, usize)> {
         let chat_rect = self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h)?;
-        // Selection probe resolves the transcript cache; owner-stamp it so the
-        // slot stays tagged with this host's panel (mirrors native).
-        match op_editor_ui::widgets::AIChatPlaceholder::from_editor_at(
+        input_flow::probe_chat_transcript_offset(
             &self.editor_state,
+            chat_rect,
+            self.chat_panel_owner,
             self.now_ms,
+            Point2D::new(x, y),
         )
-        .owned_by(self.chat_panel_owner)
-        .hit_test(chat_rect, Point2D::new(x, y))
-        {
-            Some(op_editor_ui::widgets::AIChatHit::SelectTranscriptText(message_index, offset)) => {
-                Some((message_index, offset))
-            }
-            _ => None,
-        }
     }
 
     fn chat_input_text_offset_at_screen(&self, x: f32, y: f32) -> Option<usize> {
         let chat_rect = self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h)?;
-        match op_editor_ui::widgets::AIChatPlaceholder::from_editor_at(
+        input_flow::probe_chat_input_offset(
             &self.editor_state,
+            chat_rect,
+            self.chat_panel_owner,
             self.now_ms,
+            Point2D::new(x, y),
         )
-        .owned_by(self.chat_panel_owner)
-        .hit_test(chat_rect, Point2D::new(x, y))
-        {
-            Some(op_editor_ui::widgets::AIChatHit::SelectInputText(offset)) => Some(offset),
-            _ => None,
-        }
     }
 
     pub(in crate::widget_host) fn apply_chat_input_selection_drag_cursor_move(
@@ -91,15 +76,14 @@ impl WidgetHost {
         let Some(drag) = self.chat_input_selection_drag else {
             return false;
         };
-        if let Some(focus) = self.chat_input_text_offset_at_screen(x, y) {
-            if self
-                .editor_state
-                .chat
-                .drag_input_selection(drag.anchor, focus, self.now_ms)
-            {
-                self.editor_state.chat.focused = true;
-                self.mark_dirty();
-            }
+        let focus = self.chat_input_text_offset_at_screen(x, y);
+        if input_flow::apply_chat_input_drag_focus(
+            &mut self.editor_state,
+            drag.anchor,
+            focus,
+            self.now_ms,
+        ) {
+            self.mark_dirty();
         }
         true
     }
@@ -112,18 +96,14 @@ impl WidgetHost {
         let Some(drag) = self.chat_text_selection_drag else {
             return false;
         };
-        if let Some((message_index, focus)) = self.chat_transcript_text_offset_at_screen(x, y) {
-            if message_index == drag.message_index {
-                let next = Some(op_editor_core::chat::ChatTranscriptSelection {
-                    message_index,
-                    anchor: drag.anchor,
-                    focus,
-                });
-                if self.editor_state.chat.transcript_selection != next {
-                    self.editor_state.chat.transcript_selection = next;
-                    self.mark_dirty();
-                }
-            }
+        let hit = self.chat_transcript_text_offset_at_screen(x, y);
+        if input_flow::apply_chat_transcript_drag_focus(
+            &mut self.editor_state,
+            drag.message_index,
+            drag.anchor,
+            hit,
+        ) {
+            self.mark_dirty();
         }
         true
     }

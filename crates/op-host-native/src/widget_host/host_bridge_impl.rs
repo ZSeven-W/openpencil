@@ -2,6 +2,9 @@
 //! host-bridge traits (`host_surface_bridge`, `host_dispatch_bridge`,
 //! `host_panel_bridge`).
 
+#[path = "host_bridge_impl_w9.rs"]
+mod w9;
+
 use op_editor_core::host_drag_state::{AnchorDragTarget, PathAnchorDragState};
 use op_editor_core::ui_draft::LayerContextTarget;
 use op_editor_core::EditorState;

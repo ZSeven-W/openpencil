@@ -4,6 +4,7 @@
 
 use super::helpers::{TOOLBAR_INSET_X, TOOLBAR_INSET_Y};
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_picker_bridge::apply_variables_panel_resize_free;
 use op_editor_ui::widgets::variables_panel_geometry_flow as vars_geometry;
 use op_editor_ui::Rect;
 
@@ -39,9 +40,6 @@ impl WidgetHostNative {
         )
     }
 
-    /// Apply an in-flight resize drag: write the new size from the
-    /// cursor position (the panel is anchored top-left, so width /
-    /// height derive directly from the cursor minus the origin).
     pub(in crate::widget_host) fn apply_variables_panel_resize(
         &mut self,
         x: f32,
@@ -49,13 +47,17 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let Some(edge) = self.variables_resize else {
+        let rect = self.variables_panel_rect(viewport_w, viewport_h);
+        let Some(dirty) = apply_variables_panel_resize_free(
+            &mut self.editor_state,
+            self.variables_resize,
+            rect,
+            x,
+            y,
+        ) else {
             return false;
         };
-        let Some(rect) = self.variables_panel_rect(viewport_w, viewport_h) else {
-            return false;
-        };
-        if vars_geometry::resize_from_cursor(&mut self.editor_state, edge, rect, x, y) {
+        if dirty {
             self.mark_dirty();
         }
         true

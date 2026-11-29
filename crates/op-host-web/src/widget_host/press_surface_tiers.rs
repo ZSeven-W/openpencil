@@ -8,13 +8,9 @@
 //! (matches native order).
 
 use super::press_ctx::PressCtx;
-use super::{
-    ChatDragState, ChatInputSelectionDragState, ChatTextSelectionDragState, LayerDragState,
-    WidgetHost,
-};
+use super::{LayerDragState, WidgetHost};
 use op_editor_core::host_press_transitions as core_press;
-use op_editor_ui::widgets::chat_click_flow;
-use op_editor_ui::widgets::{AIChatHit, AIChatPlaceholder, LayerPanelHit, Toolbar, TOP_BAR_HEIGHT};
+use op_editor_ui::widgets::{AIChatPlaceholder, LayerPanelHit, Toolbar, TOP_BAR_HEIGHT};
 use op_editor_ui::Point2D;
 
 impl WidgetHost {
@@ -30,45 +26,33 @@ impl WidgetHost {
             let panel = AIChatPlaceholder::from_editor_at(&self.editor_state, self.now_ms)
                 .owned_by(self.chat_panel_owner);
             if let Some(hit) = panel.hit_test(chat_rect, Point2D::new(x, y)) {
-                if matches!(hit, AIChatHit::Resize(_)) {
-                    return Some(true);
+                use op_editor_ui::widgets::host_scene_home_flow::{
+                    route_chat_surface_press_with_drags, ChatPressFollowup,
+                };
+                match route_chat_surface_press_with_drags(
+                    &mut self.editor_state,
+                    hit,
+                    chat_rect,
+                    x,
+                    y,
+                    self.now_ms,
+                    false,
+                    &mut self.chat_input_selection_drag,
+                    &mut self.chat_text_selection_drag,
+                    &mut self.chat_drag,
+                ) {
+                    ChatPressFollowup::ConsumedClean | ChatPressFollowup::StartResize(_) => {
+                        return Some(true);
+                    }
+                    ChatPressFollowup::ConsumedDirty => {
+                        self.mark_dirty();
+                        return Some(true);
+                    }
+                    ChatPressFollowup::ForwardClick => {
+                        let _ = self.apply_click(x, y, viewport_width, viewport_height);
+                        return Some(true);
+                    }
                 }
-                if let AIChatHit::SelectInputText(anchor) = hit {
-                    self.chat_input_selection_drag = Some(ChatInputSelectionDragState { anchor });
-                    chat_click_flow::begin_chat_input_selection(
-                        &mut self.editor_state,
-                        anchor,
-                        self.now_ms,
-                    );
-                    self.mark_dirty();
-                    return Some(true);
-                }
-                if let AIChatHit::SelectTranscriptText(message_index, anchor) = hit {
-                    self.chat_text_selection_drag = Some(ChatTextSelectionDragState {
-                        message_index,
-                        anchor,
-                    });
-                    chat_click_flow::begin_chat_transcript_selection(
-                        &mut self.editor_state,
-                        message_index,
-                        anchor,
-                    );
-                    self.mark_dirty();
-                    return Some(true);
-                }
-                if matches!(hit, AIChatHit::DragHandle) {
-                    self.chat_drag = Some(ChatDragState {
-                        grab_dx: x - chat_rect.origin.x,
-                        grab_dy: y - chat_rect.origin.y,
-                        pos_x: chat_rect.origin.x,
-                        pos_y: chat_rect.origin.y,
-                    });
-                    self.editor_state.chat.focused = false;
-                    self.mark_dirty();
-                    return Some(true);
-                }
-                let _ = self.apply_click(x, y, viewport_width, viewport_height);
-                return Some(true);
             }
         }
         None

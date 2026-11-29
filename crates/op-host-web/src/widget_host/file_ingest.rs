@@ -72,34 +72,7 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        let collab_alloc = &mut self.collab_id_allocator;
-        let next_id = &mut self.next_node_id;
-        let pasted = op_editor_ui::widgets::file_ingest_flow::paste_figma_nodes_with(
-            &mut self.editor_state,
-            &nodes,
-            viewport_w,
-            viewport_h,
-            |node, taken| {
-                if let Some(allocator) = collab_alloc.as_mut() {
-                    op_editor_core::walkers::deep_clone_with_allocator(node, allocator, taken)
-                } else {
-                    Ok(op_editor_core::walkers::deep_clone_with_new_ids(
-                        node, next_id, taken,
-                    ))
-                }
-            },
-        );
-        match pasted {
-            Ok(true) => {
-                self.mark_dirty();
-                self.refresh_missing_fonts_after_document_change();
-                true
-            }
-            Ok(false) => false,
-            Err(error) => {
-                self.show_collab_id_error(error);
-                true
-            }
-        }
+        use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+        self.paste_figma_nodes_shared(&nodes, viewport_w, viewport_h)
     }
 }

@@ -10,7 +10,7 @@
 //! (`mark_dirty`, transcript-cache owner rotation, the daemon chat
 //! transport) stays here.
 
-use op_editor_ui::widgets::chat_click_flow::{self, ChatClickStep, ChatHostAction};
+use op_editor_ui::widgets::chat_click_flow::ChatHostAction;
 use op_editor_ui::widgets::press_flow::{self, LayerPanelClick};
 use op_editor_ui::widgets::{AIChatHit, AIChatPlaceholder};
 use op_editor_ui::Point2D;
@@ -121,46 +121,17 @@ impl WidgetHost {
         was_focused
     }
 
-    /// Platform tail for the shared chat-panel click dispatch.
     fn dispatch_chat_click(&mut self, hit: AIChatHit) -> bool {
-        match chat_click_flow::apply_chat_hit(&mut self.editor_state, hit, self.now_ms) {
-            // Drag handle / resize handles are press-drag only.
-            ChatClickStep::Unhandled => false,
-            ChatClickStep::Clean => true,
-            ChatClickStep::Dirty => {
-                self.mark_dirty();
-                true
-            }
-            ChatClickStep::BlankPress => {
-                self.blur_text_inputs_on_blank_press();
-                self.mark_dirty();
-                true
-            }
-            ChatClickStep::RotateChatOwner => {
-                // Rotate the transcript-cache owner synchronously so a
-                // pointer move before the next paint can't cross-pair the
-                // previous tab's geometry with this tab's messages.
-                self.force_rotate_chat_owner();
-                self.mark_dirty();
-                true
-            }
-            ChatClickStep::ModelPickerToggled { opening } => {
-                if opening {
-                    // Clear covered hover state synchronously with opening;
-                    // a repaint may happen before the next pointer event.
-                    self.clear_hover_below_chat_model_picker();
-                }
-                self.mark_dirty();
-                true
-            }
-            ChatClickStep::Host(ChatHostAction::Send) => {
+        use op_editor_ui::widgets::host_scene_home_flow::{ChatClickDispatch, HostInteractionExt};
+        let action = match self.dispatch_chat_click_preamble_shared(hit) {
+            ChatClickDispatch::Done(handled) => return handled,
+            ChatClickDispatch::HostAction(action) => action,
+        };
+        match action {
+            ChatHostAction::Send => {
                 if self.editor_state.chat.available_models.is_empty() {
                     return true;
                 }
-                // A send from the composer-only card starts a
-                // conversation, and a conversation lives in the rail's
-                // Agent tab — hand the user there so the reply is not
-                // streaming somewhere they cannot see.
                 if self.editor_state.editor_ui.chat_composer_only() {
                     self.editor_state.editor_ui.enter_chat_tab();
                 }
@@ -170,17 +141,11 @@ impl WidgetHost {
                 }
                 sent
             }
-            ChatClickStep::Host(ChatHostAction::ApplyDesignBlock {
+            ChatHostAction::ApplyDesignBlock {
                 message_index,
                 text,
-            }) => self.apply_chat_design_block(message_index, &text),
-            // Inert on web: the failed-subtask retry pipeline (spec
-            // retention + single-shot rerun) is desktop host machinery;
-            // the web design route streams straight to the browser with no
-            // ChatMessage to retain a spec on, so the transcript never
-            // paints the retry icon here. Unreachable until web grows its
-            // own retry session storage.
-            ChatClickStep::Host(ChatHostAction::RetrySubtask { .. }) => true,
+            } => self.apply_chat_design_block(message_index, &text),
+            ChatHostAction::RetrySubtask { .. } => true,
         }
     }
 

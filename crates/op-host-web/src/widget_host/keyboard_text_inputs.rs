@@ -3,89 +3,20 @@
 use super::WidgetHost;
 
 impl WidgetHost {
-    /// True iff a text-input surface owns the keyboard. Gates the
-    /// editor shortcuts so typing into a focused input never
-    /// duplicates / nudges / reorders nodes.
     pub(crate) fn input_active(&self) -> bool {
-        let ui = &self.editor_state.ui;
-        // Studio Home's composer owns the keyboard while Home is up.
-        self.editor_state.editor_ui.home.visible
-            || self.editor_state.editor_ui.comments.owns_keyboard()
-            || self.editor_state.editor_ui.collab_join_input_active()
-            || ui.layer_rename.is_some()
-            || ui.text_editing.is_some()
-            || ui.property_focus.is_some()
-            || self.editor_state.editor_ui.effect_param_focus.is_some()
-            || self.editor_state.editor_ui.variable_row_focus.is_some()
-            || self
-                .editor_state
-                .editor_ui
-                .variables_theme_rename_axis
-                .is_some()
-            || self
-                .editor_state
-                .editor_ui
-                .variables_variant_rename_value
-                .is_some()
-            // #20: the preset dropdown's save-as-name input owns the keyboard
-            // (native parity — without this a bare letter would switch tools
-            // instead of typing into the preset name).
-            || self.editor_state.editor_ui.preset_name_input_active()
-            || self.variables_search_active()
-            || self.editor_state.editor_ui.font_picker.open
-            || self.editor_state.editor_ui.image_panel.search_open
-            || self.editor_state.editor_ui.image_panel.generate_open
-            || (self.editor_state.editor_ui.agent_settings_open
-                && self.editor_state.editor_ui.agent_settings.focus.is_some())
-            || self.editor_state.editor_ui.icon_picker.open
-            || self.editor_state.editor_ui.prompt_center.open
-            // Desktop opens with search active; touch waits for an explicit
-            // field tap so the hidden DOM input cannot raise the software
-            // keyboard over the gallery on entry.
-            || self.editor_state.editor_ui.scene_template_center.input_active()
-            || self.editor_state.editor_ui.chat_model_picker.open
-            || self.editor_state.editor_ui.component_browser_open
-            || self.editor_state.chat.focused
-            || self.git_commit_focus_active()
-            || self.git_remote_focus_active()
-            || self.git_https_focus_active()
-            || self.git_branch_create_focus_active()
-            || self.git_author_focus_active()
-            || self.git_clone_input_active()
+        op_editor_ui::widgets::host_keyboard_flow::editor_input_active_shared(
+            &self.editor_state,
+            self.variables_search_active(),
+        )
     }
 
-    /// Visible non-chat input ownership for clipboard routing. This mirrors
-    /// native: stale chat focus must not win over a modal, picker, or image
-    /// popover layered above it.
     pub(crate) fn non_chat_input_owns_keyboard(&self) -> bool {
-        let editor_ui = &self.editor_state.editor_ui;
-        if editor_ui.collab_join_input_active()
-            || editor_ui.comments.owns_keyboard()
-            || editor_ui.font_picker.open
-            || editor_ui.image_panel.search_open
-            || editor_ui.image_panel.generate_open
-            || self.variables_search_active()
-            || editor_ui.preset_name_input_active()
-            || editor_ui.icon_picker.open
-            || editor_ui.prompt_center.open
-            || editor_ui.scene_template_center.input_active()
-            || editor_ui.component_browser_open
-            || self.git_commit_focus_active()
-            || self.git_remote_focus_active()
-            || self.git_https_focus_active()
-            || self.git_branch_create_focus_active()
-            || self.git_author_focus_active()
-            || self.git_clone_input_active()
-        {
-            return true;
-        }
-        if self.editor_state.chat.focused {
-            self.editor_state
-                .active_text_input()
-                .is_some_and(|active| !std::ptr::eq(active, &self.editor_state.chat.input))
-        } else {
-            self.input_active()
-        }
+        op_editor_ui::widgets::host_keyboard_flow::non_chat_input_owns_keyboard_shared(
+            &self.editor_state,
+            false,
+            false,
+            self.variables_search_active(),
+        )
     }
 
     pub(in crate::widget_host) fn git_commit_focus_active(&self) -> bool {

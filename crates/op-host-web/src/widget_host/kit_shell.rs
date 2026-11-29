@@ -3,12 +3,120 @@
 
 use super::WidgetHost;
 use op_editor_ui::kit_panels::{
-    EditorKitHostMount, KitModifiers, KitMouseButton, KitPanelResult, KitShellCommandAction,
-    KitShellIntent, KitShellSurface, PaintBridgeOutput,
+    EditorKitHostMount, EditorShellMode, KitModifiers, KitMouseButton, KitPanelResult,
+    KitShellCommandAction, KitShellIntent, KitShellSurface, PaintBridgeOutput,
 };
 use op_editor_ui::{Point2D, Rect, RenderBackend};
 
 impl WidgetHost {
+    /// Current web shell routing mode (`ClassicFallback` by default, opt-in `KitPrimary`).
+    pub fn shell_mode(&self) -> EditorShellMode {
+        self.shell_mode
+    }
+
+    /// Switch the web host between `ClassicFallback` and `KitPrimary`.
+    pub fn set_shell_mode(&mut self, mode: EditorShellMode) {
+        self.shell_mode = mode;
+        self.mark_dirty();
+    }
+
+    /// Select the active [`KitShellSurface`] rendered in `KitPrimary` mode.
+    pub fn set_web_kit_shell_surface(&mut self, surface: KitShellSurface) -> KitPanelResult<()> {
+        self.web_kit_shell()?.set_surface(surface);
+        self.mark_dirty();
+        Ok(())
+    }
+
+    pub(in crate::widget_host) fn try_paint_web_kit_primary(
+        &mut self,
+        backend: &mut dyn RenderBackend,
+        viewport_w: f32,
+        viewport_h: f32,
+    ) -> bool {
+        if !self.shell_mode.is_kit_primary() {
+            return false;
+        }
+        let viewport = Rect::xywh(0.0, 0.0, viewport_w.max(1.0), viewport_h.max(1.0));
+        self.web_kit_shell()
+            .and_then(|mounted| mounted.paint_into(backend, viewport))
+            .is_ok()
+    }
+
+    pub(in crate::widget_host) fn try_press_web_kit_primary(
+        &mut self,
+        x: f32,
+        y: f32,
+        viewport_w: f32,
+        viewport_h: f32,
+    ) -> Option<bool> {
+        if !self.shell_mode.is_kit_primary() {
+            return None;
+        }
+        let viewport = Rect::xywh(0.0, 0.0, viewport_w.max(1.0), viewport_h.max(1.0));
+        let _ = self.layout_web_kit_shell(viewport, 1.0);
+        let mods = self.web_kit_modifiers();
+        let consumed = self
+            .kit_shell
+            .as_mut()
+            .map(|m| {
+                m.dispatch_pointer_down(
+                    Point2D::new(x, y),
+                    KitMouseButton::Left,
+                    mods,
+                    1,
+                    &mut self.editor_state,
+                )
+            })
+            .unwrap_or(false);
+        if consumed {
+            self.mark_dirty();
+        }
+        Some(consumed)
+    }
+
+    pub(in crate::widget_host) fn try_release_web_kit_primary(&mut self) -> Option<bool> {
+        if !self.shell_mode.is_kit_primary() {
+            return None;
+        }
+        if self.web_kit_shell().is_err() {
+            return Some(false);
+        }
+        let mods = self.web_kit_modifiers();
+        let consumed = self
+            .kit_shell
+            .as_mut()
+            .expect("web kit_shell mounted")
+            .dispatch_pointer_up_at_last(KitMouseButton::Left, mods, &mut self.editor_state);
+        if consumed {
+            self.mark_dirty();
+        }
+        Some(consumed)
+    }
+
+    pub(in crate::widget_host) fn try_a11y_web_kit_primary(
+        &mut self,
+        viewport_w: f32,
+        viewport_h: f32,
+    ) -> Option<accesskit::TreeUpdate> {
+        if !self.shell_mode.is_kit_primary() {
+            return None;
+        }
+        let viewport = Rect::xywh(0.0, 0.0, viewport_w.max(1.0), viewport_h.max(1.0));
+        let _ = self.layout_web_kit_shell(viewport, 1.0);
+        self.web_kit_accessibility_tree().ok()
+    }
+
+    fn web_kit_modifiers(&self) -> KitModifiers {
+        let mut m = KitModifiers::empty();
+        if self.shift_held {
+            m |= KitModifiers::SHIFT;
+        }
+        if self.alt_held {
+            m |= KitModifiers::ALT;
+        }
+        m
+    }
+
     /// Mount (if needed) and synchronize the web host's [`EditorKitHostMount`]
     /// with the live `EditorState` theme mode and density.
     #[allow(dead_code)]

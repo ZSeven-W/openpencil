@@ -5,6 +5,7 @@
 //! The `style-guides/` subtree is excluded here — those files are not
 //! phase skills; they are loaded separately by [`crate::style_guide`].
 
+use std::path::Path;
 use std::sync::OnceLock;
 
 use include_dir::Dir;
@@ -48,13 +49,49 @@ fn collect(dir: &Dir, out: &mut Vec<SkillEntry>) {
     }
 }
 
+/// Recursively collect skill entries from an on-disk directory (e.g. extracted
+/// HarmonyOS HAP `rawfile/ai_skills/`), skipping the `style-guides` subtree.
+fn collect_from_fs(dir: &Path, out: &mut Vec<SkillEntry>) {
+    let Ok(read_dir) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = read_dir.filter_map(|e| e.ok()).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let path = entry.path();
+        if path.is_dir() {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name == "style-guides" {
+                continue;
+            }
+            collect_from_fs(&path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("md") {
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                if let Some((meta, content)) = parse_skill_frontmatter(&text) {
+                    out.push(SkillEntry { meta, content });
+                }
+            }
+        }
+    }
+}
+
+/// Load skill entries directly from an on-disk skills root directory.
+#[cfg(test)]
+pub(crate) fn load_skills_from_dir(dir: &Path) -> Vec<SkillEntry> {
+    let mut out = Vec::new();
+    collect_from_fs(dir, &mut out);
+    out
+}
+
 fn build_registry() -> Vec<SkillEntry> {
     let mut out = Vec::new();
-    // A slim build embeds no phase corpus: the registry is honestly
-    // empty rather than panicking, because its consumers (prompt
-    // composition) never run in that build.
+    // A slim or OHOS externalized build embeds no phase corpus: fall back to
+    // the runtime skills directory configured by the mobile host, or stay
+    // honestly empty if unconfigured.
     if let Some(dir) = crate::phase_corpus_dir() {
         collect(dir, &mut out);
+    } else if let Some(fs_dir) = crate::configured_skills_dir() {
+        collect_from_fs(fs_dir, &mut out);
     }
     out
 }
@@ -99,6 +136,22 @@ mod tests {
             assert!(!e.meta.name.is_empty());
             assert!(!e.meta.phase.is_empty());
         }
+    }
+
+    #[test]
+    fn fs_loader_matches_embedded_skill_corpus() {
+        let skills_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("skills");
+        let fs_entries = load_skills_from_dir(&skills_root);
+        let embedded = get_skill_registry();
+        assert_eq!(
+            fs_entries.len(),
+            embedded.len(),
+            "on-disk skills loader must load the exact same skill count as embedded corpus"
+        );
+        assert!(
+            fs_entries.iter().any(|e| e.meta.name == "jian-components"),
+            "jian-components skill must load from disk"
+        );
     }
 
     #[test]

@@ -7,8 +7,7 @@
 //! because the Git panel paints above the rail.
 
 use super::press_ctx::PressCtx;
-use super::{CodeSelectionDragState, WidgetHostNative};
-use op_editor_core::codegen::CodeSelection;
+use super::WidgetHostNative;
 use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::press_flow;
 use op_editor_ui::widgets::PropertyPanel;
@@ -237,71 +236,22 @@ impl WidgetHostNative {
             PropertyPanel::for_selection_with_scene(&self.editor_state, &self.layout_scene)
                 .filter(|_| !in_git_panel)
         {
+            use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
             let property_rect = self.property_rect(viewport_width, viewport_height);
             if let Some(anchor) = self.code_text_offset_at_screen(x, y) {
                 self.commit_property_focus_if_any();
-                self.editor_state.codegen.code_selection = Some(CodeSelection {
-                    anchor,
-                    focus: anchor,
-                });
-                self.code_selection_drag = Some(CodeSelectionDragState { anchor });
-                self.editor_state.chat.transcript_selection = None;
-                self.editor_state.codegen.framework_hover = None;
-                self.editor_state.codegen.action_hover = None;
-                self.editor_state.chat.focused = false;
-                self.mark_dirty();
+                self.begin_code_selection_press_shared(anchor);
                 return Some(true);
             }
             // Button / checkbox click first (flex modes + size flags).
             let point = Point2D::new(x, y);
             if let Some(action) = panel.hit_test_action(property_rect, point) {
-                self.editor_state.editor_ui.pressed_button =
-                    if let op_editor_ui::widgets::PropertyPanelAction::Codegen(codegen_action) =
-                        action
-                    {
-                        op_editor_ui::widgets::property_panel_code::codegen_hover_for_action(
-                            codegen_action,
-                        )
-                        .map(op_editor_core::ButtonPressTarget::Codegen)
-                    } else {
-                        panel
-                            .action_hover_index(property_rect, point)
-                            .map(op_editor_core::ButtonPressTarget::PropertyPanel)
-                    };
-                self.commit_property_focus_if_any();
-                if let op_editor_ui::widgets::PropertyPanelAction::OpenColorPicker(target) = action
-                {
-                    let _ = self
-                        .editor_state
-                        .open_color_picker(super::press_helpers::color_target(target), y);
-                    self.mark_dirty();
-                } else if let op_editor_ui::widgets::PropertyPanelAction::OpenFillColorPicker(
-                    index,
-                ) = action
-                {
-                    // Non-primary fill swatch — bind the picker to this
-                    // fill so HSV writes back to `fills[index]`.
-                    self.editor_state.editor_ui.close_color_variable_picker();
-                    let _ = self.editor_state.open_color_picker_for_fill(
-                        op_editor_core::ui_draft::ColorTarget::Fill,
-                        index,
-                        y,
-                    );
-                    self.mark_dirty();
-                } else if let op_editor_ui::widgets::PropertyPanelAction::OpenEffectColorPicker(
-                    index,
-                ) = action
-                {
-                    // Anchor the picker at the clicked swatch so it
-                    // pops next to the row, not at the panel top.
-                    let _ = self.editor_state.open_color_picker(
-                        op_editor_core::ui_draft::ColorTarget::EffectColor(index),
-                        y,
-                    );
-                    self.mark_dirty();
-                } else {
-                    self.apply_property_action(action);
-                }
+                self.dispatch_property_panel_action_press_shared(
+                    &panel,
+                    property_rect,
+                    point,
+                    action,
+                );
                 return Some(true);
             }
             if let Some(focus) = panel.hit_test(property_rect, Point2D::new(x, y)) {

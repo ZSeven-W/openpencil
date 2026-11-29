@@ -82,23 +82,8 @@ impl WidgetHost {
         // Property dropdowns are handled by the overlay dispatcher before the
         // base right-rail hover pass. Cache the construction attempt (including
         // a `None` result) so this cursor event never rebuilds the same panel.
-        let property_dropdown_open = self.editor_state.editor_ui.fill_type_picker.open
-            || self.editor_state.editor_ui.effect_add_picker_open
-            || self.editor_state.editor_ui.export_scale_picker_open
-            || self.editor_state.editor_ui.export_format_picker_open
-            || self.editor_state.editor_ui.interaction_menu_open
-            || self.editor_state.editor_ui.padding_mode_popover_open
-            || self.editor_state.editor_ui.stroke_mode_popover_open
-            || self.editor_state.editor_ui.font_weight_picker_open
-            || self.editor_state.editor_ui.font_picker.open
-            || self
-                .editor_state
-                .editor_ui
-                .property_color_variable_picker_open
-                .is_some()
-            || self.editor_state.editor_ui.image_fill_popover_open
-            || self.editor_state.editor_ui.image_panel.search_open
-            || self.editor_state.editor_ui.image_panel.generate_open;
+        let property_dropdown_open =
+            op_editor_ui::widgets::host_input_flow::any_property_popover_open(&self.editor_state);
         let mut property_panel_probe =
             property_dropdown_open.then(|| PropertyPanel::for_selection(&self.editor_state));
         // Floating-overlay drags + hovers (colour picker, Design-MD /

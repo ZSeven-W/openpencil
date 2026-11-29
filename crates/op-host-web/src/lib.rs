@@ -25,6 +25,8 @@ mod ime_input;
 mod listener;
 #[cfg(feature = "web")]
 mod widget_host;
+#[cfg(feature = "web")]
+pub use widget_host::WidgetHost;
 // Backend-agnostic seam driving `ShellInner` from chat / live-sync / codegen / file-IO.
 #[cfg(feature = "web")]
 mod agent_indicator_sync;

@@ -122,6 +122,7 @@ wgpu-backend = [
   "dep:jian-gpu",
   "dep:jian-render",
   "dep:jian-text",
+  "jian-text?/wasm-intl-segmenter",
   "dep:jian-a11y",
   "dep:jian-widgets",
   "dep:wasm-bindgen-futures",

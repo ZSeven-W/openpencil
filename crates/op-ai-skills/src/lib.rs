@@ -233,13 +233,18 @@ verifies the design is complete and visually polished.";
 fn design_agent_template() -> &'static str {
     static TEMPLATE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     TEMPLATE.get_or_init(|| {
-        let template = phase_corpus_dir()
+        let embedded = phase_corpus_dir()
             .and_then(|dir| dir.get_file("phases/agent/design-agent.md"))
             .and_then(|f| f.contents_utf8())
-            .expect(
-                "skills/phases/agent/design-agent.md must be embedded in the op-ai-skills corpus \
-                 (a slim-corpus build must never reach the design-agent template)",
-            );
+            .map(str::to_owned);
+        let from_fs = || {
+            configured_skills_dir()
+                .map(|root| root.join("phases/agent/design-agent.md"))
+                .and_then(|path| std::fs::read_to_string(path).ok())
+        };
+        let Some(template) = embedded.or_else(from_fs) else {
+            return String::new();
+        };
         for placeholder in [
             JIAN_COMPONENTS_PLACEHOLDER,
             TOOL_SELECT_PLACEHOLDER,
@@ -252,8 +257,9 @@ fn design_agent_template() -> &'static str {
             );
         }
         let widgets = get_skill_by_name("jian-components")
-            .expect("jian-components must be registered for the design-agent prompt");
-        template.replace(JIAN_COMPONENTS_PLACEHOLDER, widgets.content.trim())
+            .map(|skill| skill.content.trim())
+            .unwrap_or("");
+        template.replace(JIAN_COMPONENTS_PLACEHOLDER, widgets)
     })
 }
 
@@ -361,15 +367,43 @@ pub fn design_agent_system_prompt_with_skills_for(
     prompt
 }
 
+static RUNTIME_SKILLS_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Configure an external on-disk skills directory (e.g. extracted HarmonyOS HAP
+/// `rawfile/ai_skills/`) used when compile-time corpus embedding is omitted.
+/// Must be called before first skill registry access; subsequent calls are ignored.
+pub fn configure_skills_dir(dir: std::path::PathBuf) {
+    let _ = RUNTIME_SKILLS_DIR.set(dir);
+}
+
+/// Configured runtime skills root directory, if set via [`configure_skills_dir`].
+pub fn configured_skills_dir() -> Option<&'static std::path::Path> {
+    if let Some(dir) = RUNTIME_SKILLS_DIR.get() {
+        return Some(dir.as_path());
+    }
+    #[cfg(all(test, not(feature = "embedded-skills")))]
+    {
+        Some(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/skills"
+        )))
+    }
+    #[cfg(not(all(test, not(feature = "embedded-skills"))))]
+    None
+}
+
 /// The embedded `skills/` corpus — domain / knowledge / phase skill
 /// markdown plus the `style-guides/` subtree. Parsed into the skill
 /// registry on first access (see [`loader`]).
-// The slim gate is feature AND target: cargo feature unification opens
-// the feature for every crate in a workspace build that includes
-// op-host-web, and without the target gate that build would strip the
-// corpus out from under the desktop and daemon. Only an actual wasm32
-// compilation slims.
-#[cfg(not(all(feature = "slim-corpus", target_arch = "wasm32")))]
+// The slim / OHOS gates are feature AND target: cargo feature unification opens
+// features for every crate in a workspace build, so target-gating guarantees
+// desktop and daemon builds always retain the full embedded corpus while wasm32
+// slims and HarmonyOS loads from HAP `rawfile/ai_skills/`.
+#[cfg(all(
+    feature = "embedded-skills",
+    not(target_env = "ohos"),
+    not(all(feature = "slim-corpus", target_arch = "wasm32"))
+))]
 pub static SKILLS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/skills");
 
 /// slim-corpus: only the style-guides subtree is embedded. Everything
@@ -381,7 +415,11 @@ pub static STYLE_GUIDES_ONLY: Dir<'static> =
 
 /// The style-guides subtree, wherever this build embedded it.
 pub fn style_guides_dir() -> Option<&'static Dir<'static>> {
-    #[cfg(not(all(feature = "slim-corpus", target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "embedded-skills",
+        not(target_env = "ohos"),
+        not(all(feature = "slim-corpus", target_arch = "wasm32"))
+    ))]
     {
         SKILLS.get_dir("style-guides")
     }
@@ -389,17 +427,35 @@ pub fn style_guides_dir() -> Option<&'static Dir<'static>> {
     {
         Some(&STYLE_GUIDES_ONLY)
     }
+    #[cfg(not(any(
+        all(
+            feature = "embedded-skills",
+            not(target_env = "ohos"),
+            not(all(feature = "slim-corpus", target_arch = "wasm32"))
+        ),
+        all(feature = "slim-corpus", target_arch = "wasm32")
+    )))]
+    {
+        None
+    }
 }
 
-/// The phase/domain/knowledge corpus root, absent on a slim build — the
-/// browser never composes prompts, so callers must treat `None` as "not
-/// this build's job", never as an error.
+/// The phase/domain/knowledge corpus root, absent on a slim or OHOS externalized
+/// build — callers fall back to [`configured_skills_dir`] when `None`.
 pub fn phase_corpus_dir() -> Option<&'static Dir<'static>> {
-    #[cfg(not(all(feature = "slim-corpus", target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "embedded-skills",
+        not(target_env = "ohos"),
+        not(all(feature = "slim-corpus", target_arch = "wasm32"))
+    ))]
     {
         Some(&SKILLS)
     }
-    #[cfg(all(feature = "slim-corpus", target_arch = "wasm32"))]
+    #[cfg(not(all(
+        feature = "embedded-skills",
+        not(target_env = "ohos"),
+        not(all(feature = "slim-corpus", target_arch = "wasm32"))
+    )))]
     {
         None
     }
