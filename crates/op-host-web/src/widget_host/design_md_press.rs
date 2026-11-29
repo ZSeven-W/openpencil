@@ -5,6 +5,7 @@
 //! [`WidgetHost::dispatch_design_md_press`] first so a click on its
 //! rect is the panel's before any lower layer can claim it.
 
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{DesignMdHit, DesignMdPanel};
 use op_editor_ui::Point2D;
 

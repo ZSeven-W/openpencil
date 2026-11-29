@@ -13,6 +13,7 @@ use super::{
 };
 use op_editor_core::host_press_transitions as core_press;
 use op_editor_ui::widgets::chat_click_flow;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::{AIChatHit, AIChatPlaceholder, Toolbar};
 use op_editor_ui::Point2D;
 

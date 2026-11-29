@@ -8,68 +8,22 @@
 //! `canvas_region` / `*_rect` helpers paint uses, so the a11y tree and
 //! the painted frame never drift.
 
-use super::helpers::{TOOLBAR_INSET_X, TOOLBAR_INSET_Y};
 use super::WidgetHostNative;
-use op_editor_ui::accessibility_regions::{self as a11y_regions, RegionPlacement};
+use op_editor_ui::widgets::host_panel_bridge::A11yHostExt;
 
 impl WidgetHostNative {
-    /// Assemble the accessibility tree for the current editor frame.
-    ///
-    /// Hosts call this on the same cadence they paint (initial publish +
-    /// every dirty frame); the assembler suppresses no-op events on the
-    /// adapter side.
-    ///
-    /// Takes `&mut self` because the canvas region reads the
-    /// layout-resolved scene, which `refresh_layout_scene` lazily rebuilds
-    /// when the editor state is dirty — same contract as `paint`.
+    /// Assemble the accessibility tree (including Layer-3 Canvas `SceneNode`s).
     pub fn accessibility_tree_update(
         &mut self,
         viewport_width: f32,
         viewport_height: f32,
     ) -> accesskit::TreeUpdate {
-        // Keep the canvas scene in sync with editor state (cheap no-op
-        // when not dirty) so the CanvasViewport widget is consistent
-        // with what paint draws.
-        self.refresh_layout_scene();
-
-        let (canvas_left, _canvas_y, canvas_w, canvas_h) =
-            self.canvas_region(viewport_width, viewport_height);
-        let placement = RegionPlacement {
-            viewport_width,
-            viewport_height,
-            canvas_left,
-            canvas_width: canvas_w,
-            canvas_height: canvas_h,
-            ai_chat_rect: self.ai_chat_rect(viewport_width, viewport_height),
-            status_bar_rect: self.status_bar_rect(viewport_width, viewport_height),
-            toolbar_inset_x: TOOLBAR_INSET_X,
-            toolbar_inset_y: TOOLBAR_INSET_Y,
-        };
-        let layer_panel = self.layer_panel();
-        a11y_regions::editor_tree_update(
-            &self.editor_state,
-            &self.layout_scene,
-            &layer_panel,
-            self.now_ms,
-            placement,
-        )
+        self.host_accessibility_tree_update(viewport_width, viewport_height)
     }
 
-    /// Route an accesskit action targeting a known editor region back
-    /// into host state. Returns `true` when the action changed state (so
-    /// the runner repaints + re-publishes the tree).
-    ///
-    /// `target` is the raw `accesskit::NodeId.0` (== `WidgetId.0`), and
-    /// `is_focus` distinguishes a `Focus` request from a `Click` /
-    /// `Default` activation.
+    /// Route an accesskit action targeting an editor region or Layer-3 canvas node.
     pub fn apply_a11y_action(&mut self, target: u64, is_focus: bool) -> bool {
-        if a11y_regions::apply_region_action(&mut self.editor_state, target, is_focus, self.now_ms)
-        {
-            self.mark_editor_state_dirty();
-            true
-        } else {
-            false
-        }
+        self.host_apply_a11y_action(target, is_focus)
     }
 }
 
@@ -154,5 +108,36 @@ mod tests {
             !ids.contains(&node_id(WidgetId::new(1000))),
             "layer panel hidden"
         );
+    }
+
+    #[test]
+    fn layer3_canvas_scene_nodes_project_under_canvas_and_select_on_a11y_action() {
+        let mut h = WidgetHostNative::new();
+        h.editor_state = op_editor_core::EditorState::sample();
+        h.mark_editor_state_dirty();
+
+        let update = h.accessibility_tree_update(1280.0, 800.0);
+        let canvas_id = node_id(WidgetId::new(CANVAS_WIDGET_ID));
+        let (_, canvas_node) = update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == canvas_id)
+            .expect("canvas region present");
+        assert!(
+            !canvas_node.children().is_empty(),
+            "Layer-3 canvas SceneNodes must be children of CanvasViewport"
+        );
+        let first_child = canvas_node.children()[0];
+        assert!(op_editor_ui::accessibility_canvas::is_canvas_scene_node_id(
+            first_child.0
+        ));
+        assert!(
+            update.nodes.iter().any(|(id, _)| *id == first_child),
+            "projected canvas child must exist in update.nodes"
+        );
+
+        // Activating the projected Layer-3 canvas node selects it in EditorState.
+        assert!(h.apply_a11y_action(first_child.0, false));
+        assert!(h.editor_state.selection.anchor.is_real());
     }
 }

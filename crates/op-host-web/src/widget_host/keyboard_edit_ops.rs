@@ -6,6 +6,8 @@ use super::WidgetHost;
 use op_editor_core::figma_import_state::ImportSource;
 use op_editor_core::host_keyboard_transitions as shared;
 use op_editor_core::host_preset_name_draft as preset_name;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 
 impl WidgetHost {
     /// Copy `text` for the current surface. The VS Code embed relays the

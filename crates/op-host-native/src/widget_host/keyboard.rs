@@ -9,6 +9,8 @@
 use super::WidgetHostNative;
 use op_editor_core::host_keyboard_transitions as shared;
 use op_editor_core::host_preset_name_draft as preset_name;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 impl WidgetHostNative {
     /// Typed-char router: settings → rename → text-edit → variable

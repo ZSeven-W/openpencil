@@ -15,6 +15,9 @@ use super::{CreateDragState, DragState, HandleDragState, RotateDragState, Widget
 use op_editor_core::host_press_transitions as core_press;
 use op_editor_core::pen_node_ext::PenNodeExt;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
+use op_editor_ui::widgets::host_dispatch_bridge::PenHostExt;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::widgets::{rotation_corner_at_point, selection_handle_at_point, CanvasViewport};
 use op_editor_ui::{Point2D, Rect};
 

@@ -17,6 +17,7 @@ use op_editor_ui::widgets::ai_chat_model_picker::{
 use op_editor_ui::widgets::home_surface::{
     home_model_picker_rects, max_scroll_for_mode, model_chip_label, model_chip_width,
 };
+use op_editor_ui::widgets::host_panel_bridge::OverlayTiersHostExt;
 use op_editor_ui::widgets::{HomeSurface, PaintCx, HOME_TOPBAR_H};
 use op_editor_ui::{Point2D, Rect, RenderBackend};
 

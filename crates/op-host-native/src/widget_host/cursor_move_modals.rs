@@ -6,6 +6,7 @@
 
 use super::WidgetHostNative;
 use op_editor_ui::widgets::cursor_hover_flow as hover_flow;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::Point2D;
 
 impl WidgetHostNative {

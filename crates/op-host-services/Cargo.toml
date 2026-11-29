@@ -96,6 +96,9 @@ base64 = "0.22"
 getrandom = "0.3"
 hmac = "0.12"
 sha2 = "0.10"
+skrifa = "0.42"
+subsetter = { version = "0.2.6", features = ["variable-fonts"] }
+thiserror = { workspace = true }
 tracing = { workspace = true }
 signal-hook = "0.3"
 

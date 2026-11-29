@@ -35,6 +35,9 @@ pub mod tree;
 // `op_editor_core::EditorState`).
 pub(crate) mod font_picker_cache;
 pub mod home_surface;
+pub mod host_dispatch_bridge;
+pub mod host_panel_bridge;
+pub mod host_surface_bridge;
 pub mod layer_context_menu;
 pub mod layer_panel;
 pub(crate) mod layer_panel_cache;

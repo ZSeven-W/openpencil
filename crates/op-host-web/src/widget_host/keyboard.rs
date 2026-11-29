@@ -10,6 +10,9 @@
 use super::WidgetHost;
 use op_editor_core::host_keyboard_transitions as shared;
 use op_editor_core::host_preset_name_draft as preset_name;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 
 impl WidgetHost {
     /// Push a typed character into the focused chat / settings input.

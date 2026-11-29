@@ -6,6 +6,8 @@ use super::WidgetHost;
 use jian_ops_schema::variable::{VariableKind, VariableScalar, VariableValue};
 use op_editor_core::editor_ui_state::VariableRowFocus;
 use op_editor_core::{own_bounds, ButtonPressTarget, NodeId, PropertyFocus, VariablesPanelButton};
+use op_editor_ui::widgets::host_dispatch_bridge::VariablesHostExt;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::variables_panel::{
     VariablesPanel, VariablesPanelHit, VariablesResizeEdge,
 };

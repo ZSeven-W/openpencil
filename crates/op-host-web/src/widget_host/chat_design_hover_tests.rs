@@ -1,6 +1,7 @@
 use super::WidgetHost;
 use op_editor_core::chat::{AgentProvider, ModelEntry};
 use op_editor_core::{EditorState, NodeId, PathAnchorMenuState, Tool};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{AIChatPlaceholder, AlignToolbar, TOP_BAR_HEIGHT};
 use op_editor_ui::{Point2D, Rect};
 

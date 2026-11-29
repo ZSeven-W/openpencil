@@ -1,5 +1,6 @@
 use super::image_panel_selection::ImageInputSelectionDragState;
 use super::WidgetHost;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::property_panel_image_assets::ImagePopoverInputKind;
 use op_editor_ui::{Color, Point2D, Rect, RenderBackend, TextLayout};
 

@@ -12,6 +12,7 @@ use op_editor_core::scene_template_catalog::TemplateScene;
 use op_editor_core::{
     AccountState, EditorState, Locale, PreviewDeviceKind, PropertyFocus, ThemeMode,
 };
+use op_editor_ui::widgets::host_surface_bridge::SlideshowHostExt;
 use op_editor_ui::widgets::SlideshowToolbar;
 use op_editor_ui::Point2D;
 use std::sync::{LazyLock, Mutex, MutexGuard};

@@ -35,6 +35,8 @@
 pub mod action;
 #[cfg(feature = "wgpu-backend")]
 pub mod ohos_a11y;
+#[cfg(all(target_os = "linux", target_env = "ohos", feature = "wgpu-backend"))]
+pub mod ohos_a11y_ndk;
 
 #[cfg(all(target_os = "linux", target_env = "ohos"))]
 pub mod bindings;
@@ -470,6 +472,7 @@ mod contract_tests {
             include_str!("callbacks.rs"),
             include_str!("hilog.rs"),
             include_str!("module.rs"),
+            include_str!("ohos_a11y_ndk.rs"),
             include_str!("window.rs"),
             include_str!("xcomponent.rs"),
         ] {
@@ -477,6 +480,29 @@ mod contract_tests {
                 source.contains("#![cfg(all(target_os = \"linux\", target_env = \"ohos\""),
                 "every OHOS module needs its own inner cfg gate"
             );
+        }
+    }
+
+    #[test]
+    fn ohos_ndk_a11y_provider_and_c_header_contracts_are_wired() {
+        const NDK_A11Y: &str = include_str!("ohos_a11y_ndk.rs");
+        for symbol in [
+            "OH_NativeXComponent_GetNativeAccessibilityProvider",
+            "OH_ArkUI_AccessibilityProviderRegisterCallback",
+            "OH_ArkUI_SendAccessibilityAsyncEvent",
+            "OH_ArkUI_AddAndGetAccessibilityElementInfo",
+        ] {
+            assert!(
+                NDK_A11Y.contains(symbol),
+                "ohos_a11y_ndk.rs missing required libace_ndk symbol `{symbol}`"
+            );
+        }
+        for decl in [
+            "OpStatus op_a11y_tree_snapshot_json(",
+            "OpStatus op_a11y_hit_test(",
+            "OpStatus op_a11y_perform_action(",
+        ] {
+            assert!(HEADER.contains(decl), "op_engine.h missing `{decl}`");
         }
     }
 

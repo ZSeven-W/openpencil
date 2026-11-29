@@ -11,6 +11,7 @@
 use super::helpers::GIT_PANEL_CARET_GAP;
 use super::WidgetHostNative;
 use op_editor_ui::widgets::host_overlay_geometry as overlay_geometry;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{
     AIChatPlaceholder, AlignToolbar, GitPanel, GitPanelHit, TopBar, GIT_PANEL_INSET, TOP_BAR_HEIGHT,
 };
@@ -202,107 +203,10 @@ impl WidgetHostNative {
             .is_some_and(|card| (card).contains(Point2D::new(x, y)))
     }
 
-    /// Floating Component-Browser panel rect — `None` when closed.
-    /// Same centred-on-open + clamped placement as the Design-MD panel.
-    pub(in crate::widget_host) fn component_browser_panel_rect(
-        &self,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> Option<Rect> {
-        overlay_geometry::component_browser_panel_rect(&self.editor_state, viewport_w, viewport_h)
-    }
-
-    /// Floating Prompt Center rect — `None` when closed.
-    pub(in crate::widget_host) fn prompt_center_panel_rect(
-        &self,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> Option<Rect> {
-        overlay_geometry::prompt_center_panel_rect(&self.editor_state, viewport_w, viewport_h)
-    }
-
-    /// Asset Center gallery rect — `None` when closed.
-    pub(in crate::widget_host) fn scene_template_panel_rect(
-        &self,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> Option<Rect> {
-        overlay_geometry::scene_template_panel_rect(&self.editor_state, viewport_w, viewport_h)
-    }
-
-    /// The gallery's dimming layer — `None` when closed.
-    pub(in crate::widget_host) fn scene_template_scrim_rect(
-        &self,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> Option<Rect> {
-        overlay_geometry::scene_template_scrim_rect(&self.editor_state, viewport_w, viewport_h)
-    }
-
-    /// Floating Icon-picker panel rect — `None` when closed.
-    /// The TS picker is a dialog; native centers a compact searchable
-    /// panel because the built-in Rust catalog is local and finite.
-    pub(in crate::widget_host) fn icon_picker_panel_rect(
-        &self,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> Option<Rect> {
-        overlay_geometry::icon_picker_panel_rect(&self.editor_state, viewport_w, viewport_h)
-    }
-
-    /// The post-import HTML diagnostics card — `None` while it is
-    /// dismissed or the last import degraded nothing. The whole card
-    /// counts, not just the scrollable rows viewport: the header is
-    /// opaque chrome and a wheel / press over it must not reach the
-    /// canvas underneath.
-    #[cfg(test)]
-    pub(in crate::widget_host) fn html_import_diagnostics_rect(
-        &self,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> Option<Rect> {
-        op_editor_ui::widgets::html_import_diagnostics_flow::panel_rect(
-            &self.editor_state,
-            viewport_w,
-            viewport_h,
-        )
-    }
-
-    /// Whether `point` is inside ANY top-most floating panel
-    /// (Design-MD or Component-Browser). Used by the input gates so
-    /// wheel / pan / right-press / hover side-effects do not leak to
-    /// the canvas / lower layers beneath the panel.
-    ///
-    /// The HTML-import diagnostics card joins them: it is non-modal
-    /// (an outside press still reaches the canvas) but it is opaque, so
-    /// input landing ON it belongs to it. `over_floating_overlay` ORs
-    /// this in, which is also what keeps `text_edit_press_offset` from
-    /// placing a caret through the card.
-    pub(in crate::widget_host) fn over_topmost_panel(
-        &self,
-        x: f32,
-        y: f32,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> bool {
-        overlay_geometry::over_topmost_panel(
-            &self.editor_state,
-            Point2D::new(x, y),
-            viewport_w,
-            viewport_h,
-        )
-    }
-
     /// The open File-menu dropdown rect, or `None` when closed.
     #[cfg(test)]
     pub(in crate::widget_host) fn file_menu_rect(&self, viewport_w: f32) -> Option<Rect> {
         overlay_geometry::file_menu_rect(&self.editor_state, viewport_w, true, 0)
-    }
-
-    /// The export quick-menu dropdown rect — anchored under the TopBar
-    /// download button.
-    pub(in crate::widget_host) fn export_quick_menu_rect(&self, viewport_w: f32) -> Rect {
-        overlay_geometry::export_quick_menu_rect(&self.editor_state, viewport_w)
     }
 
     /// Whether `point` is inside an open chrome dropdown that paints

@@ -1,5 +1,6 @@
 use super::WidgetHostNative;
 use op_editor_core::size_class::EditorSizeClass;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{SceneTemplateHit, SceneTemplatePanel};
 use op_editor_ui::Point2D;
 

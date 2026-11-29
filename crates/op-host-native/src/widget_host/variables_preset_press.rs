@@ -11,10 +11,13 @@
 //! `:53-76`.
 
 use super::WidgetHostNative;
-use op_editor_core::editor_ui_state::ThemePresetIo;
+use op_editor_ui::widgets::host_dispatch_bridge::VariablesHostExt;
+#[cfg(test)]
 use op_editor_ui::widgets::variables_preset_flow as preset_flow;
-use op_editor_ui::widgets::{PresetMenuHit, ThemePresetMenu};
-use op_editor_ui::{Point2D, Rect};
+use op_editor_ui::widgets::ThemePresetMenu;
+#[cfg(test)]
+use op_editor_ui::Point2D;
+use op_editor_ui::Rect;
 
 impl WidgetHostNative {
     #[cfg(test)]
@@ -22,111 +25,40 @@ impl WidgetHostNative {
         preset_flow::preset_anchor_rect(&self.editor_state, panel_rect)
     }
 
-    /// The open preset dropdown + its rect, or `None` while closed / no panel.
     pub(in crate::widget_host) fn variables_preset_menu_with_rect(
         &self,
-        viewport_w: f32,
-        viewport_h: f32,
+        vw: f32,
+        vh: f32,
     ) -> Option<(ThemePresetMenu, Rect)> {
-        let panel_rect = self.variables_panel_rect(viewport_w, viewport_h)?;
-        preset_flow::open_menu_with_rect(&self.editor_state, panel_rect)
+        VariablesHostExt::variables_preset_menu_with_rect(self, vw, vh)
     }
 
-    /// Update the per-row hover for the open preset dropdown on a cursor move.
     pub(in crate::widget_host) fn update_variables_preset_menu_hover(
         &mut self,
         x: f32,
-        viewport_w: f32,
-        viewport_h: f32,
+        vw: f32,
+        vh: f32,
         y: f32,
     ) -> bool {
-        let Some((menu, menu_rect)) = self.variables_preset_menu_with_rect(viewport_w, viewport_h)
-        else {
-            return false;
-        };
-        let (changed, inside) =
-            preset_flow::update_hover(&mut self.editor_state, &menu, menu_rect, Point2D::new(x, y));
-        if changed {
-            self.mark_dirty();
-        }
-        inside
+        VariablesHostExt::update_variables_preset_menu_hover(self, x, vw, vh, y)
     }
 
-    /// Press routing for the open preset dropdown.
     pub(in crate::widget_host) fn dispatch_variables_preset_press(
         &mut self,
         x: f32,
         y: f32,
-        viewport_w: f32,
-        viewport_h: f32,
+        vw: f32,
+        vh: f32,
     ) -> bool {
-        let panel_rect = self.variables_panel_rect(viewport_w, viewport_h);
-        let hit = match preset_flow::probe_menu_press(
-            &mut self.editor_state,
-            panel_rect,
-            Point2D::new(x, y),
-        ) {
-            preset_flow::PresetMenuPressProbe::NotOpen => return false,
-            preset_flow::PresetMenuPressProbe::Outside { closed_menu } => {
-                if closed_menu {
-                    self.mark_dirty();
-                }
-                return false;
-            }
-            preset_flow::PresetMenuPressProbe::Hit(hit) => hit,
-        };
-        match hit {
-            PresetMenuHit::SaveCurrent => {
-                self.commit_property_focus_if_any();
-                self.commit_variables_panel_header_focus_if_any();
-                self.commit_variable_row_focus_if_any();
-                preset_flow::begin_save_current(&mut self.editor_state, self.now_ms);
-            }
-            PresetMenuHit::NameInput | PresetMenuHit::Blank => {}
-            PresetMenuHit::Load(idx) => {
-                if !self.collab_allows_variables_mutation() {
-                    preset_flow::close_menu(&mut self.editor_state);
-                    return true;
-                }
-                self.commit_property_focus_if_any();
-                preset_flow::apply_load_preset(&mut self.editor_state, idx);
-            }
-            PresetMenuHit::Delete(idx) => {
-                preset_flow::apply_delete_preset(&mut self.editor_state, idx);
-            }
-            PresetMenuHit::Import => {
-                if !self.collab_allows_variables_mutation() {
-                    preset_flow::close_menu(&mut self.editor_state);
-                    return true;
-                }
-                preset_flow::queue_preset_io(&mut self.editor_state, ThemePresetIo::Import);
-            }
-            PresetMenuHit::Export => {
-                preset_flow::queue_preset_io(&mut self.editor_state, ThemePresetIo::Export);
-            }
-        }
-        self.mark_dirty();
-        true
+        VariablesHostExt::dispatch_variables_preset_press(self, x, y, vw, vh)
     }
 
     pub(in crate::widget_host) fn commit_variables_preset_name_if_any(&mut self) -> bool {
-        let Some(saved) = preset_flow::commit_name_if_active(&mut self.editor_state, self.now_ms)
-        else {
-            return false;
-        };
-        if saved {
-            self.mark_dirty();
-        }
-        true
+        VariablesHostExt::commit_variables_preset_name_if_any(self)
     }
 
     pub(in crate::widget_host) fn escape_variables_preset_name(&mut self) -> bool {
-        if preset_flow::escape_name_if_active(&mut self.editor_state) {
-            self.mark_dirty();
-            true
-        } else {
-            false
-        }
+        VariablesHostExt::escape_variables_preset_name(self)
     }
 }
 

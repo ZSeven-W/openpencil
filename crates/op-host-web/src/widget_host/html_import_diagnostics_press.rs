@@ -7,82 +7,14 @@
 
 use super::WidgetHost;
 use op_editor_core::html_import_diagnostics::HtmlImportDiagnostic;
-use op_editor_ui::widgets::html_import_diagnostics_flow as diagnostics_flow;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+#[cfg(test)]
 use op_editor_ui::Point2D;
 
 impl WidgetHost {
-    /// Publish the diagnostics of a finished HTML import and raise the
-    /// overlay. Called by `file_actions` once an ingest lands.
+    /// Publish the diagnostics of a finished HTML import and raise the overlay.
     pub(crate) fn show_html_import_diagnostics(&mut self, diagnostics: Vec<HtmlImportDiagnostic>) {
-        diagnostics_flow::publish(&mut self.editor_state, diagnostics);
-        self.mark_dirty();
-    }
-
-    /// Route a press to the overlay. `false` means the point missed the card,
-    /// so the press falls through — the overlay is a non-modal notice.
-    pub(in crate::widget_host) fn dispatch_html_import_diagnostics_press(
-        &mut self,
-        x: f32,
-        y: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        if !diagnostics_flow::press(
-            &mut self.editor_state,
-            viewport_width,
-            viewport_height,
-            Point2D::new(x, y),
-        ) {
-            return false;
-        }
-        self.mark_dirty();
-        true
-    }
-
-    /// Wheel routed to the expanded rows.
-    pub(in crate::widget_host) fn try_scroll_html_import_diagnostics(
-        &mut self,
-        x: f32,
-        y: f32,
-        delta_y: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        let Some(changed) = diagnostics_flow::scroll(
-            &mut self.editor_state,
-            x,
-            y,
-            delta_y,
-            viewport_width,
-            viewport_height,
-        ) else {
-            return false;
-        };
-        if changed {
-            self.mark_dirty();
-        }
-        true
-    }
-
-    /// Hover tint for the overlay's two buttons. Returns whether the cursor
-    /// is over the card, so the caller can stop the hover ladder there.
-    pub(in crate::widget_host) fn update_html_import_diagnostics_hover(
-        &mut self,
-        x: f32,
-        y: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        if diagnostics_flow::hover(
-            &mut self.editor_state,
-            viewport_width,
-            viewport_height,
-            Point2D::new(x, y),
-        ) {
-            self.mark_dirty();
-        }
-        diagnostics_flow::panel_rect(&self.editor_state, viewport_width, viewport_height)
-            .is_some_and(|rect| rect.contains(Point2D::new(x, y)))
+        self.host_show_html_import_diagnostics(diagnostics);
     }
 }
 

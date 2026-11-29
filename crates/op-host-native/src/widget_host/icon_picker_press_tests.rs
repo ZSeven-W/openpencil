@@ -1,4 +1,5 @@
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 #[test]
 fn icon_picker_load_more_press_sets_and_release_clears_pressed() {

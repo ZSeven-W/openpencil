@@ -4,6 +4,8 @@
 use super::WidgetHostNative;
 use op_editor_core::host_keyboard_transitions as shared;
 use op_editor_core::{figma_import_state::ImportSource, AgentSettingsTab, ReorderDirection};
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 
 impl WidgetHostNative {
     /// True when a non-chat text surface owns keyboard input. Plain-string

@@ -1,6 +1,7 @@
 //! Active-page viewport fitting shared by page-navigation entry points.
 
 use super::WidgetHost;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 impl WidgetHost {
     /// Rebuild the newly-active page scene before deriving its fit. Page

@@ -7,6 +7,7 @@
 
 use super::WidgetHostNative;
 use op_editor_core::{SceneTemplateFocus, Tool};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::SceneTemplatePanel;
 use op_editor_ui::Point2D;
 

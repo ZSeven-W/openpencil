@@ -7,6 +7,9 @@
 use super::WidgetHostNative;
 use op_editor_core::host_escape_transitions as escape;
 use op_editor_ui::widgets::escape_flow;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 
 impl WidgetHostNative {
     /// Escape — priority cascade: rename → property → pickers →

@@ -8,6 +8,10 @@
 //! `apply_press` itself is now just the tier spine: the tier bodies live
 //! in the `press_*_tiers.rs` siblings and `press_ctx.rs` carries the
 //! per-event state they share.
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_dispatch_bridge::PenHostExt;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+use op_editor_ui::widgets::host_surface_bridge::SlideshowHostExt;
 use op_editor_ui::widgets::press_flow::{
     self, LayerContextMenuPress, LayerContextStep, PropertyOverlayPress,
 };

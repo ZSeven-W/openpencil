@@ -1,9 +1,12 @@
-// Local Font Access permission and CanvasKit font-byte loading need browser smoke;
-// pure classifiers and fallback routing are unit-tested.
-//! Browser Local Font Access bridge for the web host.
+// Local Font Access permission, on-demand subset fetching, and pure-Rust wgpu
+// font-byte loading need browser smoke; pure classifiers, chunking, and
+// selection-preserving reflow helpers are unit-tested.
+//! Browser Local Font Access & on-demand subset bridge for the web host.
 //!
-//! The wasm Skia backend cannot see operating-system fonts. After permission,
-//! `window.queryLocalFonts()` supplies the active document and shell fallbacks.
+//! The pure-Rust wasm backend cannot directly enumerate operating-system fonts.
+//! System faces come from `window.queryLocalFonts()` when permitted, while CJK
+//! `unicode-range` slices and UI Latin subsets are fetched lazily from
+//! `/api/fonts/*` and reflowed without losing editor selection or IME state.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -26,36 +29,22 @@ fn is_emoji_font_family(family: &str) -> bool {
     normalized.contains("emoji") || normalized.contains("color symbol")
 }
 
+const CJK_FALLBACK_NEEDLES: &str = "pingfang|hiragino sans|hiragino kaku gothic|heiti|stheiti|\
+    songti|noto sans cjk|noto sans sc|noto sans tc|noto sans jp|noto sans kr|source han sans|\
+    microsoft yahei|microsoft jhenghei|simhei|simsun|yu gothic|yu mincho|meiryo|malgun gothic|\
+    applegothic|nanum gothic|apple sd gothic neo|arial unicode ms";
+
+const TEXT_FALLBACK_NEEDLES: &str = "arial|arial unicode ms|helvetica neue|sf pro|.sf ns|\
+    segoe ui|segoe ui historic|segoe ui symbol|apple symbols|noto sans|kohinoor devanagari|\
+    devanagari sangam mn|itfdevanagari|muktamahee|mukta mahee|noto sans devanagari|nirmala ui|\
+    mangal|sfgeorgian|sfhebrew|sf hebrew|arial hebrew|geeza pro|al nile|thonburi|sukhumvit|\
+    noto sans thai|noto sans thai ui|leelawadee ui";
+
 fn is_cjk_fallback_font_family(family: &str) -> bool {
     let normalized = family.to_lowercase();
-    [
-        "pingfang",
-        "hiragino sans",
-        "hiragino kaku gothic",
-        "heiti",
-        "stheiti",
-        "songti",
-        "noto sans cjk",
-        "noto sans sc",
-        "noto sans tc",
-        "noto sans jp",
-        "noto sans kr",
-        "source han sans",
-        "microsoft yahei",
-        "microsoft jhenghei",
-        "simhei",
-        "simsun",
-        "yu gothic",
-        "yu mincho",
-        "meiryo",
-        "malgun gothic",
-        "applegothic",
-        "nanum gothic",
-        "apple sd gothic neo",
-        "arial unicode ms",
-    ]
-    .into_iter()
-    .any(|needle| normalized.contains(needle))
+    CJK_FALLBACK_NEEDLES
+        .split('|')
+        .any(|needle| normalized.contains(needle))
 }
 
 fn is_text_fallback_font_family(family: &str) -> bool {
@@ -63,39 +52,9 @@ fn is_text_fallback_font_family(family: &str) -> bool {
         return true;
     }
     let normalized = family.to_lowercase();
-    [
-        "arial",
-        "arial unicode ms",
-        "helvetica neue",
-        "sf pro",
-        ".sf ns",
-        "segoe ui",
-        "segoe ui historic",
-        "segoe ui symbol",
-        "apple symbols",
-        "noto sans",
-        "kohinoor devanagari",
-        "devanagari sangam mn",
-        "itfdevanagari",
-        "muktamahee",
-        "mukta mahee",
-        "noto sans devanagari",
-        "nirmala ui",
-        "mangal",
-        "sfgeorgian",
-        "sfhebrew",
-        "sf hebrew",
-        "arial hebrew",
-        "geeza pro",
-        "al nile",
-        "thonburi",
-        "sukhumvit",
-        "noto sans thai",
-        "noto sans thai ui",
-        "leelawadee ui",
-    ]
-    .into_iter()
-    .any(|needle| normalized.contains(needle))
+    TEXT_FALLBACK_NEEDLES
+        .split('|')
+        .any(|needle| normalized.contains(needle))
 }
 
 thread_local! {
@@ -103,6 +62,8 @@ thread_local! {
     static FONT_DATA_BY_FAMILY: RefCell<HashMap<String, JsValue>> = RefCell::new(HashMap::new());
     static LOADING_FAMILIES: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     static LOADED_FAMILIES: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    static LOADING_FONT_CHUNKS: RefCell<HashSet<(String, usize)>> = RefCell::new(HashSet::new());
+    static LOADED_FONT_CHUNKS: RefCell<HashSet<(String, usize)>> = RefCell::new(HashSet::new());
 }
 
 pub(crate) fn drain_font_requests<C: RepaintContext + 'static>(inner: &InnerRc<C>) {
@@ -110,6 +71,7 @@ pub(crate) fn drain_font_requests<C: RepaintContext + 'static>(inner: &InnerRc<C
         start_system_font_query(inner);
     }
     load_used_system_fonts(inner);
+    request_document_cjk_chunks(inner);
     drain_missing_font_import_request(inner);
     drain_font_import_request(inner);
     drain_font_remove_request(inner);
@@ -655,6 +617,143 @@ fn drain_font_remove_request<C: RepaintContext + 'static>(inner: &InnerRc<C>) {
     refresh_imported_font_snapshot(inner);
 }
 
+// ---------------------------------------------------------------------
+// On-demand font subsetting & CJK unicode-range lazy delivery (spec §4.5.3)
+// ---------------------------------------------------------------------
+
+const CJK_UNIFIED_START: u32 = 0x4E00;
+const CJK_UNIFIED_END: u32 = 0x9FFF;
+const CJK_CHUNK_SIZE: u32 = 256;
+const DEFAULT_CJK_SUBSET_FAMILY: &str = "Noto Sans SC";
+
+/// Deterministic CJK `unicode-range` chunk index matching `op-host-services::web_font_subset`.
+pub(crate) fn cjk_chunk_for_char(ch: char) -> Option<usize> {
+    let cp = ch as u32;
+    if (0x3000..=0x303F).contains(&cp) || (0xFF00..=0xFFEF).contains(&cp) {
+        return Some(0);
+    }
+    if (CJK_UNIFIED_START..=CJK_UNIFIED_END).contains(&cp) {
+        return Some(((cp - CJK_UNIFIED_START) / CJK_CHUNK_SIZE) as usize);
+    }
+    None
+}
+
+/// Build the daemon route for a lazy CJK `unicode-range` chunk.
+pub(crate) fn font_subset_chunk_url(family: &str, chunk: usize) -> String {
+    let encoded = family.replace(' ', "%20");
+    format!("/api/fonts/subset?family={encoded}&chunk={chunk}")
+}
+
+/// Build the daemon route for a `<= 150 KiB` initial UI Latin subset.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn ui_latin_font_url(family: &str) -> String {
+    let encoded = family.replace(' ', "%20");
+    format!("/api/fonts/ui-latin?family={encoded}")
+}
+
+/// Collect distinct `(family, chunk_index)` pairs needed by visible document text.
+pub(crate) fn collect_document_cjk_chunks(
+    state: &op_editor_core::EditorState,
+) -> Vec<(String, usize)> {
+    let mut chunks = std::collections::BTreeSet::<(String, usize)>::new();
+    collect_cjk_chunks_in_nodes(state.active_children(), &mut chunks);
+    chunks.into_iter().collect()
+}
+
+fn collect_cjk_chunks_in_nodes(
+    nodes: &[PenNode],
+    out: &mut std::collections::BTreeSet<(String, usize)>,
+) {
+    let pick_family = |raw: Option<&str>, fallback: &str| {
+        raw.and_then(normalized_family_name)
+            .filter(|f| is_cjk_fallback_font_family(f))
+            .unwrap_or_else(|| fallback.to_owned())
+    };
+    for node in nodes {
+        if let PenNode::Text(text) = node {
+            let family = pick_family(text.font_family.as_deref(), DEFAULT_CJK_SUBSET_FAMILY);
+            match &text.content {
+                TextContent::Plain(s) => s.chars().filter_map(cjk_chunk_for_char).for_each(|c| {
+                    out.insert((family.clone(), c));
+                }),
+                TextContent::Styled(segments) => {
+                    for seg in segments {
+                        let fam = pick_family(seg.font_family.as_deref(), &family);
+                        seg.text
+                            .chars()
+                            .filter_map(cjk_chunk_for_char)
+                            .for_each(|c| {
+                                out.insert((fam.clone(), c));
+                            });
+                    }
+                }
+            }
+        }
+        if let Some(children) = node.children() {
+            collect_cjk_chunks_in_nodes(children, out);
+        }
+    }
+}
+
+/// Snapshot of user selection and active text-editing caret/selection preserved
+/// across a lazy font-chunk arrival and scene reflow (spec §4.5.3).
+#[derive(Clone)]
+pub(crate) struct SelectionReflowSnapshot {
+    selection: op_editor_core::selection::SelectionState,
+    text_editing: Option<op_editor_core::NodeId>,
+    text_edit_input: jian_core::text_input::TextInputState,
+}
+
+impl SelectionReflowSnapshot {
+    pub(crate) fn capture(state: &op_editor_core::EditorState) -> Self {
+        Self {
+            selection: state.selection.clone(),
+            text_editing: state.ui.text_editing.clone(),
+            text_edit_input: state.ui.text_edit_input.clone(),
+        }
+    }
+
+    pub(crate) fn restore(self, state: &mut op_editor_core::EditorState) {
+        state.selection = self.selection;
+        if state.ui.text_editing == self.text_editing {
+            state.ui.text_edit_input = self.text_edit_input;
+        }
+    }
+}
+
+/// Lazily fetch CJK `unicode-range` chunks referenced by the active document
+/// and trigger a selection-preserving reflow as each chunk arrives.
+fn request_document_cjk_chunks<C: RepaintContext + 'static>(inner: &InnerRc<C>) {
+    let needed = inner
+        .try_borrow()
+        .map(|b| collect_document_cjk_chunks(b.host().editor_state()))
+        .unwrap_or_default();
+    for (family, chunk) in needed {
+        let key = (family.to_ascii_lowercase(), chunk);
+        if LOADED_FONT_CHUNKS.with(|s| s.borrow().contains(&key))
+            || !LOADING_FONT_CHUNKS.with(|s| s.borrow_mut().insert(key.clone()))
+        {
+            continue;
+        }
+        let url = crate::daemon_base::daemon_url(&font_subset_chunk_url(&family, chunk));
+        let inner = inner.clone();
+        crate::web_asset_fetch::fetch_bytes(&url, move |result| {
+            LOADING_FONT_CHUNKS.with(|s| s.borrow_mut().remove(&key));
+            let (Ok(bytes), Ok(mut b)) = (result, inner.try_borrow_mut()) else {
+                return;
+            };
+            let snapshot = SelectionReflowSnapshot::capture(b.host().editor_state());
+            if b.register_bundled_font(&family, &bytes) {
+                LOADED_FONT_CHUNKS.with(|s| s.borrow_mut().insert(key));
+                b.host_mut().mark_editor_state_dirty();
+                b.host_mut().invalidate_layout_scene();
+                snapshot.restore(b.host_mut().editor_state_mut());
+                let _ = b.repaint();
+            }
+        });
+    }
+}
+
 fn console_warn_font(msg: &str) {
     web_sys::console::warn_1(&JsValue::from_str(&format!("[font-import] {msg}")));
 }
@@ -662,3 +761,38 @@ fn console_warn_font(msg: &str) {
 #[cfg(test)]
 #[path = "web_fonts_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod lazy_chunk_tests {
+    use super::*;
+
+    #[test]
+    fn collects_cjk_chunks_and_preserves_selection_across_reflow() {
+        let raw = r#"{"version":"0.8.0","children":[{"type":"text","id":"t-cjk","name":"H","x":0,"y":0,"width":200,"height":40,"content":"OpenPencil 设计，你好","fontFamily":"Noto Sans SC"}]}"#;
+        let mut state =
+            op_editor_core::EditorState::from_document(serde_json::from_str(raw).unwrap());
+        let chunks = collect_document_cjk_chunks(&state);
+        assert!(chunks.iter().any(|(f, i)| f == "Noto Sans SC" && *i == 0) && chunks.len() >= 2);
+        assert_eq!(
+            font_subset_chunk_url("Noto Sans SC", 0),
+            "/api/fonts/subset?family=Noto%20Sans%20SC&chunk=0"
+        );
+        assert_eq!(
+            ui_latin_font_url("Roboto"),
+            "/api/fonts/ui-latin?family=Roboto"
+        );
+        let id = op_editor_core::NodeId::new("t-cjk");
+        state.selection = op_editor_core::selection::SelectionState {
+            anchor: id.clone(),
+            set: vec![id.clone()],
+        };
+        state.ui.text_editing = Some(id.clone());
+        state.ui.text_edit_input.set_text("设计系统");
+        let snap = SelectionReflowSnapshot::capture(&state);
+        state.selection = op_editor_core::selection::SelectionState::empty();
+        state.ui.text_edit_input.set_text("");
+        snap.restore(&mut state);
+        assert!(state.selection.anchor == id && state.selection.contains(&id));
+        assert_eq!(state.ui.text_edit_input.text(), "设计系统");
+    }
+}

@@ -11,6 +11,7 @@ use super::press_ctx::PressCtx;
 use super::WidgetHostNative;
 use op_editor_core::host_press_transitions as core_press;
 use op_editor_core::size_class::MobileSheetKind;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::{Point2D, Rect};
 
 const TOUCH_SCROLL_SLOP: f32 = 8.0;

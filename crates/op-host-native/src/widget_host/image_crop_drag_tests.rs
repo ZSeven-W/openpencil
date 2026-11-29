@@ -2,6 +2,7 @@
 
 use super::WidgetHostNative;
 use op_editor_core::{primary_image_fill_transform, NodeId, PenNodeExt};
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::Rect;
 
 const VIEWPORT_W: f32 = 1440.0;

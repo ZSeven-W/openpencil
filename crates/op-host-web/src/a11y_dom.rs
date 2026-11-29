@@ -119,6 +119,8 @@ pub struct SpatialNodeSnapshot {
     pub role: &'static str,
     pub label: String,
     pub bounds: CssBounds,
+    pub selected: bool,
+    pub disabled: bool,
 }
 
 impl SpatialNodeSnapshot {
@@ -135,6 +137,8 @@ impl SpatialNodeSnapshot {
             role: aria_role_for(node.role()),
             label,
             bounds: CssBounds::from_accesskit(node.bounds(), scale_x, scale_y),
+            selected: node.is_selected() == Some(true),
+            disabled: node.is_disabled(),
         }
     }
 }
@@ -446,6 +450,12 @@ impl SpatialAriaMirror {
         if !snapshot.label.is_empty() {
             let _ = el.set_attribute("aria-label", &snapshot.label);
         }
+        if snapshot.selected {
+            let _ = el.set_attribute("aria-selected", "true");
+        }
+        if snapshot.disabled {
+            let _ = el.set_attribute("aria-disabled", "true");
+        }
         let _ = el.set_attribute("tabindex", "0");
         let _ = el.set_attribute(NODE_ID_ATTR, &snapshot.id.0.to_string());
         let _ = el.set_attribute("style", &snapshot.bounds.to_node_style());
@@ -465,6 +475,20 @@ impl SpatialAriaMirror {
                 let _ = el.remove_attribute("aria-label");
             } else {
                 let _ = el.set_attribute("aria-label", &next.label);
+            }
+        }
+        if prev.selected != next.selected {
+            if next.selected {
+                let _ = el.set_attribute("aria-selected", "true");
+            } else {
+                let _ = el.remove_attribute("aria-selected");
+            }
+        }
+        if prev.disabled != next.disabled {
+            if next.disabled {
+                let _ = el.set_attribute("aria-disabled", "true");
+            } else {
+                let _ = el.remove_attribute("aria-disabled");
             }
         }
         if prev.bounds != next.bounds {
@@ -494,7 +518,10 @@ pub(crate) fn aria_role_for(role: Role) -> &'static str {
         Role::Header => "banner",
         Role::Tree => "tree",
         Role::TreeItem => "treeitem",
-        Role::Canvas => "img",
+        Role::Canvas | Role::Image | Role::GraphicsObject => "img",
+        Role::Region => "region",
+        Role::Figure => "figure",
+        Role::Label => "note",
         Role::Toolbar => "toolbar",
         Role::Dialog => "dialog",
         Role::ListBox => "listbox",

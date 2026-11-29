@@ -28,10 +28,7 @@
 
 use super::WidgetHostNative;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
-use op_editor_ui::widgets::pen_press_flow::{
-    self, OpenPathAnchorMenuOutcome, PathAnchorMenuPressOutcome,
-};
-use op_editor_ui::Point2D;
+use op_editor_ui::widgets::host_dispatch_bridge::PenHostExt;
 
 /// TS `dblclick` stand-in: two presses within 400 ms and 4 screen px
 /// finish the in-progress path (the browser event fires after the
@@ -113,63 +110,6 @@ impl WidgetHostNative {
         }
         self.editor_state.ui.pen_last_press = Some((self.now_ms, x, y));
         self.mark_dirty();
-        true
-    }
-
-    /// Press on a path anchor / bezier handle of the selected Path —
-    /// starts the anchor drag. Shared by the Pen tool (idle session)
-    /// and the Select tool (TS edits path controls with Select,
-    /// `skia-interaction.ts:277-306`, BEFORE arc / resize / rotation).
-    pub(in crate::widget_host) fn try_path_anchor_press(
-        &mut self,
-        x: f32,
-        y: f32,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> bool {
-        let Some((node_id, anchor_index, target)) =
-            self.path_anchor_hit(x, y, viewport_w, viewport_h)
-        else {
-            return false;
-        };
-        if !self.collab_allows_pen_path_mutation() {
-            return true;
-        }
-        self.path_anchor_drag = Some(pen_press_flow::begin_path_anchor_drag(
-            &self.editor_state,
-            &self.layout_scene,
-            &node_id,
-            anchor_index,
-            target,
-            Point2D::new(x, y),
-            self.shift_held,
-        ));
-        true
-    }
-
-    /// Cursor move while a path-anchor / handle drag is in flight.
-    pub(in crate::widget_host) fn apply_path_anchor_drag_move(&mut self, x: f32, y: f32) -> bool {
-        if self.path_anchor_drag.is_none() {
-            return false;
-        }
-        if !self.collab_allows_pen_path_mutation() {
-            self.path_anchor_drag = None;
-            return true;
-        }
-        self.refresh_layout_scene();
-        let Some(mut drag) = self.path_anchor_drag.take() else {
-            return false;
-        };
-        let dirty = pen_press_flow::step_path_anchor_drag_move(
-            &mut self.editor_state,
-            &self.layout_scene,
-            &mut drag,
-            Point2D::new(x, y),
-        );
-        self.path_anchor_drag = Some(drag);
-        if dirty {
-            self.mark_dirty();
-        }
         true
     }
 
@@ -277,90 +217,5 @@ impl WidgetHostNative {
             let _ = self.editor_state.cancel_pen_path();
         }
         true
-    }
-
-    /// Right-press over the canvas with the Select tool — a hit on a
-    /// path control selects the path + opens the anchor menu; a miss
-    /// closes any open menu (TS `onContextMenu`).
-    pub(in crate::widget_host) fn try_open_path_anchor_menu(
-        &mut self,
-        x: f32,
-        y: f32,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> bool {
-        let point = Point2D::new(x, y);
-        if !pen_press_flow::can_open_path_anchor_menu(
-            &self.editor_state,
-            point,
-            viewport_w,
-            viewport_h,
-        ) {
-            return false;
-        }
-        self.refresh_layout_scene();
-        match pen_press_flow::try_open_path_anchor_menu(
-            &mut self.editor_state,
-            &self.layout_scene,
-            point,
-            viewport_w,
-            viewport_h,
-        ) {
-            OpenPathAnchorMenuOutcome::Opened => {
-                self.mark_dirty();
-                true
-            }
-            OpenPathAnchorMenuOutcome::ClosedExisting => {
-                self.mark_dirty();
-                false
-            }
-            OpenPathAnchorMenuOutcome::Ignored => false,
-        }
-    }
-
-    /// Press routing while the path-anchor menu is open.
-    pub(in crate::widget_host) fn dispatch_path_anchor_menu_press(
-        &mut self,
-        x: f32,
-        y: f32,
-    ) -> bool {
-        match pen_press_flow::press_path_anchor_menu(&mut self.editor_state, Point2D::new(x, y)) {
-            PathAnchorMenuPressOutcome::Inactive => false,
-            PathAnchorMenuPressOutcome::Swallow => true,
-            PathAnchorMenuPressOutcome::ClosedOutside => {
-                self.mark_dirty();
-                false
-            }
-            PathAnchorMenuPressOutcome::Action {
-                node_id,
-                anchor_index,
-                action,
-            } => {
-                if !self.collab_allows_pen_path_mutation() {
-                    self.editor_state.ui.path_anchor_menu = None;
-                    return true;
-                }
-                pen_press_flow::apply_path_anchor_menu_action(
-                    &mut self.editor_state,
-                    node_id,
-                    anchor_index,
-                    action,
-                );
-                self.mark_dirty();
-                true
-            }
-        }
-    }
-
-    /// Cursor-move row hover for the open path-anchor menu. True when
-    /// the hover row changed (repaint).
-    pub(in crate::widget_host) fn update_path_anchor_menu_hover(&mut self, x: f32, y: f32) -> bool {
-        if pen_press_flow::update_path_anchor_menu_hover(&mut self.editor_state, Point2D::new(x, y))
-        {
-            self.mark_dirty();
-            true
-        } else {
-            false
-        }
     }
 }

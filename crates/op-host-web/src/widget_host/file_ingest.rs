@@ -7,6 +7,7 @@
 //! rest of the document-pipeline deps (`jian-ops-schema`).
 
 use super::WidgetHost;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 impl WidgetHost {
     /// Public viewport-fit wrapper — mirrors the native host's

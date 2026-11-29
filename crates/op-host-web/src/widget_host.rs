@@ -111,6 +111,7 @@ mod font_picker_keyboard_tests;
 mod geometry;
 mod group_ops;
 mod history_guard;
+mod host_bridge_impl;
 mod host_lifecycle;
 mod hover_clear;
 mod hover_property_panel;

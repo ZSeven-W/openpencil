@@ -155,6 +155,20 @@ object OpNative {
     external fun nativeEditorBeginLogin(engine: Long): Int
     external fun nativeEditorSetLocale(engine: Long, tag: String): Int
     external fun nativeEditorLocaleCode(engine: Long): String?
+
+    // ---- Accessibility (`AccessibilityNodeProvider` + TalkBack) ----------
+
+    external fun nativeA11yTreeSnapshot(engine: Long): String?
+    external fun nativeA11yHitTest(engine: Long, logicalX: Float, logicalY: Float): String?
+    external fun nativeA11yPerformAction(engine: Long, actionCode: Int, nodeId: String, value: String): Int
+    external fun nativeA11yDispatchAction(engine: Long, actionCode: Int, nodeId: String, value: String): Int
+    external fun nativeA11ySetPreferences(
+        engine: Long,
+        reducedMotion: Boolean,
+        highContrast: Boolean,
+        textScaleFactor: Float,
+    ): Int
+    external fun nativeA11yFocusedNode(engine: Long): String?
 }
 
 /** Editor key codes (mirror `KEY_*` in op-engine-ffi/src/editor.rs). */

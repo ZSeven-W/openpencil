@@ -13,110 +13,16 @@ mod property_compositing_dispatch;
 mod property_input_dispatch;
 
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_panel_bridge::PropertyDispatchHostExt;
 use op_editor_ui::widgets::property_panel_dispatch as dispatch;
 use op_editor_ui::widgets::PropertyPanelAction;
 
 impl WidgetHostNative {
     pub(in crate::widget_host) fn apply_property_action(&mut self, action: PropertyPanelAction) {
-        use dispatch::{PropertyActionFollowUp as F, PropertyActionOutcome as O};
-        use op_editor_ui::widgets::property_panel_dispatch_support as support;
-        if !self.collab_allows_user_action(dispatch::collab_gate_action(&action)) {
-            return;
-        }
-        self.commit_image_tile_scale_focus_if_any();
-        let (document_before, resolved_sizing_fallback) =
-            match support::prepare_property_dispatch(&mut self.editor_state, &action) {
-                support::PropertyDispatchPrep::InstanceLifecycle { page_switched } => {
-                    if page_switched {
-                        self.fit_active_page_after_switch(
-                            self.last_viewport_w,
-                            self.last_viewport_h,
-                        );
-                    }
-                    self.mark_dirty();
-                    return;
-                }
-                support::PropertyDispatchPrep::Ready {
-                    document_before,
-                    sizing_axis_horizontal,
-                } => (
-                    document_before,
-                    sizing_axis_horizontal.and_then(|w| self.resolved_selected_sizing_axis(w)),
-                ),
-            };
-        let instance_scope = self.editor_state.begin_instance_write_for_anchor();
-        let outcome = dispatch::apply_property_action(
-            &mut self.editor_state,
-            &action,
-            dispatch::PropertyActionContext {
-                now_ms: self.now_ms,
-                resolved_sizing_fallback,
-                image_adjustment_drag: &mut self.image_adjustment_drag,
-                effect_radius_drag: &mut self.effect_radius_drag,
-            },
-        );
-        match outcome {
-            O::Handled => {}
-            O::FollowUp(F::EnterImageCropEdit) => {
-                let _ = self.enter_selected_image_crop_edit();
-            }
-            O::FollowUp(F::ExitImageCropEdit) => {
-                let _ = self.exit_image_crop_edit();
-            }
-            O::FollowUp(F::EnsureSystemFontsLoaded) => self.ensure_system_fonts_loaded(),
-            O::HostOwned => self.apply_host_property_action(action),
-        }
-        support::finish_property_dispatch(&mut self.editor_state, instance_scope, document_before);
-        self.reveal_property_keyboard_owner();
-        self.mark_dirty();
+        self.apply_property_action_shared(action);
     }
 
-    /// The arms the shared dispatcher hands back: image Search /
-    /// Generate popovers (host-owned input-selection drag + blur glue),
-    /// the effect-param focus seed (needs the host-owned draft commits
-    /// first), and the Code panel's platform IO.
-    fn apply_host_property_action(&mut self, action: PropertyPanelAction) {
-        use PropertyPanelAction as A;
-        match action {
-            A::MatchImageAspectRatio => self.match_selected_image_aspect_ratio(),
-            A::ToggleImageSearchPopover => self.toggle_image_search_popover(),
-            A::ToggleImageGeneratePopover => self.toggle_image_generate_popover(),
-            A::RunImageSearch => self.run_image_search(),
-            A::SelectImageSearchResult(index) => self.select_image_search_result(index),
-            A::RunImageGenerate => self.run_image_generate(),
-            A::ApplyGeneratedImage => self.apply_generated_image(),
-            A::RetryImageGenerate => self.retry_image_generate(),
-            A::OpenImageGenSettings => self.open_image_gen_settings(),
-            A::FocusEffectParam {
-                effect,
-                field,
-                value,
-            } => {
-                // Commit whatever draft owned the input before seeding
-                // this param's, then re-read the live value.
-                self.commit_property_focus_if_any();
-                dispatch::focus_effect_param(
-                    &mut self.editor_state,
-                    effect,
-                    field,
-                    value,
-                    self.now_ms,
-                );
-            }
-            // Code panel actions. SelectFramework / Copy fully work;
-            // Generate / Regenerate raise pending flags + flip the
-            // phase (drained by the desktop codegen session); Cancel
-            // flips the phase AND raises a pending-cancel intent that
-            // aborts the in-flight worker; Download / ExportBundle raise
-            // pending flags drained by the desktop codegen-export pass
-            // (rfd save dialog + fs/zip write).
-            A::Codegen(codegen_action) => self.apply_codegen_action(codegen_action),
-            // Everything else was applied by the shared dispatcher.
-            _ => {}
-        }
-    }
-
-    fn apply_codegen_action(
+    pub(in crate::widget_host) fn apply_codegen_action(
         &mut self,
         action: op_editor_ui::widgets::property_panel_action::CodegenAction,
     ) {

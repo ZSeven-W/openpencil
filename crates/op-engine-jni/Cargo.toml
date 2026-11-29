@@ -31,3 +31,6 @@ jian-platform = { path = "../../vendor/jian/crates/jian-platform" }
 jni     = "0.21"
 ndk-sys = "0.6"
 zeroize = "1"
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -144,6 +144,7 @@ pub mod web_chat_standard;
 pub mod web_credential_policy;
 pub mod web_credentials;
 pub mod web_credentials_error;
+pub mod web_font_subset;
 pub mod web_image_generate;
 pub mod web_image_search;
 pub mod web_static;

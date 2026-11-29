@@ -5,6 +5,7 @@
 //! and `geometry.rs::update_dropdown_hover`; lives in a sibling module
 //! so the spine file stays lean.
 
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{CollabPanel, PropertyPanel, TopBar, TOP_BAR_HEIGHT};
 use op_editor_ui::{Point2D, Rect};
 

@@ -1,5 +1,6 @@
 //! Thin native dispatch arm for the shared Scene Template Center press flow.
 
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::press_flow;
 use op_editor_ui::Point2D;
 

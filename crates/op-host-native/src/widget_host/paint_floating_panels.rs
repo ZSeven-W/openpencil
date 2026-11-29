@@ -1,6 +1,7 @@
 //! Floating panel paint band for the native host.
 
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{
     ComponentBrowserPanel, DesignMdPanel, IconPickerPanel, PaintCx, PromptCenterPanel,
     SceneTemplatePanel, SCENE_TEMPLATE_SCRIM,

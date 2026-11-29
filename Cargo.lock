@@ -5029,6 +5029,7 @@ dependencies = [
  "jni 0.21.1",
  "ndk-sys",
  "op-engine-ffi",
+ "serde_json",
  "zeroize",
 ]
 
@@ -5226,6 +5227,9 @@ dependencies = [
  "serde_json",
  "sha2",
  "signal-hook",
+ "skrifa 0.42.1",
+ "subsetter",
+ "thiserror 1.0.69",
  "tokio",
  "tracing",
  "zip",

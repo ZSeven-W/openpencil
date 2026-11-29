@@ -1,6 +1,7 @@
 //! Icon-picker panel press dispatch — thin web adapter over
 //! `op_editor_ui::widgets::icon_picker_flow`.
 
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::icon_picker_flow::{self, IconPickerPressOutcome};
 use op_editor_ui::Point2D;
 

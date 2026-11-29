@@ -5,6 +5,7 @@
 //! 800-line cap.
 
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 impl WidgetHostNative {
     /// Paste `text` into the focused chat input — appended at the

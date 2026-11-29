@@ -18,6 +18,7 @@
 
 use crate::WidgetHostNative;
 use op_editor_core::{EditorState, NodeId, SceneTemplateFocus};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 const TEXT_DOC: &str = r#"{"version":"1.0.0","children":[
   {"type":"text","id":"t1","name":"Label","x":0,"y":0,"width":100,"height":40,

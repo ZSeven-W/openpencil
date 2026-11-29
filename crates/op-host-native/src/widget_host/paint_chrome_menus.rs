@@ -6,6 +6,7 @@
 //! together; `paint.rs` keeps only the call sites that fix their Z-order.
 
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{ExportQuickMenu, PaintCx, TopBar, Widget};
 use op_editor_ui::{Point2D, Rect, RenderBackend};
 

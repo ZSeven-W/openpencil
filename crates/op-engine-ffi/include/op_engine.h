@@ -579,6 +579,39 @@ OpStatus op_editor_cancel_login(OpEngine *engine);
  * file name is UTF-8 display text; pass NULL/0 when unavailable. */
 OpStatus op_editor_open_document(OpEngine *engine, const uint8_t *doc_ptr, size_t doc_len, const uint8_t *file_name_ptr, size_t file_name_len);
 
+/* Canonical 7-platform accessibility action discriminants. */
+typedef enum OpA11yActionKind {
+    OpA11yActionKind_Focus = 0,
+    OpA11yActionKind_Click = 1,
+    OpA11yActionKind_Increment = 2,
+    OpA11yActionKind_Decrement = 3,
+    OpA11yActionKind_SetValue = 4,
+    OpA11yActionKind_ScrollIntoView = 5,
+    OpA11yActionKind_Dismiss = 6,
+} OpA11yActionKind;
+
+/* Serialize the active scene's accessibility tree as compact UTF-8 JSON
+ * (not NUL-terminated). Pass NULL/0 to query *required. */
+OpStatus op_a11y_tree_snapshot_json(OpEngine *engine, uint8_t *buffer, size_t capacity, size_t *required);
+
+/* Hit-test the accessibility tree at surface-logical (logical_x, logical_y)
+ * and copy the topmost node id into buffer (UTF-8, not NUL-terminated;
+ * *required == 0 when background). */
+OpStatus op_a11y_hit_test(OpEngine *engine, float logical_x, float logical_y, uint8_t *buffer, size_t capacity, size_t *required);
+
+/* Perform an OpA11yActionKind action targeting node_id (with optional UTF-8
+ * value payload for OpA11yActionKind_SetValue). */
+OpStatus op_a11y_perform_action(OpEngine *engine, int32_t action_kind, const uint8_t *node_id_ptr, size_t node_id_len, const uint8_t *value_ptr, size_t value_len);
+OpStatus op_a11y_dispatch_action(OpEngine *engine, int32_t action_kind, const uint8_t *node_id_ptr, size_t node_id_len, const uint8_t *value_ptr, size_t value_len);
+
+/* Synchronize OS accessibility preferences (reduced motion, high contrast,
+ * Dynamic Type / font scale factor) into the engine session. */
+OpStatus op_a11y_set_preferences(OpEngine *engine, bool prefers_reduced_motion, bool prefers_high_contrast, float text_scale_factor);
+
+/* Copy the currently focused accessibility node id into buffer (UTF-8, not
+ * NUL-terminated; *required == 0 when nothing is focused). */
+OpStatus op_a11y_focused_node(OpEngine *engine, uint8_t *buffer, size_t capacity, size_t *required);
+
 /* Editor key codes for op_editor_key. */
 enum {
     OpKey_Backspace = 1,

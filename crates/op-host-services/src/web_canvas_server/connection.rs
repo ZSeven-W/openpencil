@@ -187,11 +187,11 @@ pub(super) fn dispatch<S: Read + Write>(
         && req.path == op_editor_core::auth_routes::LOADING_PAGE
         && ctx.mode.allows_device_login_proxy()
     {
-        let reply = crate::web_static::StaticReply {
-            status: "200 OK",
-            content_type: "text/html; charset=utf-8",
-            body: crate::web_auth::LOADING_PAGE_HTML.as_bytes().to_vec(),
-        };
+        let reply = crate::web_static::StaticReply::no_cache(
+            "200 OK",
+            "text/html; charset=utf-8",
+            crate::web_auth::LOADING_PAGE_HTML.as_bytes().to_vec(),
+        );
         return crate::web_static::write_static_response(stream, &reply, cors_origin)
             .map(|()| false);
     }

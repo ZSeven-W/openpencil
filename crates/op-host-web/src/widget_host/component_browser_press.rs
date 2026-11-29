@@ -6,6 +6,7 @@
 //! the press (it has no per-frame runner drain like the desktop loop).
 
 use op_editor_ui::widgets::component_browser_flow::{self, ComponentBrowserOutcome};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::Point2D;
 
 use super::{PanelDragState, WidgetHost};

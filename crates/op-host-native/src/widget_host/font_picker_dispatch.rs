@@ -4,6 +4,7 @@
 //! (`op_editor_ui::widgets::property_panel_typography`).
 
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::PropertyPanel;
 use op_editor_ui::{Point2D, Rect};
 

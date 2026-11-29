@@ -9,6 +9,9 @@ use super::press_ctx::{CanvasPressCtx, PressCtx};
 use super::{DragState, MarqueeDragState, WidgetHost};
 use op_editor_core::host_press_transitions as core_press;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
+use op_editor_ui::widgets::host_dispatch_bridge::PenHostExt;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::widgets::CanvasViewport;
 use op_editor_ui::{Point2D, Rect};
 

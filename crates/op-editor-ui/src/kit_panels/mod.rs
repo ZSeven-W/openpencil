@@ -30,6 +30,7 @@ pub mod command_palette;
 pub mod dock_workbench;
 pub mod export_panel;
 pub mod home_assets_panels;
+pub mod host_mount;
 pub mod layers_tree;
 pub mod overlays_chrome_panels;
 pub mod preview_dsl;
@@ -43,6 +44,9 @@ pub use command_palette::{CommandEntry, CommandPaletteOverlay};
 pub use dock_workbench::EditorDockWorkbench;
 pub use export_panel::{ExportFormat, ExportKitPanel, ExportRequestSpec};
 pub use home_assets_panels::{AssetCenterKitPanel, HomeWorkspaceKitPanel};
+pub use host_mount::{
+    EditorKitHostMount, KitShellCommandAction, KitShellIntent, KitShellIntentQueue,
+};
 pub use layers_tree::LayersTreePanel;
 pub use overlays_chrome_panels::{EditorChromeKitBar, OverlaysModalsKitLayer};
 pub use preview_dsl::{PreviewDslPanel, PREVIEW_DSL_SAMPLE_V1, PREVIEW_DSL_SAMPLE_V2};
@@ -50,10 +54,13 @@ pub use property_inspector::{InspectorTab, PropertyInspectorPanel};
 pub use timeline_slides_panels::{MotionTimelineKitPanel, SlideDeckEntry, SlidesDeckKitPanel};
 pub use variables_panel::{VariableRowEntry, VariablesKitPanel};
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 pub use jian_kit::{PaintBridgeOutput, Theme as KitTheme, ThemeMode as KitThemeMode};
 use jian_ui::prelude::*;
-pub use jian_ui::ElementId;
-use op_editor_core::{EditorState, ThemeMode};
+pub use jian_ui::{ElementId, Modifiers as KitModifiers, MouseButton as KitMouseButton};
+use op_editor_core::{EditorState, ThemeMode, Tool};
 use thiserror::Error;
 
 use crate::{Density, Theme, UiPreferences};
@@ -220,6 +227,7 @@ pub struct EditorKitShell {
     pub home_workspace: Entity<HomeWorkspaceKitPanel>,
     pub asset_center: Entity<AssetCenterKitPanel>,
     pub overlays: Entity<OverlaysModalsKitLayer>,
+    intents: KitShellIntentQueue,
 }
 
 impl EditorKitShell {
@@ -245,13 +253,34 @@ impl EditorKitShell {
         preferences: UiPreferences,
         cx: &mut Context<Self>,
     ) -> Self {
+        Self::from_editor_with_op_view_and_intents(
+            state,
+            op_view,
+            preferences,
+            Rc::new(RefCell::new(Vec::new())),
+            cx,
+        )
+    }
+
+    /// Construct a unified shell with a pre-validated [`OpDslView`] and an
+    /// external [`KitShellIntentQueue`] for live host event routing.
+    pub fn from_editor_with_op_view_and_intents(
+        state: &EditorState,
+        op_view: OpDslView,
+        preferences: UiPreferences,
+        intents: KitShellIntentQueue,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let theme = Theme::for_mode(
             state.editor_ui.effective_theme_mode(),
             preferences.prefers_high_contrast,
         );
         let kit_theme =
             theme.to_jian_kit_theme(preferences.density, preferences.prefers_high_contrast);
-        let chrome = cx.new_entity(|ctx| EditorChromeKitBar::from_editor(state, kit_theme, ctx));
+        let chrome_intents = Some(Rc::clone(&intents));
+        let chrome = cx.new_entity(|_| {
+            EditorChromeKitBar::from_editor_with_intents(state, kit_theme, chrome_intents)
+        });
         let dock = cx.new_entity(|ctx| EditorDockWorkbench::from_editor(state, preferences, ctx));
         let layers = cx.new_entity(|ctx| LayersTreePanel::from_editor(state, kit_theme, ctx));
         let inspector =
@@ -260,8 +289,11 @@ impl EditorKitShell {
         let ai_chat = cx.new_entity(|ctx| AiChatKitPanel::from_editor(state, kit_theme, ctx));
         let export = cx.new_entity(|ctx| ExportKitPanel::from_editor(state, kit_theme, ctx));
         let preview = cx.new_entity(|ctx| PreviewDslPanel::from_op_view(op_view, kit_theme, ctx));
-        let command_palette =
-            cx.new_entity(|ctx| CommandPaletteOverlay::with_default_commands(kit_theme, ctx));
+        let palette_intents = Some(Rc::clone(&intents));
+        let command_palette = cx.new_entity(|ctx| {
+            CommandPaletteOverlay::with_default_commands(kit_theme, ctx)
+                .with_intents(palette_intents)
+        });
         let agent_settings =
             cx.new_entity(|ctx| AgentSettingsKitPanel::from_editor(state, kit_theme, ctx));
         let git = cx.new_entity(|ctx| GitKitPanel::from_editor(state, kit_theme, ctx));
@@ -295,6 +327,7 @@ impl EditorKitShell {
             home_workspace,
             asset_center,
             overlays,
+            intents,
         }
     }
 
@@ -417,116 +450,80 @@ impl Render for EditorKitShell {
                 .child(div().w_full().h(220.0).child(self.timeline.clone())),
         };
 
+        let key_intents = Rc::clone(&self.intents);
+        let key_palette = self.command_palette.clone();
+        let action_intents = Rc::clone(&self.intents);
+        let scroll_intents = Rc::clone(&self.intents);
+
         v_flex()
             .id("op-kit-shell")
             .size_full()
             .bg(kit_theme.background)
             .p(gap)
             .gap(gap)
+            .on_scroll_wheel(move |ev, _window, _app| {
+                let intent = if ev
+                    .modifiers
+                    .intersects(KitModifiers::CONTROL | KitModifiers::META)
+                {
+                    KitShellIntent::ZoomDelta(ev.delta_y)
+                } else {
+                    KitShellIntent::PanDelta(ev.delta_x, ev.delta_y)
+                };
+                scroll_intents.borrow_mut().push(intent);
+                true
+            })
+            .on_key_down(move |ev, _window, app| {
+                let primary = ev
+                    .keystroke
+                    .modifiers
+                    .intersects(KitModifiers::CONTROL | KitModifiers::META);
+                let key = ev.keystroke.key.as_str();
+                if primary && key == "k" {
+                    let is_open = key_palette.read(app).open;
+                    key_intents
+                        .borrow_mut()
+                        .push(KitShellIntent::SetCommandPaletteOpen(!is_open));
+                    return true;
+                }
+                if key_palette.read(app).open {
+                    match key {
+                        "escape" => {
+                            key_intents
+                                .borrow_mut()
+                                .push(KitShellIntent::SetCommandPaletteOpen(false));
+                            return true;
+                        }
+                        "enter" => {
+                            let _ = key_palette.update(app, |p, pctx| p.execute_selected(pctx));
+                            return true;
+                        }
+                        _ => {}
+                    }
+                }
+                if ev.keystroke.modifiers.is_empty() {
+                    let tool = match key {
+                        "v" => Some(Tool::Select),
+                        "f" => Some(Tool::Frame),
+                        "t" => Some(Tool::Text),
+                        "r" => Some(Tool::Rect),
+                        "h" => Some(Tool::Hand),
+                        _ => None,
+                    };
+                    if let Some(tool) = tool {
+                        key_intents.borrow_mut().push(KitShellIntent::SetTool(tool));
+                        return true;
+                    }
+                }
+                false
+            })
+            .on_action::<KitShellCommandAction>(move |act, _window, _app| {
+                action_intents.borrow_mut().push(act.0.clone());
+                true
+            })
             .child(self.chrome.clone())
             .child(body)
             .child(self.command_palette.clone())
             .child(self.overlays.clone())
-    }
-}
-
-/// Host-side retained container mounting [`EditorKitShell`] inside
-/// `op-host-native` and `op-host-web` with automatic [`jian_kit::Theme`] and
-/// [`Density`] synchronization from [`EditorState`].
-pub struct EditorKitHostMount {
-    app: App,
-    shell: Entity<EditorKitShell>,
-    last_mode: ThemeMode,
-    last_touch: bool,
-    last_high_contrast: bool,
-}
-
-impl EditorKitHostMount {
-    /// Mount a new retained [`EditorKitShell`] initialized from `state`.
-    pub fn from_editor(state: &EditorState) -> KitPanelResult<Self> {
-        let mut app = App::new();
-        let touch = state.editor_ui.touch_chrome();
-        let mode = state.editor_ui.effective_theme_mode();
-        let prefs = UiPreferences {
-            density: if touch {
-                Density::Touch
-            } else {
-                Density::Default
-            },
-            ..UiPreferences::default()
-        };
-        let op_view = OpDslView::from_source(PREVIEW_DSL_SAMPLE_V1)?;
-        let shell = app
-            .new_entity(|cx| EditorKitShell::from_editor_with_op_view(state, op_view, prefs, cx));
-        Ok(Self {
-            app,
-            shell,
-            last_mode: mode,
-            last_touch: touch,
-            last_high_contrast: false,
-        })
-    }
-
-    /// Synchronize [`ThemeMode`] and [`Density`] whenever `state` changes.
-    pub fn sync_theme_and_density(&mut self, state: &EditorState) -> KitTheme {
-        let mode = state.editor_ui.effective_theme_mode();
-        let touch = state.editor_ui.touch_chrome();
-        if mode != self.last_mode || touch != self.last_touch {
-            self.last_mode = mode;
-            self.last_touch = touch;
-            let shell = self.shell.clone();
-            shell.update(&mut self.app, |s, cx| {
-                s.sync_from_editor(state, cx);
-            });
-        }
-        self.kit_theme()
-    }
-
-    /// Update high-contrast accessibility preference on the mounted shell.
-    pub fn set_high_contrast(&mut self, high_contrast: bool, state: &EditorState) -> KitTheme {
-        if high_contrast != self.last_high_contrast {
-            self.last_high_contrast = high_contrast;
-            let shell = self.shell.clone();
-            shell.update(&mut self.app, |s, cx| {
-                s.preferences.prefers_high_contrast = high_contrast;
-                s.sync_from_editor(state, cx);
-            });
-        }
-        self.kit_theme()
-    }
-
-    /// Current resolved [`jian_kit::Theme`] of the mounted shell.
-    pub fn kit_theme(&self) -> KitTheme {
-        self.shell.read(&self.app).kit_theme()
-    }
-
-    /// Current resolved [`Density`] of the mounted shell.
-    pub fn density(&self) -> Density {
-        self.shell.read(&self.app).preferences.density
-    }
-
-    /// Switch active primary shell surface.
-    pub fn set_surface(&mut self, surface: KitShellSurface) {
-        let shell = self.shell.clone();
-        shell.update(&mut self.app, |s, cx| {
-            s.set_surface(surface, cx);
-        });
-    }
-
-    /// Paint the mounted [`EditorKitShell`] directly into `backend` within `bounds`.
-    pub fn paint_into(
-        &mut self,
-        backend: &mut dyn crate::RenderBackend,
-        bounds: Rect,
-    ) -> KitPanelResult<jian_kit::PaintBridgeOutput> {
-        let kit_theme = self.kit_theme();
-        let shell = self.shell.clone();
-        Ok(jian_kit::paint_view_into(
-            backend,
-            bounds,
-            &kit_theme,
-            &mut self.app,
-            &shell,
-        )?)
     }
 }

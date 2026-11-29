@@ -17,6 +17,8 @@
 //!   carets; the desktop shell supplies a cursor-position fallback for older
 //!   focused fields that have not yet published their own geometry.
 
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::PropertyPanel;
 use op_editor_ui::Rect;
 

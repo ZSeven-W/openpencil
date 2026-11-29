@@ -16,6 +16,7 @@ use super::{NodeDragState, WidgetHostNative};
 use op_editor_core::host_drag_transitions as core_drag;
 use op_editor_core::NodeId;
 use op_editor_ui::widgets::drag_flow;
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::widgets::CanvasNodeDragOverlay;
 
 #[cfg(test)]

@@ -131,6 +131,7 @@ pub use home_document_swap::ReplacedHomeDocument;
 mod home_overlays;
 mod home_quick_start;
 mod home_scroll;
+mod host_bridge_impl;
 mod host_lifecycle;
 mod host_requests;
 mod html_import_diagnostics_dispatch;

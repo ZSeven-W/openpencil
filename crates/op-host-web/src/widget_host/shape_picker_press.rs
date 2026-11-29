@@ -3,6 +3,7 @@
 //! (mirror of the native host's `widget_host/shape_picker_press.rs`).
 
 use op_editor_core::host_press_transitions as core_press;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::press_flow::{self, ShapePickerPress};
 use op_editor_ui::Point2D;
 

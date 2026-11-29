@@ -52,11 +52,31 @@ pub(crate) const ICONIFY_BRANDS_PATH: &str = op_editor_ui::ICONIFY_BRANDS_ROUTE;
 /// directory as a usable bundle.
 const BUNDLE_ENTRY_JS: &str = "op_host_web.js";
 
-/// A fully-formed static HTTP reply (status + MIME + body bytes).
+/// A fully-formed static HTTP reply (status + MIME + body bytes + optional caching headers).
 pub struct StaticReply {
     pub(crate) status: &'static str,
     pub(crate) content_type: &'static str,
     pub(crate) body: Vec<u8>,
+    pub(crate) cache_control: Option<&'static str>,
+    pub(crate) etag: Option<String>,
+    pub(crate) extra_headers: Vec<(String, String)>,
+}
+
+impl StaticReply {
+    pub(crate) fn no_cache(
+        status: &'static str,
+        content_type: &'static str,
+        body: Vec<u8>,
+    ) -> Self {
+        Self {
+            status,
+            content_type,
+            body,
+            cache_control: None,
+            etag: None,
+            extra_headers: Vec::new(),
+        }
+    }
 }
 
 /// Candidate bundle directories, in resolution priority order (see the
@@ -156,22 +176,25 @@ fn safe_relative_path(file: &str) -> Option<PathBuf> {
 /// directory is a parameter (already resolved) so the routing is testable
 /// without mutating process-global env.
 pub fn handle_static_request(path: &str, bundle_dir: Option<&Path>) -> Option<StaticReply> {
+    if let Some(reply) = crate::web_font_subset::handle_font_subset_request(path, bundle_dir) {
+        return Some(reply);
+    }
     if path == "/" || path == "/index.html" {
         return Some(match bundle_dir {
-            Some(_) => StaticReply {
-                status: "200 OK",
-                content_type: "text/html; charset=utf-8",
-                body: INDEX_HTML.as_bytes().to_vec(),
-            },
+            Some(_) => StaticReply::no_cache(
+                "200 OK",
+                "text/html; charset=utf-8",
+                INDEX_HTML.as_bytes().to_vec(),
+            ),
             None => missing_bundle_reply(),
         });
     }
     if path == "/smoke/step-1b.html" {
-        return Some(StaticReply {
-            status: "200 OK",
-            content_type: "text/html; charset=utf-8",
-            body: SMOKE_HTML.as_bytes().to_vec(),
-        });
+        return Some(StaticReply::no_cache(
+            "200 OK",
+            "text/html; charset=utf-8",
+            SMOKE_HTML.as_bytes().to_vec(),
+        ));
     }
     if let Some(file) = path.strip_prefix("/pkg/") {
         // Serve flat bundle files AND nested ones: wasm-bindgen with a JS
@@ -185,11 +208,7 @@ pub fn handle_static_request(path: &str, bundle_dir: Option<&Path>) -> Option<St
             return Some(missing_bundle_reply());
         };
         return Some(match std::fs::read(dir.join(&rel)) {
-            Ok(body) => StaticReply {
-                status: "200 OK",
-                content_type: content_type_for(file),
-                body,
-            },
+            Ok(body) => StaticReply::no_cache("200 OK", content_type_for(file), body),
             Err(_) => not_found_reply(),
         });
     }
@@ -197,22 +216,22 @@ pub fn handle_static_request(path: &str, bundle_dir: Option<&Path>) -> Option<St
     // keep the wasm first-load small; the client fetches it from here once and
     // registers it via `icon_catalog::set_brand_catalog`.
     if path == ICONIFY_BRANDS_PATH {
-        return Some(StaticReply {
-            status: "200 OK",
-            content_type: "application/json",
-            body: ICONIFY_BRANDS_JSON.as_bytes().to_vec(),
-        });
+        return Some(StaticReply::no_cache(
+            "200 OK",
+            "application/json",
+            ICONIFY_BRANDS_JSON.as_bytes().to_vec(),
+        ));
     }
     None
 }
 
 /// Plain 404 for a file missing from an otherwise-present bundle.
 fn not_found_reply() -> StaticReply {
-    StaticReply {
-        status: "404 Not Found",
-        content_type: "text/plain; charset=utf-8",
-        body: b"Not found in the web bundle.".to_vec(),
-    }
+    StaticReply::no_cache(
+        "404 Not Found",
+        "text/plain; charset=utf-8",
+        b"Not found in the web bundle.".to_vec(),
+    )
 }
 
 /// 404 help page: no bundle anywhere — tell the user how to build one and
@@ -223,13 +242,13 @@ fn missing_bundle_reply() -> StaticReply {
         .map(|p| p.display().to_string())
         .collect::<Vec<_>>()
         .join("\n");
-    StaticReply {
-        status: "404 Not Found",
-        content_type: "text/html; charset=utf-8",
-        body: MISSING_BUNDLE_HTML
+    StaticReply::no_cache(
+        "404 Not Found",
+        "text/html; charset=utf-8",
+        MISSING_BUNDLE_HTML
             .replace("<!--BUNDLE_CANDIDATES-->", &html_escape(&searched))
             .into_bytes(),
-    }
+    )
 }
 
 /// HTML escaping for path text interpolated into the help page. Delegates
@@ -258,11 +277,28 @@ pub fn write_static_response<S: std::io::Write>(
     let cors_line = cors_origin
         .map(|origin| format!("Access-Control-Allow-Origin: {origin}\r\n"))
         .unwrap_or_default();
+    let cache_lines = match reply.cache_control {
+        Some(cc) => format!("Cache-Control: {cc}\r\n"),
+        None => {
+            "Cache-Control: no-store, no-cache, must-revalidate\r\nPragma: no-cache\r\n".to_owned()
+        }
+    };
+    let etag_line = reply
+        .etag
+        .as_deref()
+        .map(|etag| format!("ETag: {etag}\r\n"))
+        .unwrap_or_default();
+    let mut extra_lines = String::new();
+    for (name, value) in &reply.extra_headers {
+        use std::fmt::Write as _;
+        let _ = write!(&mut extra_lines, "{name}: {value}\r\n");
+    }
     let head = format!(
         "HTTP/1.1 {}\r\n\
          {cors_line}\
-         Cache-Control: no-store, no-cache, must-revalidate\r\n\
-         Pragma: no-cache\r\n\
+         {cache_lines}\
+         {etag_line}\
+         {extra_lines}\
          Content-Type: {}\r\n\
          Content-Length: {}\r\nConnection: close\r\n\r\n",
         reply.status,
@@ -492,11 +528,7 @@ mod tests {
 
     #[test]
     fn write_static_response_emits_content_type_and_body() {
-        let reply = StaticReply {
-            status: "200 OK",
-            content_type: "application/wasm",
-            body: vec![1, 2, 3],
-        };
+        let reply = StaticReply::no_cache("200 OK", "application/wasm", vec![1, 2, 3]);
         let mut out: Vec<u8> = Vec::new();
         write_static_response(&mut out, &reply, Some("*")).expect("write");
         let text = String::from_utf8_lossy(&out);

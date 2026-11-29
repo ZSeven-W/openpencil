@@ -5,6 +5,8 @@
 //! 800-line cap.
 
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 
 impl WidgetHostNative {
     pub fn apply_send(&mut self) -> bool {

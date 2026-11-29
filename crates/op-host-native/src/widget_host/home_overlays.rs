@@ -14,6 +14,7 @@ use op_editor_ui::widgets::ai_chat_model_picker::{
     fit_picker_to_bounds, model_picker_hit, paint_model_picker, search_clear_hit, SelectHit,
 };
 use op_editor_ui::widgets::home_surface::home_model_picker_rects;
+use op_editor_ui::widgets::host_panel_bridge::OverlayTiersHostExt;
 use op_editor_ui::widgets::{HomeSurface, PaintCx, Widget};
 use op_editor_ui::{Point2D, Rect, RenderBackend};
 

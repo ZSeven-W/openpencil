@@ -4,6 +4,7 @@ use op_editor_core::{
     BuiltinAgentField, BuiltinAgentKind, BuiltinModelCatalogRefreshOutcome,
     BuiltinModelCatalogTarget, BuiltinModelOption, SettingsFocus, Tool,
 };
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::Point2D;
 
 const VIEWPORT_W: f32 = 1200.0;

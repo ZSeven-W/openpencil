@@ -1,5 +1,6 @@
 //! Wheel and trackpad-pan routing for panels, previews, and the canvas.
 
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 #[path = "scroll_pan.rs"]
 mod pan_gesture;
 

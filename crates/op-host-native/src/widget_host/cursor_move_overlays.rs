@@ -19,6 +19,7 @@
 use super::cursor_move_ctx::CursorMoveCtx;
 use super::WidgetHostNative;
 use op_editor_ui::widgets::cursor_hover_flow as hover_flow;
+use op_editor_ui::widgets::host_dispatch_bridge::PenHostExt;
 use op_editor_ui::widgets::PropertyPanel;
 use op_editor_ui::Point2D;
 

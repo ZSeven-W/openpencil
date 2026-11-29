@@ -6,6 +6,7 @@
 //! 800-line cap; the runtime itself lives in `preview/`.
 
 use super::*;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 /// Pointer id the legacy mouse wrappers dispatch under (desktop preview
 /// panels speak mouse; real ids ride the `_id` variants).

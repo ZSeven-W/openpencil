@@ -7,6 +7,7 @@
 //! the z-order it encodes is unchanged.
 
 use super::WidgetHost;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{
     ComponentBrowserPanel, DesignMdPanel, IconPickerPanel, PaintCx, PromptCenterPanel,
     SceneTemplatePanel, Widget, TOP_BAR_HEIGHT,

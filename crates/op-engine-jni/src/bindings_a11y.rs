@@ -10,8 +10,9 @@ use jni::JNIEnv;
 use crate::bindings::{call_status, jstring_bytes, with_engine, VM};
 use crate::bindings_media::guard_jint;
 use crate::ime_a11y_bridge::{
-    marked_range_on_engine, selected_range_on_engine, text_for_range_on_engine,
-    translate_android_a11y_action,
+    a11y_hit_test_on_engine, a11y_perform_action_on_engine, a11y_tree_snapshot_json_on_engine,
+    focused_a11y_node_on_engine, marked_range_on_engine, selected_range_on_engine,
+    text_for_range_on_engine, translate_android_a11y_action,
 };
 use crate::STATUS_CLOSING;
 
@@ -274,4 +275,77 @@ pub extern "system" fn Java_tech_zseven_openpencil_OpNative_nativeA11ySetPrefere
             text_scale_factor,
         )
     })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_tech_zseven_openpencil_OpNative_nativeA11yTreeSnapshot<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    engine: jlong,
+) -> jstring {
+    let snap = with_engine(engine, |e| unsafe { a11y_tree_snapshot_json_on_engine(e) });
+    match snap {
+        Some((op_engine_ffi::OpStatus::Ok, json)) => env
+            .new_string(&json)
+            .map(|js| js.into_raw())
+            .unwrap_or(std::ptr::null_mut()),
+        _ => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_tech_zseven_openpencil_OpNative_nativeA11yHitTest<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    engine: jlong,
+    logical_x: jfloat,
+    logical_y: jfloat,
+) -> jstring {
+    let hit = with_engine(engine, move |e| unsafe {
+        a11y_hit_test_on_engine(e, logical_x, logical_y)
+    });
+    match hit {
+        Some((op_engine_ffi::OpStatus::Ok, node_id)) if !node_id.is_empty() => env
+            .new_string(&node_id)
+            .map(|js| js.into_raw())
+            .unwrap_or(std::ptr::null_mut()),
+        _ => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_tech_zseven_openpencil_OpNative_nativeA11yPerformAction<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    engine: jlong,
+    action_code: jint,
+    node_id: JString<'local>,
+    value: JString<'local>,
+) -> jint {
+    let Some(node_bytes) = jstring_bytes(&mut env, &node_id) else {
+        return STATUS_CLOSING;
+    };
+    let node_str = String::from_utf8_lossy(&node_bytes).into_owned();
+    let value_str = jstring_bytes(&mut env, &value)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    call_status(engine, move |e| unsafe {
+        a11y_perform_action_on_engine(e, action_code, &node_str, &value_str)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_tech_zseven_openpencil_OpNative_nativeA11yFocusedNode<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    engine: jlong,
+) -> jstring {
+    let focused = with_engine(engine, |e| unsafe { focused_a11y_node_on_engine(e) });
+    match focused {
+        Some((op_engine_ffi::OpStatus::Ok, node_id)) if !node_id.is_empty() => env
+            .new_string(&node_id)
+            .map(|js| js.into_raw())
+            .unwrap_or(std::ptr::null_mut()),
+        _ => std::ptr::null_mut(),
+    }
 }

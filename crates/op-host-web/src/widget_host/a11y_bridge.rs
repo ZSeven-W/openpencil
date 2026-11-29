@@ -16,78 +16,22 @@
 //!    reader's focus.
 
 use super::WidgetHost;
-use op_editor_ui::accessibility_regions::{self as a11y_regions, RegionPlacement};
-
-use super::{TOOLBAR_INSET_X, TOOLBAR_INSET_Y};
+use op_editor_ui::accessibility_regions as a11y_regions;
+use op_editor_ui::widgets::host_panel_bridge::A11yHostExt;
 
 impl WidgetHost {
-    /// Assemble the accessibility tree for the current editor frame.
-    ///
-    /// Pairs each always-present region with the rect the web paint pass
-    /// paints it at and hands the geometry to the shared assembler.
-    ///
-    /// Takes `&mut self` because the canvas region reads the
-    /// layout-resolved scene, which `refresh_layout_scene` lazily rebuilds
-    /// when editor state is dirty — same contract as `paint`.
+    /// Assemble the accessibility tree (including Layer-3 Canvas `SceneNode`s).
     pub(crate) fn accessibility_tree_update(
         &mut self,
         viewport_width: f32,
         viewport_height: f32,
     ) -> accesskit::TreeUpdate {
-        // Keep the canvas scene in sync with editor state (cheap no-op when
-        // not dirty) so the CanvasViewport widget matches what paint draws.
-        self.refresh_layout_scene();
-        self.last_viewport_w = viewport_width;
-        self.last_viewport_h = viewport_height;
-
-        let (canvas_left, _canvas_y, canvas_w, canvas_h) =
-            self.canvas_region(viewport_width, viewport_height);
-        let placement = RegionPlacement {
-            viewport_width,
-            viewport_height,
-            canvas_left,
-            canvas_width: canvas_w,
-            canvas_height: canvas_h,
-            ai_chat_rect: self.ai_chat_rect(viewport_width, viewport_height),
-            status_bar_rect: self.status_bar_rect(viewport_width, viewport_height),
-            toolbar_inset_x: TOOLBAR_INSET_X,
-            toolbar_inset_y: TOOLBAR_INSET_Y,
-        };
-        let layer_panel = self.layer_panel();
-        a11y_regions::editor_tree_update(
-            &self.editor_state,
-            &self.layout_scene,
-            &layer_panel,
-            self.now_ms,
-            placement,
-        )
+        self.host_accessibility_tree_update(viewport_width, viewport_height)
     }
 
-    /// Route an accessibility action targeting a known editor region back
-    /// into host state. Returns `true` when the action changed state (so
-    /// the mount repaints + re-publishes the tree). Mirrors the native
-    /// host's `apply_a11y_action`.
-    ///
-    /// `target` is the raw `accesskit::NodeId.0` (== `WidgetId.0`), and
-    /// `is_focus` distinguishes a `focus` event from a `click` activation.
+    /// Route an accessibility action targeting an editor region or Layer-3 canvas node.
     pub(crate) fn apply_a11y_action(&mut self, target: u64, is_focus: bool) -> bool {
-        // The a11y tree only emits the chat node when `ai_chat_rect` is
-        // Some, but a stale assistive-tech target could still replay the
-        // id, so gate here too — the VS Code embed's chat is MCP-driven
-        // and must never accept keyboard focus. Web-only: `EmbedHost` is
-        // never `VsCode` on the native host.
-        if target == a11y_regions::AI_CHAT_WIDGET_ID
-            && self.editor_state.editor_ui.embed == op_editor_core::EmbedHost::VsCode
-        {
-            return false;
-        }
-        if a11y_regions::apply_region_action(&mut self.editor_state, target, is_focus, self.now_ms)
-        {
-            self.mark_dirty();
-            true
-        } else {
-            false
-        }
+        self.host_apply_a11y_action(target, is_focus)
     }
 
     /// Activate a tool from the hidden a11y toolbar — mirrors the painted
@@ -228,5 +172,34 @@ mod tests {
             !ids.contains(&node_id(WidgetId::new(1000))),
             "layer panel hidden"
         );
+    }
+
+    #[test]
+    fn layer3_canvas_scene_nodes_mirror_into_spatial_aria_and_select_on_action() {
+        let mut h = WidgetHost::new();
+        h.editor_state = op_editor_core::EditorState::sample();
+        h.mark_dirty();
+
+        let update = h.accessibility_tree_update(1280.0, 800.0);
+        let canvas_id = node_id(WidgetId::new(CANVAS_WIDGET_ID));
+        let (_, canvas_node) = update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == canvas_id)
+            .expect("canvas node present");
+        assert!(!canvas_node.children().is_empty());
+        let target = canvas_node.children()[0];
+
+        // SpatialAriaState diffs the Layer-3 canvas nodes into positioned DOM patches.
+        let mut spatial = crate::a11y_dom::SpatialAriaState::new();
+        let patches = spatial.diff(&update, 1.0, 1.0);
+        assert!(patches.iter().any(|p| matches!(
+            p,
+            crate::a11y_dom::SpatialAriaPatch::Create(snap) if snap.id == target
+        )));
+
+        // Clicking the mirrored Layer-3 node selects it on EditorState.
+        assert!(h.apply_a11y_action(target.0, false));
+        assert!(h.editor_state.selection.anchor.is_real());
     }
 }

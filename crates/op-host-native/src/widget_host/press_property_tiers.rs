@@ -9,6 +9,7 @@
 use super::press_ctx::PressCtx;
 use super::{CodeSelectionDragState, WidgetHostNative};
 use op_editor_core::codegen::CodeSelection;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::press_flow;
 use op_editor_ui::widgets::PropertyPanel;
 use op_editor_ui::Point2D;

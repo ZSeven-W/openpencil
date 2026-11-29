@@ -12,6 +12,8 @@
 
 use super::press_ctx::PressCtx;
 use super::{PanelResize, PanelResizeKind, WidgetHostNative};
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_surface_bridge::SlideshowHostExt;
 use op_editor_ui::widgets::press_flow::{self, TopBarPress};
 use op_editor_ui::widgets::{TopBar, TopBarHit, TOP_BAR_HEIGHT};
 use op_editor_ui::{Point2D, Rect};

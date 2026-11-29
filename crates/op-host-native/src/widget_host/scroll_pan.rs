@@ -2,6 +2,7 @@
 //! 800-line cap; pure code motion, the ladder order is unchanged.
 
 use crate::widget_host::WidgetHostNative;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::motion_timeline_flow;
 use op_editor_ui::widgets::GitPanel;
 use op_editor_ui::Point2D;

@@ -9,180 +9,15 @@
 //! the property-focus commit, and the layout-scene-backed hit-test.
 
 use super::WidgetHostNative;
-use op_editor_core::host_image_panel_transitions as image_ops;
-use op_editor_ui::widgets::image_panel_flow::{
-    self as panel_flow, ImagePanelKeyOp, ImagePopoverPressOutcome,
-};
-use op_editor_ui::Point2D;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 
 impl WidgetHostNative {
-    pub(in crate::widget_host) fn toggle_image_search_popover(&mut self) {
-        self.toggle_image_popover_kind(false);
-    }
-
-    pub(in crate::widget_host) fn toggle_image_generate_popover(&mut self) {
-        self.toggle_image_popover_kind(true);
-    }
-
-    fn toggle_image_popover_kind(&mut self, generate: bool) {
-        let opening = if generate {
-            !self.editor_state.editor_ui.image_panel.generate_open
-        } else {
-            !self.editor_state.editor_ui.image_panel.search_open
-        };
-        let seed = image_ops::selected_image_seed(&self.editor_state, generate);
-        self.clear_image_input_selection_drag();
-        if opening {
-            self.blur_text_inputs_on_blank_press();
-        }
-        if generate {
-            image_ops::apply_image_generate_toggle(
-                &mut self.editor_state,
-                opening,
-                seed,
-                self.now_ms,
-            );
-        } else {
-            image_ops::apply_image_search_toggle(
-                &mut self.editor_state,
-                opening,
-                seed,
-                self.now_ms,
-            );
-        }
-        self.commit_image_tile_scale_focus_if_any();
-        image_ops::close_other_property_popovers_for_image(&mut self.editor_state.editor_ui);
-    }
-
-    pub(in crate::widget_host) fn run_image_search(&mut self) {
-        image_ops::run_image_search(&mut self.editor_state);
-    }
-
-    pub(in crate::widget_host) fn select_image_search_result(&mut self, index: usize) {
-        if let Some(url) = image_ops::image_search_result_url(&self.editor_state, index) {
-            self.commit_popover_image_src(&url);
-        }
-    }
-
-    pub(in crate::widget_host) fn run_image_generate(&mut self) {
-        image_ops::run_image_generate(&mut self.editor_state);
-    }
-
-    pub(in crate::widget_host) fn apply_generated_image(&mut self) {
-        if let Some(url) = image_ops::generated_preview_url(&self.editor_state) {
-            self.commit_popover_image_src(&url);
-        }
-    }
-
-    fn commit_popover_image_src(&mut self, url: &str) {
-        self.write_selected_image_src(url);
-        self.clear_image_input_selection_drag();
-        self.editor_state.editor_ui.image_panel.close_popovers();
-    }
-
-    pub(in crate::widget_host) fn retry_image_generate(&mut self) {
-        image_ops::retry_image_generate(&mut self.editor_state);
-    }
-
-    pub(in crate::widget_host) fn open_image_gen_settings(&mut self) {
-        self.clear_image_input_selection_drag();
-        image_ops::open_image_gen_settings(&mut self.editor_state);
-    }
-
-    pub(in crate::widget_host) fn write_selected_image_src(&mut self, src: &str) {
-        if !self.collab_allows_document_mutation(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-            ),
-        ) {
-            return;
-        }
-        if image_ops::write_selected_image_src(&mut self.editor_state, src) {
-            self.mark_dirty();
-        }
-    }
-
-    fn run_image_key_op(&mut self, op: ImagePanelKeyOp) -> bool {
-        let effect = panel_flow::apply_key_op(&mut self.editor_state, op, self.now_ms);
-        if effect.changed {
-            self.mark_dirty();
-        }
-        effect.consumed
-    }
-
-    pub(in crate::widget_host) fn apply_image_panel_text(&mut self, c: char) -> bool {
-        self.run_image_key_op(ImagePanelKeyOp::Text(c))
-    }
-
-    pub(in crate::widget_host) fn apply_image_panel_backspace(&mut self) -> bool {
-        self.run_image_key_op(ImagePanelKeyOp::Backspace)
-    }
-
-    pub(in crate::widget_host) fn apply_image_panel_delete(&mut self) -> bool {
-        self.run_image_key_op(ImagePanelKeyOp::Delete)
-    }
-
     pub fn apply_image_panel_caret(&mut self, forward: bool, extend: bool) -> bool {
-        self.run_image_key_op(ImagePanelKeyOp::Caret { forward, extend })
+        self.host_apply_image_panel_caret(forward, extend)
     }
 
     pub fn apply_image_panel_edge(&mut self, end: bool, extend: bool) -> bool {
-        self.run_image_key_op(ImagePanelKeyOp::Edge { end, extend })
-    }
-
-    pub(in crate::widget_host) fn apply_image_panel_select_all(&mut self) -> bool {
-        self.run_image_key_op(ImagePanelKeyOp::SelectAll)
-    }
-
-    pub(in crate::widget_host) fn apply_image_panel_send(&mut self) -> bool {
-        let (consumed, dirty) = panel_flow::apply_send(&mut self.editor_state);
-        if dirty {
-            self.mark_dirty();
-        }
-        consumed
-    }
-
-    pub(in crate::widget_host) fn close_image_popovers_for_higher_overlay(&mut self) -> bool {
-        self.clear_image_input_selection_drag();
-        if self.editor_state.editor_ui.image_fill_popover_open {
-            self.commit_image_tile_scale_focus_if_any();
-        }
-        let changed = image_ops::close_image_popovers_for_higher_overlay(&mut self.editor_state);
-        if changed {
-            self.mark_dirty();
-        }
-        changed
-    }
-
-    pub(in crate::widget_host) fn dismiss_image_popovers_on_press(
-        &mut self,
-        x: f32,
-        y: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        if !panel_flow::popovers_open(&self.editor_state) {
-            return false;
-        }
-        self.refresh_layout_scene();
-        let rect = self.property_rect(viewport_width, viewport_height);
-        match panel_flow::press_open_popovers(
-            &mut self.editor_state,
-            self.image_input_geometry.as_ref(),
-            rect,
-            Point2D::new(x, y),
-        ) {
-            ImagePopoverPressOutcome::PropertyAction(action) => self.apply_property_action(action),
-            ImagePopoverPressOutcome::BeginInputDrag { kind, offset } => {
-                self.begin_image_input_selection_drag(kind, offset);
-            }
-            ImagePopoverPressOutcome::Swallow => {}
-            ImagePopoverPressOutcome::Dismissed => {
-                self.clear_image_input_selection_drag();
-                self.mark_dirty();
-            }
-        }
-        true
+        self.host_apply_image_panel_edge(end, extend)
     }
 }
 
@@ -191,6 +26,7 @@ mod tests {
     use crate::widget_host::CursorHint;
     use op_editor_core::image_panel_state::{ImageGeneratePhase, ImageSearchHit};
     use op_editor_core::EditorState;
+    use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
     use op_editor_ui::widgets::{PropertyPanel, PropertyPanelAction as A};
     use std::sync::Arc;
 

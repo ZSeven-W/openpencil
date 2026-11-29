@@ -4,6 +4,7 @@ use super::{CursorHint, WidgetHostNative};
 use op_editor_core::chat::ChatMessage;
 use op_editor_core::component_browser_state::ComponentBrowserButton;
 use op_editor_core::{NodeId, PromptCenterFocus, PropertyFocus, Tool};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::PromptCenterPanel;
 use op_editor_ui::Point2D;
 

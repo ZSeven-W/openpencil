@@ -188,7 +188,26 @@ pub fn editor_tree_update(
     }
 
     let focus = focus_target(state, canvas_width, canvas_height, property_panel.is_some());
-    assemble_tree_update(window_bounds, &placed, focus)
+    let mut update = assemble_tree_update(window_bounds, &placed, focus);
+
+    // Layer-3 Canvas SceneNode semantic projection (spec §4.7): attach visible
+    // canvas objects (frames, shapes, text, images, selection/lock states) as
+    // children of the `CanvasViewport` region node.
+    if canvas_width > 0.0 && canvas_height > 0.0 {
+        let projection =
+            crate::accessibility_canvas::project_canvas_scene_nodes(state, scene, canvas_rect);
+        if !projection.root_children.is_empty() {
+            let canvas_ak_id = crate::accessibility::node_id(WidgetId::new(CANVAS_WIDGET_ID));
+            if let Some((_, canvas_node)) =
+                update.nodes.iter_mut().find(|(id, _)| *id == canvas_ak_id)
+            {
+                canvas_node.set_children(projection.root_children);
+            }
+            update.nodes.extend(projection.nodes);
+        }
+    }
+
+    update
 }
 
 /// Pick a sensible default focus target for the a11y tree.
@@ -247,6 +266,34 @@ pub fn apply_region_action(
         }
         _ => false,
     }
+}
+
+/// Route an accessibility action targeting either an editor region OR a
+/// Layer-3 projected canvas [`SceneNode`](crate::layout_scene::SceneNode) back
+/// into [`EditorState`]. Selecting an unlocked canvas scene node selects it
+/// on the canvas and blurs any focused chat input.
+pub fn apply_region_action_with_scene(
+    state: &mut EditorState,
+    scene: &LayoutScene,
+    target: u64,
+    is_focus: bool,
+    now_ms: u64,
+) -> bool {
+    if apply_region_action(state, target, is_focus, now_ms) {
+        return true;
+    }
+    if let Some((scene_id, locked)) =
+        crate::accessibility_canvas::find_scene_node_by_a11y_target(scene, target)
+    {
+        if !locked {
+            if let Some(node_id) = op_editor_core::NodeId::new_opt(scene_id) {
+                state.set_single_selection(node_id);
+                state.chat.focused = false;
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Focus the chat input from the hidden a11y mirror — mirrors

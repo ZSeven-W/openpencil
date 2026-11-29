@@ -8,6 +8,9 @@
 //! `apply_release` is the viewport-less variant that drops those.
 
 use super::{DragState, WidgetHostNative};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
+use op_editor_ui::widgets::host_surface_bridge::SlideshowHostExt;
 use op_editor_ui::Point2D;
 
 impl WidgetHostNative {

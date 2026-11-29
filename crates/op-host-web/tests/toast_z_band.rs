@@ -44,14 +44,24 @@ fn both_hosts_place_the_toast_in_the_same_z_band() {
 
         let press = std::fs::read_to_string(format!("{host}/widget_host/press_overlay_tiers.rs"))
             .expect("press tier source is readable");
-        let modal_press = press
+        let press_source = if press.contains("press_topmost_overlay_tiers_shared") {
+            std::fs::read_to_string(format!(
+                "{}/../op-editor-ui/src/widgets/host_panel_bridge.rs",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("shared host_panel_bridge source is readable")
+        } else {
+            press
+        };
+        let modal_press = press_source
             .find("dispatch_missing_fonts_press")
+            .or_else(|| press_source.find("tier_dispatch_missing_fonts"))
             .expect("the modal hit-tests");
-        let toast_press = press
+        let toast_press = press_source
             .find("editor_toast_flow::press")
-            .or_else(|| press.find("overlay_press_flow::press_topmost_notices"))
+            .or_else(|| press_source.find("overlay_press_flow::press_topmost_notices"))
             .expect("the toast hit-tests");
-        let diagnostics_press = press
+        let diagnostics_press = press_source
             .find("dispatch_html_import_diagnostics_press")
             .expect("the diagnostics notice hit-tests");
         assert!(

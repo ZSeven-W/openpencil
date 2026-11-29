@@ -192,6 +192,95 @@ pub unsafe fn focused_a11y_node_on_engine(engine: *mut OpEngine) -> (OpStatus, S
     (status, String::from_utf8_lossy(&buf).into_owned())
 }
 
+/// Two-phase UTF-8 JSON accessibility tree snapshot read on the engine owner thread.
+///
+/// # Safety
+///
+/// `engine` must be a live `OpEngine` pointer called on its owner thread.
+pub unsafe fn a11y_tree_snapshot_json_on_engine(engine: *mut OpEngine) -> (OpStatus, String) {
+    let mut required = 0usize;
+    let status = unsafe {
+        op_engine_ffi::op_a11y_tree_snapshot_json(engine, std::ptr::null_mut(), 0, &mut required)
+    };
+    if status != OpStatus::Ok || required == 0 {
+        return (status, String::new());
+    }
+    let mut buf = vec![0u8; required];
+    let mut written = 0usize;
+    let status = unsafe {
+        op_engine_ffi::op_a11y_tree_snapshot_json(engine, buf.as_mut_ptr(), buf.len(), &mut written)
+    };
+    buf.truncate(written.min(buf.len()));
+    (status, String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// Spatial hit-test of the accessibility tree at surface-logical `(x, y)` on
+/// the engine owner thread.
+///
+/// # Safety
+///
+/// `engine` must be a live `OpEngine` pointer called on its owner thread.
+pub unsafe fn a11y_hit_test_on_engine(
+    engine: *mut OpEngine,
+    logical_x: f32,
+    logical_y: f32,
+) -> (OpStatus, String) {
+    let mut required = 0usize;
+    let status = unsafe {
+        op_engine_ffi::op_a11y_hit_test(
+            engine,
+            logical_x,
+            logical_y,
+            std::ptr::null_mut(),
+            0,
+            &mut required,
+        )
+    };
+    if status != OpStatus::Ok || required == 0 {
+        return (status, String::new());
+    }
+    let mut buf = vec![0u8; required];
+    let mut written = 0usize;
+    let status = unsafe {
+        op_engine_ffi::op_a11y_hit_test(
+            engine,
+            logical_x,
+            logical_y,
+            buf.as_mut_ptr(),
+            buf.len(),
+            &mut written,
+        )
+    };
+    buf.truncate(written.min(buf.len()));
+    (status, String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// Perform a translated Android/canonical accessibility action on the engine owner thread.
+///
+/// # Safety
+///
+/// `engine` must be a live `OpEngine` pointer called on its owner thread.
+pub unsafe fn a11y_perform_action_on_engine(
+    engine: *mut OpEngine,
+    action_code: i32,
+    node_id: &str,
+    value: &str,
+) -> OpStatus {
+    let Some(kind) = translate_android_a11y_action(action_code) else {
+        return OpStatus::InvalidArg;
+    };
+    unsafe {
+        op_engine_ffi::op_a11y_perform_action(
+            engine,
+            kind as i32,
+            node_id.as_ptr(),
+            node_id.len(),
+            value.as_ptr(),
+            value.len(),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,6 +341,41 @@ mod tests {
             translate_android_a11y_action(ANDROID_ACTION_DISMISS),
             Some(OpA11yActionKind::Dismiss)
         );
+    }
+
+    #[test]
+    fn tree_snapshot_hit_test_and_perform_action_bridge_round_trip() {
+        let doc = r#"{"version":"1.0.0","children":[{"type":"text","id":"title","name":"Hero Title","x":30,"y":50,"width":220,"height":44,"content":"Hello","fontSize":18}]}"#;
+        let engine = create_test_engine(doc);
+        let (status, json) = unsafe { a11y_tree_snapshot_json_on_engine(engine) };
+        assert_eq!(status, OpStatus::Ok);
+        assert!(json.contains("\"Hero Title\""));
+        assert!(json.contains("\"canvas_root\""));
+
+        let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
+        let node = parsed["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == "title")
+            .expect("title node");
+        let cx = (node["bounds"]["x"].as_f64().unwrap()
+            + node["bounds"]["width"].as_f64().unwrap() * 0.5) as f32;
+        let cy = (node["bounds"]["y"].as_f64().unwrap()
+            + node["bounds"]["height"].as_f64().unwrap() * 0.5) as f32;
+        let (hit_status, hit_id) = unsafe { a11y_hit_test_on_engine(engine, cx, cy) };
+        assert_eq!(hit_status, OpStatus::Ok);
+        assert_eq!(hit_id, "title");
+
+        let perf_status = unsafe {
+            a11y_perform_action_on_engine(engine, ANDROID_ACTION_SET_TEXT, "title", "TalkBack")
+        };
+        assert_eq!(perf_status, OpStatus::Ok);
+        let (focus_status, focused) = unsafe { focused_a11y_node_on_engine(engine) };
+        assert_eq!(focus_status, OpStatus::Ok);
+        assert_eq!(focused, "title");
+
+        assert_eq!(unsafe { op_engine_ffi::op_destroy(engine) }, OpStatus::Ok);
     }
 
     #[test]

@@ -11,6 +11,7 @@ use super::helpers::PANEL_RESIZE_GUTTER;
 use super::{PanelResizeKind, WidgetHostNative};
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use op_editor_ui::widgets::host_overlay_geometry as overlay_geometry;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{AIChatPlaceholder, ChatResizeEdge, TOP_BAR_HEIGHT};
 use op_editor_ui::{Point2D, Rect};
 

@@ -13,6 +13,9 @@
 use super::cursor_move_ctx::CursorMoveCtx;
 use super::WidgetHostNative;
 use op_editor_ui::widgets::floating_panel_hover_flow::{self as panel_hover, FloatingHoverOutcome};
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::widgets::{CollabPanel, PropertyPanel};
 use op_editor_ui::{Point2D, Rect};
 

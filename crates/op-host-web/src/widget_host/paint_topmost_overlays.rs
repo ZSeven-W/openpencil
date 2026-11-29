@@ -6,6 +6,7 @@
 //! stays diffable. Pure code motion, so the z-order here IS the order the
 //! press ladder mirrors in reverse (see `press_overlay_tiers.rs`).
 
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{PaintCx, Widget};
 use op_editor_ui::{Point2D, Rect, RenderBackend};
 

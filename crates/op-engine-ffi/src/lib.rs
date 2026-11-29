@@ -53,6 +53,7 @@
 //! larger than the current `sizeof` is invalid.
 
 mod a11y_actions;
+mod a11y_tree;
 mod background;
 mod desc;
 #[cfg(feature = "editor")]
@@ -143,6 +144,9 @@ mod wgpu_engine;
 pub use a11y_actions::{
     op_a11y_dispatch_action, op_a11y_focused_node, op_a11y_set_preferences, A11yDispatchError,
     MobileA11yAction, OpA11yActionKind,
+};
+pub use a11y_tree::{
+    op_a11y_hit_test, op_a11y_perform_action, op_a11y_tree_snapshot_json, A11Y_CANVAS_ROOT_ID,
 };
 pub use background::{op_background_tick, op_cancel_background_work, op_has_background_work};
 pub use desc::{

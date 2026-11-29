@@ -11,6 +11,7 @@ use op_editor_core::scene_template_append::template_boards;
 use op_editor_core::scene_template_catalog::{
     scene_template_by_id, scene_template_document, scene_template_document_route,
 };
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::press_flow;
 use op_editor_ui::Point2D;
 

@@ -13,6 +13,8 @@
 //! own transform, and why content never needs its own fade).
 
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
+use op_editor_ui::widgets::host_surface_bridge::SlideshowHostExt;
 
 impl WidgetHostNative {
     #[cfg(all(test, not(target_os = "windows")))]

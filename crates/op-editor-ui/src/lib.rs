@@ -38,6 +38,7 @@ pub const PRODUCT_NAME: &str = "OpenPencil";
 pub use op_editor_core::render_backend;
 
 pub mod accessibility;
+pub mod accessibility_canvas;
 pub mod accessibility_regions;
 pub mod collab_avatar_runtime;
 pub mod density;

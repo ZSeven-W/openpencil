@@ -8,6 +8,7 @@
 use super::WidgetHostNative;
 use jian_ops_schema::node::PenNode;
 use op_editor_core::{NodeId, PenNodeExt};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 #[path = "instance_fill_history_tests.rs"]
 mod fill_history_tests;

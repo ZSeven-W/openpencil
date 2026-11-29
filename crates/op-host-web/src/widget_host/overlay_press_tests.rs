@@ -7,6 +7,7 @@
 
 use super::WidgetHost;
 use op_editor_core::{EditorState, NodeId, PathAnchorMenuState, Tool};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::path_anchor_context_menu::PathAnchorContextMenu;
 use op_editor_ui::widgets::{
     DesignMdPanel, LayerPanel, LayerPanelHit, PropertyPanel, ShapeChoice, ShapePicker, Toolbar,

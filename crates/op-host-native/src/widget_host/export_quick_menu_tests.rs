@@ -6,6 +6,7 @@ use super::WidgetHostNative;
 use op_editor_core::editor_ui_state::{ExportFormat, FileAction};
 use op_editor_core::scene_template_catalog::TemplateScene;
 use op_editor_core::{EditorState, ExportQuickRow};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::{ExportQuickMenu, TopBar, TOP_BAR_HEIGHT};
 use op_editor_ui::{Point2D, Rect};
 

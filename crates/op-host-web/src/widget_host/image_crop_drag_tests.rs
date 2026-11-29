@@ -2,6 +2,7 @@
 
 use super::WidgetHost;
 use op_editor_core::{own_bounds, primary_image_fill_transform, walkers::find_node, NodeId, Tool};
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::Point2D;
 
 const VIEWPORT_W: f32 = 1200.0;

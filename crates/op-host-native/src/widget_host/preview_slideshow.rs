@@ -13,201 +13,44 @@
 //! makes the neighbouring boards disappear and the surround read as a
 //! letterbox.
 
-use super::input::NODE_DRAG_THRESHOLD_PX;
 use super::*;
-use op_editor_ui::widgets::preview_slideshow_flow::{
-    self as slideshow_flow, SlideshowBoardRelease, SlideshowToolbarRelease,
-};
-use op_editor_ui::Point2D;
-
+use op_editor_ui::widgets::host_surface_bridge::SlideshowHostExt;
 #[cfg(test)]
-use slideshow_flow::board_screen_rect;
+use op_editor_ui::widgets::preview_slideshow_flow::board_screen_rect;
+#[cfg(test)]
+use op_editor_ui::Point2D;
 
 impl WidgetHostNative {
     /// Whether preview is currently presenting a deck.
     pub fn preview_slideshow_active(&self) -> bool {
-        self.preview.is_some() && self.editor_state.preview_slideshow().is_some()
-    }
-
-    /// Start the slideshow if the document entering preview is a deck, and
-    /// frame its first board. Returns whether a slideshow began.
-    pub(in crate::widget_host) fn begin_slideshow_if_deck(
-        &mut self,
-        canvas_size: (f32, f32),
-    ) -> bool {
-        if !slideshow_flow::begin_slideshow_state(&mut self.editor_state) {
-            return false;
-        }
-        self.clear_device_preview_state();
-        self.preview_mode_transition = None;
-        self.frame_slideshow_board(canvas_size);
-        true
-    }
-
-    /// Fit the board on screen into the canvas region, centred. Returns
-    /// whether the camera moved.
-    pub(in crate::widget_host) fn frame_slideshow_board(
-        &mut self,
-        canvas_size: (f32, f32),
-    ) -> bool {
-        let Some(board) = self.slideshow_board_scene_rect() else {
-            return false;
-        };
-        let moved =
-            slideshow_flow::frame_slideshow_board(&mut self.editor_state, board, canvas_size);
-        if moved {
-            self.mark_dirty();
-        }
-        moved
-    }
-
-    /// Scene-space rect of the board being presented.
-    fn slideshow_board_scene_rect(&self) -> Option<Rect> {
-        let session = self.preview.as_ref()?;
-        let board = self.editor_state.preview_slideshow()?.current_board()?;
-        session.root_scene_rect(board)
+        self.host_preview_slideshow_active()
     }
 
     /// Move the presentation one board forward (`1`) or back (`-1`).
     pub fn preview_slideshow_step(&mut self, delta: i32) -> bool {
-        if !slideshow_flow::step_slideshow(&mut self.editor_state, self.preview.is_some(), delta) {
-            return false;
-        }
-        self.mark_dirty();
-        true
+        self.host_preview_slideshow_step(delta)
     }
 
     /// Paint the board on screen, letterboxed, plus the slide counter.
     pub(crate) fn paint_slideshow(
         &self,
-        frame_backend: &mut dyn op_editor_ui::RenderBackend,
-        canvas_rect: Rect,
+        backend: &mut dyn op_editor_ui::RenderBackend,
+        rect: Rect,
     ) {
-        let Some(session) = self.preview.as_ref() else {
-            return;
-        };
-        let board = self.slideshow_board_scene_rect();
-        let pan = (
-            self.editor_state.viewport.pan_x,
-            self.editor_state.viewport.pan_y,
-        );
-        let zoom = self.editor_state.viewport.zoom;
-        let now_ms = self.now_ms;
-        slideshow_flow::paint_slideshow(
-            frame_backend,
-            &self.editor_state,
-            &self.theme,
-            canvas_rect,
-            board,
-            |backend| session.paint_scene(backend, canvas_rect, pan, zoom, now_ms),
-        );
+        self.host_paint_slideshow(backend, rect);
     }
 
-    pub(in crate::widget_host) fn slideshow_toolbar_press(
-        &mut self,
-        x: f32,
-        y: f32,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> bool {
-        let canvas = self.preview_canvas_rect(viewport_w, viewport_h);
-        if !slideshow_flow::toolbar_press(
-            &mut self.editor_state,
-            canvas,
-            Point2D::new(x, y),
-            &mut self.slideshow_cursor,
-        ) {
-            return false;
-        }
-        self.mark_dirty();
-        true
-    }
-
-    pub(crate) fn slideshow_toolbar_hover(
-        &mut self,
-        x: f32,
-        y: f32,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) {
-        let canvas = self.preview_canvas_rect(viewport_w, viewport_h);
-        if slideshow_flow::toolbar_hover(
-            &mut self.editor_state,
-            canvas,
-            Point2D::new(x, y),
-            &mut self.slideshow_cursor,
-        ) {
-            self.mark_dirty();
-        }
-    }
-
-    pub(in crate::widget_host) fn slideshow_toolbar_release(&mut self) -> bool {
-        let Some(outcome) = slideshow_flow::toolbar_release(&mut self.editor_state) else {
-            return false;
-        };
-        match outcome {
-            SlideshowToolbarRelease::Cancelled => {}
-            SlideshowToolbarRelease::Step(delta) => {
-                self.preview_slideshow_step(delta);
-            }
-            SlideshowToolbarRelease::Exit => self.exit_preview(),
-        }
-        self.mark_dirty();
-        true
+    pub(crate) fn slideshow_toolbar_hover(&mut self, x: f32, y: f32, vw: f32, vh: f32) {
+        self.host_slideshow_toolbar_hover(x, y, vw, vh);
     }
 
     /// Jump to the first (`last = false`) or last board — Home / End.
     pub fn preview_slideshow_to_end(&mut self, last: bool) -> bool {
-        if !slideshow_flow::slideshow_to_end(&mut self.editor_state, self.preview.is_some(), last) {
-            return false;
-        }
-        self.mark_dirty();
-        true
+        self.host_preview_slideshow_to_end(last)
     }
 
-    pub(in crate::widget_host) fn slideshow_board_press(&mut self, x: f32, y: f32) {
-        self.slideshow_press_screen = Some((x, y));
-        self.slideshow_cursor = Some((x, y));
-    }
-
-    pub fn preview_slideshow_release_point(
-        &mut self,
-        x: f32,
-        y: f32,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> bool {
-        let canvas = self.preview_canvas_rect(viewport_w, viewport_h);
-        let (handled, dirty) = slideshow_flow::release_point(
-            &mut self.editor_state,
-            canvas,
-            Point2D::new(x, y),
-            self.slideshow_press_screen,
-            &mut self.slideshow_cursor,
-        );
-        if dirty {
-            self.mark_dirty();
-        }
-        handled
-    }
-
-    pub(in crate::widget_host) fn slideshow_board_release(&mut self) -> bool {
-        match slideshow_flow::board_release(
-            &mut self.slideshow_press_screen,
-            self.slideshow_cursor,
-            NODE_DRAG_THRESHOLD_PX,
-        ) {
-            SlideshowBoardRelease::Idle => false,
-            SlideshowBoardRelease::Inert => {
-                self.mark_dirty();
-                true
-            }
-            SlideshowBoardRelease::Step(delta) => {
-                self.preview_slideshow_step(delta);
-                self.mark_dirty();
-                true
-            }
-        }
+    pub fn preview_slideshow_release_point(&mut self, x: f32, y: f32, vw: f32, vh: f32) -> bool {
+        self.host_preview_slideshow_release_point(x, y, vw, vh)
     }
 }
 

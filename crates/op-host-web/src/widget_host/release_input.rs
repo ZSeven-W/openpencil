@@ -4,6 +4,7 @@
 //! the repo's 800-line cap.
 
 use op_editor_core::{agent_settings::ImageGenField, AgentSettingsButton, ButtonPressTarget};
+use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::widgets::{FontWeightChoice, PropertyPanelAction};
 use op_editor_ui::Point2D;
 

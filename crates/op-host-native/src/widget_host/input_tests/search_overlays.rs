@@ -6,6 +6,7 @@
 //! 800-line cap.
 
 use super::*;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 #[test]
 fn component_browser_open_owns_keyboard_search() {

@@ -5,6 +5,7 @@
 //! 800-line cap.
 
 use super::*;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::motion_timeline_flow;
 
 impl WidgetHost {

@@ -84,7 +84,7 @@ pub fn set_listener(callback: Option<Listener>) {
 /// On `Destroyed` the bound engine is suspended SYNCHRONOUSLY first (see the
 /// module docs), then the slot is dropped; the ArkTS listener is notified
 /// afterwards so the shell observes a surface that is already released.
-pub fn record_surface_event(
+pub(crate) fn record_surface_event(
     event: SurfaceEvent,
     id: &str,
     window: *mut c_void,

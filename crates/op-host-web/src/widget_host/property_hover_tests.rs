@@ -1,6 +1,7 @@
 use super::WidgetHost;
 use op_editor_core::codegen::{CodeSelection, CodegenHover, CodegenPhase};
 use op_editor_core::{EditorState, PropertyTab};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::property_panel_action::CodegenAction;
 use op_editor_ui::widgets::property_panel_code;
 use op_editor_ui::widgets::property_panel_inputs::TAB_HEIGHT;

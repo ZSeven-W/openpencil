@@ -7,6 +7,7 @@ use op_editor_ui::widgets::chrome_menu_flow::{
     self, ExportQuickMenuOutcome, FigmaImportPressOutcome, FileMenuPressOutcome,
 };
 use op_editor_ui::widgets::host_overlay_geometry as overlay_geometry;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::property_panel_commit as commit;
 use op_editor_ui::widgets::top_bar::TopBar;
 use op_editor_ui::Point2D;

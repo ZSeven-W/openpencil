@@ -4,6 +4,7 @@ use super::WidgetHost;
 use jian_ops_schema::node::base::MaskType;
 use jian_ops_schema::style::BlendMode;
 use op_editor_core::{CompositingPickerTarget, NodeId, PropertyFocus};
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::PropertyPanelAction;
 
 const VIEWPORT_W: f32 = 1200.0;

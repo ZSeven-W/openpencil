@@ -3,6 +3,7 @@
 use jian_kit::prelude::*;
 use jian_ui::prelude::*;
 
+use super::host_mount::{KitShellIntent, KitShellIntentQueue};
 use super::{KitPanelError, KitPanelResult};
 
 /// One searchable command entry exposed inside [`CommandPaletteOverlay`].
@@ -32,6 +33,7 @@ pub struct CommandPaletteOverlay {
     pub dialog_focus: FocusHandle,
     pub executed_commands: Vec<String>,
     commands: Vec<CommandEntry>,
+    intents: Option<KitShellIntentQueue>,
 }
 
 impl CommandPaletteOverlay {
@@ -75,7 +77,15 @@ impl CommandPaletteOverlay {
             dialog_focus: FocusHandle::new(),
             executed_commands: Vec::new(),
             commands,
+            intents: None,
         }
+    }
+
+    /// Attach a [`KitShellIntentQueue`] so executing a command via button click
+    /// or keyboard shortcut emits [`KitShellIntent::ExecuteCommand`] to the host.
+    pub fn with_intents(mut self, intents: Option<KitShellIntentQueue>) -> Self {
+        self.intents = intents;
+        self
     }
 
     pub fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
@@ -135,6 +145,11 @@ impl CommandPaletteOverlay {
             .selected()
             .map(|opt| opt.value.clone())?;
         self.executed_commands.push(selected_id.clone());
+        if let Some(intents) = &self.intents {
+            intents
+                .borrow_mut()
+                .push(KitShellIntent::ExecuteCommand(selected_id.clone()));
+        }
         self.open = false;
         cx.notify();
         Some(selected_id)

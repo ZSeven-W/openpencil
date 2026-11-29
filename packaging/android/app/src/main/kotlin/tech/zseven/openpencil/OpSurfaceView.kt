@@ -10,6 +10,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityNodeProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import java.io.File
@@ -51,6 +52,7 @@ class OpSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Call
     private val shellBridge = OpSurfaceViewShellBridge(this)
     private val editorTouch = OpSurfaceViewEditorTouch(this)
     private val ime = OpSurfaceViewImeCoordinator(this)
+    private val a11yProvider = OpenPencilAccessibilityNodeProvider(this) { engine }
     private var attachedOnce = false
     private var docBytes: ByteArray = ByteArray(0)
     private var editorMode = false
@@ -763,5 +765,16 @@ class OpSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Call
             BackgroundGenerationController.releaseView(context, engine, this)
             engine = 0L
         }
+    }
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = a11yProvider
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean {
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val virtId = a11yProvider.virtualViewIdAt(event.x / density, event.y / density)
+        if (virtId != AccessibilityNodeProvider.HOST_VIEW_ID) {
+            return true
+        }
+        return super.dispatchHoverEvent(event)
     }
 }

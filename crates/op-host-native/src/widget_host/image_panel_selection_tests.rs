@@ -1,5 +1,6 @@
 use super::image_panel_selection::ImageInputSelectionDragState;
 use super::WidgetHostNative;
+use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::property_panel_image_assets::ImagePopoverInputKind;
 
 fn search_host(text: &str, caret: usize) -> WidgetHostNative {

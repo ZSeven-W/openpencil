@@ -1,4 +1,5 @@
 use super::WidgetHost;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 const VIEWPORT_W: f32 = 1200.0;
 const VIEWPORT_H: f32 = 800.0;

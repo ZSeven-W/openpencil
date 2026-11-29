@@ -5,8 +5,9 @@
 use jian_kit::prelude::*;
 use jian_ui::accesskit::Role;
 use jian_ui::prelude::*;
-use op_editor_core::EditorState;
+use op_editor_core::{EditorState, Tool};
 
+use super::host_mount::{KitShellIntent, KitShellIntentQueue};
 use crate::{Density, Theme as OpTheme};
 
 /// Shared `jian_kit::paint_bridge::paint_element_into` helper that paints a
@@ -77,10 +78,19 @@ pub struct EditorChromeKitBar {
     pub zoom_percent: u32,
     pub node_count: usize,
     pub user_initials: String,
+    intents: Option<KitShellIntentQueue>,
 }
 
 impl EditorChromeKitBar {
     pub fn from_editor(state: &EditorState, theme: Theme, _cx: &mut Context<Self>) -> Self {
+        Self::from_editor_with_intents(state, theme, None)
+    }
+
+    pub fn from_editor_with_intents(
+        state: &EditorState,
+        theme: Theme,
+        intents: Option<KitShellIntentQueue>,
+    ) -> Self {
         let user_initials = match &state.editor_ui.account {
             op_editor_core::AccountState::SignedIn { display_name, .. } => display_name
                 .split_whitespace()
@@ -96,6 +106,7 @@ impl EditorChromeKitBar {
             zoom_percent: (state.viewport.zoom * 100.0).round().max(1.0) as u32,
             node_count: state.active_children().len(),
             user_initials,
+            intents,
         }
     }
 
@@ -106,33 +117,38 @@ impl EditorChromeKitBar {
 }
 
 impl Render for EditorChromeKitBar {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         let density_label = match theme.density {
             jian_kit::Density::Compact => "Compact",
             jian_kit::Density::Default => "Default",
             jian_kit::Density::Touch => "Touch",
         };
+        let make_tool_button = |id: &'static str, label: &'static str, tool: Tool| {
+            let active = self.active_tool == format!("{tool:?}");
+            let mut btn = Button::new(id, label).size(ButtonSize::Sm).theme(theme);
+            btn = if active { btn.primary() } else { btn.ghost() };
+            let entity = cx.entity();
+            let intents = self.intents.clone();
+            btn.on_click(move |_window, app| {
+                entity.update(app, |bar, bctx| {
+                    bar.active_tool = format!("{tool:?}");
+                    bctx.notify();
+                });
+                if let Some(queue) = &intents {
+                    queue.borrow_mut().push(KitShellIntent::SetTool(tool));
+                }
+            })
+        };
         let toolbar = Toolbar::new("op-kit-editor-toolbar", "OpenPencil Main Toolbar")
             .theme(theme)
-            .child(
-                Button::new("op-kit-tool-select", "Select")
-                    .primary()
-                    .size(ButtonSize::Sm)
-                    .theme(theme),
-            )
-            .child(
-                Button::new("op-kit-tool-frame", "Frame")
-                    .ghost()
-                    .size(ButtonSize::Sm)
-                    .theme(theme),
-            )
-            .child(
-                Button::new("op-kit-tool-text", "Text")
-                    .ghost()
-                    .size(ButtonSize::Sm)
-                    .theme(theme),
-            )
+            .child(make_tool_button(
+                "op-kit-tool-select",
+                "Select",
+                Tool::Select,
+            ))
+            .child(make_tool_button("op-kit-tool-frame", "Frame", Tool::Frame))
+            .child(make_tool_button("op-kit-tool-text", "Text", Tool::Text))
             .child(Separator::vertical("op-kit-toolbar-sep").theme(theme))
             .child(
                 Badge::new("op-kit-active-tool-badge", self.active_tool.clone())

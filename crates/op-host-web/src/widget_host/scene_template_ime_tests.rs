@@ -9,6 +9,7 @@
 
 use super::WidgetHost;
 use op_editor_core::SceneTemplateFocus;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 fn gallery_host() -> WidgetHost {
     let mut host = WidgetHost::new();

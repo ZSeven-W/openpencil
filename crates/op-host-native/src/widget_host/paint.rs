@@ -6,6 +6,8 @@ use super::helpers::{GIT_PANEL_CARET_H, GIT_PANEL_CARET_HALF};
 use super::WidgetHostNative;
 use op_editor_ui::widgets::editor_state_ext::theme_for;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
+use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
+use op_editor_ui::widgets::host_surface_bridge::SlideshowHostExt;
 use op_editor_ui::widgets::{
     motion_timeline, variables_panel::VariablesPanel, AIChatPlaceholder, AlignToolbar,
     CanvasViewport, GitPanel, HomeSurface, LayoutCx, PaintCx, PropertyPanel, ShapePicker,
