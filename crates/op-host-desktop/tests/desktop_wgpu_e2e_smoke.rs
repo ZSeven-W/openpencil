@@ -21,6 +21,9 @@
 #![cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 
 use std::collections::HashMap;
+use std::sync::Mutex;
+
+static DESKTOP_WGPU_LOCK: Mutex<()> = Mutex::new(());
 
 use accesskit::{Action, ActionRequest, Role};
 use jian_a11y::DesktopBridge;
@@ -130,6 +133,9 @@ fn desktop_bundled_fonts_and_jian_text_measure_vertical_stack() {
 
 #[test]
 fn desktop_wgpu_renderer_widget_host_a11y_and_device_lost_recovery() {
+    let _wgpu = DESKTOP_WGPU_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     bundled_design_fonts::register();
     use_jian_text_measure_backend();
 
@@ -234,10 +240,14 @@ fn desktop_wgpu_renderer_widget_host_a11y_and_device_lost_recovery() {
         lit_recovered > 25_000 && non_uniform_color_channels(&frame_recovered),
         "post-DeviceLost editor frame must remain crisp ({lit_recovered} lit px)"
     );
+    let _ = renderer.teardown();
 }
 
 #[test]
 fn desktop_editor_kit_host_mount_renders_on_wgpu_and_routes_live_intents() {
+    let _wgpu = DESKTOP_WGPU_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     bundled_design_fonts::register();
 
     let mut state = EditorState::sample();
@@ -298,10 +308,14 @@ fn desktop_editor_kit_host_mount_renders_on_wgpu_and_routes_live_intents() {
     let updated_a11y = mount.accessibility_tree_update();
     assert!(updated_a11y.tree.is_some());
     assert!(!updated_a11y.nodes.is_empty());
+    let _ = renderer.teardown();
 }
 
 #[test]
 fn desktop_wgpu_export_roundtrip_png_webp_and_krilla_vector_pdf() {
+    let _wgpu = DESKTOP_WGPU_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     bundled_design_fonts::register();
     use_jian_text_measure_backend();
 

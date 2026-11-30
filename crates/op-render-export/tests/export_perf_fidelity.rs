@@ -10,7 +10,10 @@
 //! `cargo +stable test --release -p op-render-export --test export_perf_fidelity -- --nocapture`
 
 use std::io::Cursor;
+use std::sync::Mutex;
 use std::time::Instant;
+
+static EXPORT_PERF_WGPU_LOCK: Mutex<()> = Mutex::new(());
 
 use op_editor_ui::layout_scene::{
     BlurEffect, DropShadow, Effect, LayoutScene, NodeKind, SceneFillType, SceneGradient,
@@ -366,6 +369,9 @@ fn psnr_and_mae_rgba(reference: &[u8], candidate: &[u8]) -> (f64, f64) {
 
 #[test]
 fn bench_and_verify_1920x1080_png_export() {
+    let _wgpu = EXPORT_PERF_WGPU_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut rasterizer =
         WgpuSceneRasterizer::new_headless().expect("headless wgpu rasterizer initializes");
     let page = rich_dashboard_page("bench-1080p", 1920.0, 1080.0);
@@ -400,6 +406,9 @@ fn bench_and_verify_1920x1080_png_export() {
 
 #[test]
 fn bench_and_verify_4096x4096_png_export() {
+    let _wgpu = EXPORT_PERF_WGPU_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut rasterizer =
         WgpuSceneRasterizer::new_headless().expect("headless wgpu rasterizer initializes");
     let page = rich_dashboard_page("bench-4k", 4096.0, 4096.0);
@@ -423,6 +432,9 @@ fn bench_and_verify_4096x4096_png_export() {
 
 #[test]
 fn bench_and_verify_10_page_krilla_pdf_with_2x_wgpu_fallbacks() {
+    let _wgpu = EXPORT_PERF_WGPU_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut rasterizer =
         WgpuSceneRasterizer::new_headless().expect("headless wgpu rasterizer initializes");
     let scene = LayoutScene {
@@ -462,6 +474,9 @@ fn bench_and_verify_10_page_krilla_pdf_with_2x_wgpu_fallbacks() {
 
 #[test]
 fn bench_and_verify_webp_lossless_fidelity() {
+    let _wgpu = EXPORT_PERF_WGPU_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut rasterizer =
         WgpuSceneRasterizer::new_headless().expect("headless wgpu rasterizer initializes");
     let page = rich_dashboard_page("bench-webp", 1280.0, 720.0);
@@ -540,6 +555,9 @@ fn bench_and_verify_webp_lossless_fidelity() {
 
 #[test]
 fn enforce_16384_px_and_64_mpx_oom_limits_on_all_export_paths() {
+    let _wgpu = EXPORT_PERF_WGPU_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     assert_eq!(MAX_RASTER_SIDE_PX, 16_384);
     assert_eq!(MAX_RASTER_TOTAL_PX, 64_000_000);
 

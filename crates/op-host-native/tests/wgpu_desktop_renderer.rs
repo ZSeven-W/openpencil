@@ -9,8 +9,12 @@
 
 #![cfg(feature = "wgpu-backend")]
 
+use std::sync::Mutex;
+
 use op_editor_ui::{Color, Point2D, Rect, RenderBackend};
 use op_host_native::{sample_rgba8_pixel, RendererKind, RendererSelection, WgpuDesktopRenderer};
+
+static WGPU_RENDERER_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn rgba(r: f32, g: f32, b: f32, a: f32) -> Color {
     Color { r, g, b, a }
@@ -18,6 +22,9 @@ fn rgba(r: f32, g: f32, b: f32, a: f32) -> Color {
 
 #[test]
 fn headless_wgpu_renders_painter_shapes_resize_dpi_and_recovers_device_lost() {
+    let _wgpu = WGPU_RENDERER_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut renderer =
         WgpuDesktopRenderer::new_headless(240, 160, 1.0).expect("headless wgpu renderer init");
     assert_eq!(renderer.physical_size(), (240, 160));
@@ -118,11 +125,15 @@ fn headless_wgpu_renders_painter_shapes_resize_dpi_and_recovers_device_lost() {
     let sel = RendererSelection::resolve_from_str(Some("wgpu"));
     assert_eq!(sel.active, RendererKind::Wgpu);
     assert!(sel.fallback_reason.is_none());
+    let _ = renderer.teardown();
 }
 
 #[cfg(feature = "widget-host")]
 #[test]
 fn headless_wgpu_renders_live_widget_host_editor_frame() {
+    let _wgpu = WGPU_RENDERER_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut host = op_host_native::WidgetHostNative::new();
     let mut renderer =
         WgpuDesktopRenderer::new_headless(640, 400, 1.0).expect("headless wgpu renderer init");
@@ -154,4 +165,5 @@ fn headless_wgpu_renders_live_widget_host_editor_frame() {
         .a11y_bridge_mut()
         .publish_update(update, std::collections::HashMap::new());
     assert!(renderer.a11y_bridge_mut().request_initial_tree().is_some());
+    let _ = renderer.teardown();
 }

@@ -140,13 +140,31 @@ jobs:
       - name: Test workspace (macOS, parallel)
         if: runner.os == 'macOS'
         run: cargo test --workspace
-      # Linux uses headless Mesa Lavapipe (CPU Vulkan); run op-host-native
-      # serially so software Vulkan LLVMpipe JIT never races across test threads.
+      # Linux uses headless Mesa Lavapipe (CPU Vulkan); run non-GPU crates in
+      # parallel, then run GPU test crates serially so LLVMpipe JIT never races
+      # across concurrent VkDevices inside one test binary.
       - name: Test workspace (Linux)
         if: runner.os == 'Linux'
         run: |
-          cargo test --workspace --exclude op-host-native
-          cargo test -p op-host-native -- --test-threads=1
+          cargo test --workspace \
+            --exclude op-host-native \
+            --exclude op-host-desktop \
+            --exclude op-host-services \
+            --exclude op-editor-ui \
+            --exclude op-render-export \
+            --exclude op-host-web \
+            --exclude op-web-sdk \
+            --exclude op-engine-ffi
+          cargo test \
+            -p op-host-native \
+            -p op-host-desktop \
+            -p op-host-services \
+            -p op-editor-ui \
+            -p op-render-export \
+            -p op-host-web \
+            -p op-web-sdk \
+            -p op-engine-ffi \
+            -- --test-threads=1
       # Windows: run tests via cargo-nextest with per-process isolation and
       # serial execution so platform font/graphics resources never collide
       # across concurrent threads on headless Windows runners.
