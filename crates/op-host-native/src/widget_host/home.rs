@@ -84,23 +84,21 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> Option<bool> {
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
         use op_editor_ui::widgets::studio_home_flow::{self as home_flow, HomeHitFollowup};
         if !self.home_visible() {
             return None;
         }
-        let (hit, input_offset) = home_flow::probe_home_press(
-            &mut self.editor_state,
-            self.home_input_geometry.as_ref(),
+        let geom = self.home_input_geometry.clone();
+        let Some((hit, input_offset)) = self.probe_home_press_or_miss_shared(
+            geom.as_ref(),
+            x,
+            y,
             viewport_width,
             viewport_height,
-            Point2D::new(x, y),
-            self.now_ms,
             true,
-        )?;
-        let Some(hit) = hit else {
-            if home_flow::apply_home_miss(&mut self.editor_state) {
-                self.mark_dirty();
-            }
+        )?
+        else {
             return Some(true);
         };
         let hit_followup = home_flow::apply_home_hit_shared(

@@ -236,22 +236,10 @@ impl WidgetHostNative {
             PropertyPanel::for_selection_with_scene(&self.editor_state, &self.layout_scene)
                 .filter(|_| !in_git_panel)
         {
-            use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
+            use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
             let property_rect = self.property_rect(viewport_width, viewport_height);
-            if let Some(anchor) = self.code_text_offset_at_screen(x, y) {
-                self.commit_property_focus_if_any();
-                self.begin_code_selection_press_shared(anchor);
-                return Some(true);
-            }
-            // Button / checkbox click first (flex modes + size flags).
-            let point = Point2D::new(x, y);
-            if let Some(action) = panel.hit_test_action(property_rect, point) {
-                self.dispatch_property_panel_action_press_shared(
-                    &panel,
-                    property_rect,
-                    point,
-                    action,
-                );
+            let code_anchor = self.code_text_offset_at_screen(x, y);
+            if self.press_property_code_or_action_shared(&panel, property_rect, x, y, code_anchor) {
                 return Some(true);
             }
             if let Some(focus) = panel.hit_test(property_rect, Point2D::new(x, y)) {
@@ -284,7 +272,7 @@ impl WidgetHostNative {
                 self.mark_dirty();
                 return Some(true);
             }
-            if (property_rect).contains(point) {
+            if (property_rect).contains(Point2D::new(x, y)) {
                 self.blur_text_inputs_on_blank_press();
                 return Some(true);
             }

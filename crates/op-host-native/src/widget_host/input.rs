@@ -161,45 +161,17 @@ impl WidgetHostNative {
         x: f32,
         y: f32,
     ) -> Option<bool> {
-        let drag = self.node_drag?;
-        use op_editor_ui::widgets::host_scene_home_flow::{
-            HostInteractionExt, NodeDragStepActivation,
-        };
-        let (zoom, total_dx, total_dy) = match self.step_node_drag_activate_shared(
-            x,
-            y,
-            drag.moved,
-            drag.press_screen_x,
-            drag.press_screen_y,
-            NODE_DRAG_THRESHOLD_PX,
-        ) {
-            NodeDragStepActivation::BelowThreshold => return Some(false),
-            NodeDragStepActivation::CancelDrag => {
+        let mut drag = self.node_drag?;
+        use op_editor_ui::widgets::host_residual_bridge::{HostResidualExt, NodeDragSlotStep};
+        let zoom = match self.step_node_drag_into_shared(&mut drag, x, y, NODE_DRAG_THRESHOLD_PX) {
+            NodeDragSlotStep::BelowThreshold => return Some(false),
+            NodeDragSlotStep::Cancelled => {
                 self.node_drag = None;
                 return Some(true);
             }
-            NodeDragStepActivation::Ready {
-                zoom,
-                total_dx,
-                total_dy,
-            } => {
-                if !drag.moved {
-                    if let Some(d) = self.node_drag.as_mut() {
-                        d.moved = true;
-                    }
-                }
-                (zoom, total_dx, total_dy)
-            }
+            NodeDragSlotStep::Ready { zoom } => zoom,
         };
-        // Net doc-space travel since the press — the release commit
-        // uses it to locate dropped flex children (which never
-        // doc-translate during the drag). Recomputed from the press
-        // anchor so smart-guide rewinds of `last_screen_*` can't
-        // double-count.
-        if let Some(d) = self.node_drag.as_mut() {
-            d.total_dx = total_dx;
-            d.total_dy = total_dy;
-        }
+        self.node_drag = Some(drag);
         let prev_screen_x = drag.last_screen_x;
         let prev_screen_y = drag.last_screen_y;
         let dx = (x - prev_screen_x) / zoom;

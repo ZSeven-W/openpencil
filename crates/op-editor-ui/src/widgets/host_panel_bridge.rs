@@ -30,6 +30,13 @@ use crate::{Point2D, Rect};
 // 1. PropertyPanel action dispatch host bridge
 // =========================================================================
 
+/// Split mutable borrow returned by [`PropertyDispatchHostSurface::prop_split_dispatch_mut`].
+pub type PropertyDispatchSplit<'a> = (
+    &'a mut EditorState,
+    &'a mut Option<op_editor_core::ImageAdjustmentField>,
+    &'a mut Option<usize>,
+);
+
 pub trait PropertyDispatchHostSurface:
     EditorHostSurface + ImageCropHostSurface + ImagePanelHostSurface
 {
@@ -39,13 +46,7 @@ pub trait PropertyDispatchHostSurface:
     }
     fn prop_fit_active_page_after_switch(&mut self);
     fn prop_resolved_selected_sizing_axis(&mut self, width_axis: bool) -> Option<f64>;
-    fn prop_split_dispatch_mut(
-        &mut self,
-    ) -> (
-        &mut EditorState,
-        &mut Option<op_editor_core::ImageAdjustmentField>,
-        &mut Option<usize>,
-    );
+    fn prop_split_dispatch_mut(&mut self) -> PropertyDispatchSplit<'_>;
     fn prop_ensure_system_fonts_loaded(&mut self) {}
     fn prop_reveal_keyboard_owner(&mut self) {}
     fn prop_match_selected_image_aspect_ratio(&mut self);

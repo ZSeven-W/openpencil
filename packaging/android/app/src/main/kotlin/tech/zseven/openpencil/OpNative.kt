@@ -169,6 +169,7 @@ object OpNative {
         textScaleFactor: Float,
     ): Int
     external fun nativeA11yFocusedNode(engine: Long): String?
+    external fun nativeA11yDrainEvents(engine: Long): String?
 }
 
 /** Editor key codes (mirror `KEY_*` in op-engine-ffi/src/editor.rs). */

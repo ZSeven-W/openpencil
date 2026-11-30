@@ -3,7 +3,7 @@
 
 use super::WidgetHost;
 use op_editor_ui::widgets::host_overlay_geometry as overlay_geometry;
-use op_editor_ui::{Point2D, Rect};
+use op_editor_ui::Rect;
 
 impl WidgetHost {
     /// The open File-menu dropdown rect, or `None` when closed.
@@ -20,13 +20,8 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        overlay_geometry::over_dropdown_overlay(
-            &self.editor_state,
-            Point2D::new(x, y),
-            viewport_w,
-            viewport_h,
-            false,
-        )
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.over_dropdown_overlay_shared(x, y, viewport_w, viewport_h, false)
     }
 
     #[cfg(test)]

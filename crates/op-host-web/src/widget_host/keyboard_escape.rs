@@ -6,7 +6,6 @@
 use super::WidgetHost;
 use op_editor_core::host_escape_transitions as escape;
 use op_editor_ui::widgets::escape_flow;
-use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 
@@ -32,16 +31,8 @@ impl WidgetHost {
             self.mark_dirty();
             return true;
         }
-        if op_editor_core::comment_ui::comment_escape(&mut self.editor_state) {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.image_panel.search_open
-            || self.editor_state.editor_ui.image_panel.generate_open
-        {
-            self.clear_image_input_selection_drag();
-            self.editor_state.editor_ui.image_panel.close_popovers();
-            self.mark_dirty();
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if self.apply_comment_or_image_escape_shared() {
             return true;
         }
         if self

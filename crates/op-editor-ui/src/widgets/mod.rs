@@ -40,6 +40,7 @@ pub mod host_input_flow;
 pub mod host_keyboard_flow;
 pub mod host_panel_bridge;
 pub mod host_picker_bridge;
+pub mod host_residual_bridge;
 pub mod host_scene_home_flow;
 pub mod host_scroll_slides_bridge;
 pub mod host_surface_bridge;

@@ -692,31 +692,8 @@ pub enum PanelResizeKind {
 }
 
 /// Active node-drag — tracks the previous cursor position in
-/// SCREEN coordinates. Each `apply_cursor_move` divides the
-/// screen-space delta by the active zoom to get a doc-space
-/// translation, which sidesteps canvas_region offset math (the
-/// offset cancels for incremental deltas).
-#[derive(Debug, Clone, Copy)]
-pub(in crate::widget_host) struct NodeDragState {
-    pub(in crate::widget_host) last_screen_x: f32,
-    pub(in crate::widget_host) last_screen_y: f32,
-    /// Press point in screen px — the drag-threshold anchor.
-    pub(in crate::widget_host) press_screen_x: f32,
-    pub(in crate::widget_host) press_screen_y: f32,
-    /// Latches true once the cursor travels past `NODE_DRAG_THRESHOLD_PX`
-    /// so a pure click with sub-pixel jitter never moves anything.
-    pub(in crate::widget_host) moved: bool,
-    /// Net cursor travel since the press in DOC px (`(cursor - press)
-    /// / zoom`, refreshed each move). Flex-flow children never
-    /// doc-translate during the drag, so the release commit adds this
-    /// to their scene bounds to find the dropped position.
-    pub(in crate::widget_host) total_dx: f64,
-    pub(in crate::widget_host) total_dy: f64,
-    /// Cursor-following resolved bounds for same-container flex
-    /// drags. Paint hides the in-flow selected node and draws a
-    /// floating copy at these bounds.
-    pub(in crate::widget_host) overlay_bounds: Option<Rect>,
-}
+/// Active node-drag gesture state shared with `op-host-web`.
+pub(in crate::widget_host) use op_editor_ui::widgets::host_residual_bridge::HostNodeDragState as NodeDragState;
 
 /// Active handle-drag — captures the press cursor anchor + the
 /// node's starting bounds. Each `apply_cursor_move` computes the

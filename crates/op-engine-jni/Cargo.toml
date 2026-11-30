@@ -25,12 +25,12 @@ mobile-hosted-dev = ["op-engine-ffi/mobile-hosted-dev"]
 
 [dependencies]
 op-engine-ffi = { path = "../op-engine-ffi", default-features = false }
+jian-a11y = { path = "../../vendor/jian/crates/jian-a11y" }
 jian-platform = { path = "../../vendor/jian/crates/jian-platform" }
+serde_json = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
+jian-a11y = { path = "../../vendor/jian/crates/jian-a11y", features = ["android"] }
 jni     = "0.21"
 ndk-sys = "0.6"
 zeroize = "1"
-
-[dev-dependencies]
-serde_json = { workspace = true }

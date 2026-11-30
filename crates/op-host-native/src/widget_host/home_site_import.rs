@@ -13,19 +13,16 @@
 
 use super::WidgetHostNative;
 use op_editor_core::SiteImportResult;
+use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
 use op_editor_ui::widgets::studio_home_flow as home_flow;
 
 impl WidgetHostNative {
     pub(in crate::widget_host) fn home_site_import_press(&mut self) -> bool {
-        let home = &mut self.editor_state.editor_ui.home;
-        let Some(url) = op_editor_core::site_import_url(&home.draft) else {
+        let Some(url) = op_editor_core::site_import_url(&self.editor_state.editor_ui.home.draft)
+        else {
             return false;
         };
-        let queued = home.site_import.press(&url, self.now_ms);
-        if queued {
-            self.mark_dirty();
-        }
-        queued
+        self.home_site_import_queue_shared(&url)
     }
 
     pub fn take_home_site_import_request(&mut self) -> Option<(u64, String)> {
@@ -37,35 +34,9 @@ impl WidgetHostNative {
         generation: u64,
         result: Result<SiteImportResult, String>,
     ) -> bool {
-        if !self
-            .editor_state
-            .editor_ui
-            .home
-            .site_import
-            .accept(generation)
-        {
-            return false;
-        }
-        let now_ms = self.now_ms;
-        match result {
-            Ok(import) => {
-                if !self.open_imported_site(import) {
-                    self.editor_state
-                        .editor_ui
-                        .home
-                        .site_import
-                        .fail("document swap refused", now_ms);
-                }
-            }
-            Err(detail) => self
-                .editor_state
-                .editor_ui
-                .home
-                .site_import
-                .fail(detail, now_ms),
-        }
-        self.mark_dirty();
-        true
+        self.finish_home_site_import_shared(generation, result, |host, import| {
+            host.open_imported_site(import)
+        })
     }
 
     pub(in crate::widget_host) fn open_imported_site(&mut self, import: SiteImportResult) -> bool {

@@ -18,10 +18,8 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> accesskit::TreeUpdate {
-        if let Some(tree) = self.try_a11y_kit_primary(viewport_width, viewport_height) {
-            return tree;
-        }
-        self.host_accessibility_tree_update(viewport_width, viewport_height)
+        let host_tree = self.host_accessibility_tree_update(viewport_width, viewport_height);
+        self.merge_a11y_kit_primary(viewport_width, viewport_height, host_tree)
     }
 
     /// Route an accesskit action targeting an editor region or Layer-3 canvas node.

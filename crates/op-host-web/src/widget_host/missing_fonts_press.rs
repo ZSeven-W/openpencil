@@ -8,22 +8,10 @@
 //! `queryLocalFonts` hand-off — and the `mark_dirty` tails.
 
 use super::WidgetHost;
-use op_editor_ui::widgets::host_scroll_slides_bridge::ScrollHostExt;
 use op_editor_ui::widgets::missing_fonts_flow as fonts_flow;
 use op_editor_ui::{Point2D, Rect};
 
 impl WidgetHost {
-    pub(in crate::widget_host) fn try_scroll_missing_fonts_picker(
-        &mut self,
-        x: f32,
-        y: f32,
-        delta_y: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        self.try_scroll_missing_fonts_picker_shared(x, y, delta_y, viewport_width, viewport_height)
-    }
-
     pub(in crate::widget_host) fn dispatch_missing_fonts_press(
         &mut self,
         panel_rect: Rect,

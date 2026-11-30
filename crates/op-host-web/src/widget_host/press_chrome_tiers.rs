@@ -10,7 +10,6 @@ use super::press_ctx::PressCtx;
 use super::WidgetHost;
 use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
-use op_editor_ui::widgets::press_flow::TopBarPress;
 use op_editor_ui::widgets::{PropertyPanel, TopBarHit, TOP_BAR_HEIGHT};
 use op_editor_ui::{Point2D, Rect};
 
@@ -134,18 +133,12 @@ impl WidgetHost {
         if let Some(hit) = top_bar.hit_test(top_bar_rect, Point2D::new(x, y)) {
             self.close_image_popovers_for_higher_overlay();
             self.commit_property_family_focus_if_any();
-            let hit = match op_editor_ui::widgets::host_input_flow::route_top_bar_press_shared(
-                &mut self.editor_state,
-                hit,
-                self.now_ms,
-            ) {
-                Ok(TopBarPress::FileMenuToggled) => {
-                    self.clear_layer_panel_hover();
-                    self.mark_dirty();
-                    return Some(true);
-                }
-                Ok(_) => {
-                    self.mark_dirty();
+            use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+            let hit = match self.try_route_top_bar_press_shared(hit) {
+                Ok(toggled_file_menu) => {
+                    if toggled_file_menu {
+                        self.clear_layer_panel_hover();
+                    }
                     return Some(true);
                 }
                 Err(platform_hit) => platform_hit,

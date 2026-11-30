@@ -63,7 +63,6 @@ impl WidgetHostNative {
 
     /// Cmd-V — paste clipboard at +10 doc px; select clones.
     pub fn apply_paste(&mut self) -> bool {
-        use op_editor_ui::widgets::keyboard_shortcut_flow as ks;
         if self.input_active() {
             return false;
         }
@@ -74,21 +73,8 @@ impl WidgetHostNative {
         ) {
             return true;
         }
-        match ks::paste_clipboard_for_host(
-            &mut self.editor_state,
-            self.collab_id_allocator.as_mut(),
-            &mut self.next_node_id,
-        ) {
-            ks::AllocatorEditOutcome::Changed => {
-                self.mark_dirty();
-                true
-            }
-            ks::AllocatorEditOutcome::Unchanged => false,
-            ks::AllocatorEditOutcome::CollabIdError(error) => {
-                self.show_collab_id_error(error);
-                true
-            }
-        }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.apply_paste_shared()
     }
 
     /// Cmd-A — select every top-level node on the active page.
@@ -309,21 +295,8 @@ impl WidgetHostNative {
         if !self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::Group) {
             return true;
         }
-        match op_editor_ui::widgets::host_input_flow::group_selected_with_history_shared(
-            &mut self.editor_state,
-            self.collab_id_allocator.as_mut(),
-            &mut self.next_node_id,
-        ) {
-            Ok(true) => {
-                self.mark_dirty();
-                true
-            }
-            Ok(false) => false,
-            Err(error) => {
-                self.show_collab_id_error(error);
-                true
-            }
-        }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.apply_group_shared()
     }
 
     /// Cmd+Shift+G — unwrap a Group selection (children replace it).

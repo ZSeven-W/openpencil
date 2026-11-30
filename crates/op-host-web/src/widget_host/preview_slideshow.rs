@@ -62,17 +62,8 @@ impl WidgetHost {
         let figma_owned = self.editor_state.editor_ui.figma_import_open
             || self.editor_state.editor_ui.figma_import_in_progress
             || !self.editor_state.editor_ui.figma_import_pages.is_empty();
-        if let Some(rename) = self.editor_state.ui.layer_rename.as_mut() {
-            rename.input.commit_composition(self.now_ms);
-        }
-        let _ = self.editor_state.rename_commit();
-        let _ = self.editor_state.text_edit_commit_composition(self.now_ms);
-        let _ = self.editor_state.text_edit_commit();
-        self.editor_state
-            .ui
-            .property_input
-            .commit_composition(self.now_ms);
-        self.commit_property_focus_if_any();
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.commit_preview_entry_drafts_shared();
         self.commit_settings_focus();
         self.blur_text_inputs_on_blank_press();
         self.close_image_popovers_for_higher_overlay();

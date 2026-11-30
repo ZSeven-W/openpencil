@@ -118,29 +118,6 @@ impl OverlayPickerHostSurface for WidgetHost {
 }
 
 impl op_editor_ui::widgets::host_scene_home_flow::HostInteractionSurface for WidgetHost {
-    fn ix_alloc_fields_mut(
-        &mut self,
-    ) -> (
-        &mut op_editor_core::EditorState,
-        Option<&mut op_editor_core::DocumentIdAllocator>,
-        &mut u64,
-        &mut Vec<op_editor_core::NodeId>,
-    ) {
-        let alloc = self.collab_id_allocator.as_mut();
-        (
-            &mut self.editor_state,
-            alloc,
-            &mut self.next_node_id,
-            &mut self.option_drag_source_ids,
-        )
-    }
-
-    fn ix_layout_transition_mut(
-        &mut self,
-    ) -> &mut Option<op_editor_ui::widgets::CanvasLayoutTransition> {
-        &mut self.layout_transition
-    }
-
     fn ix_code_selection_drag_mut(
         &mut self,
     ) -> &mut Option<op_editor_core::host_drag_state::CodeSelectionDragState> {
@@ -156,6 +133,29 @@ impl op_editor_ui::widgets::host_scene_home_flow::HostInteractionSurface for Wid
             ..
         } = *self;
         (shift_held, alt_held, last_viewport_w, last_viewport_h)
+    }
+
+    fn ix_layout_transition_mut(
+        &mut self,
+    ) -> &mut Option<op_editor_ui::widgets::CanvasLayoutTransition> {
+        &mut self.layout_transition
+    }
+
+    fn ix_alloc_fields_mut(
+        &mut self,
+    ) -> (
+        &mut op_editor_core::EditorState,
+        Option<&mut op_editor_core::DocumentIdAllocator>,
+        &mut u64,
+        &mut Vec<op_editor_core::NodeId>,
+    ) {
+        let alloc = self.collab_id_allocator.as_mut();
+        (
+            &mut self.editor_state,
+            alloc,
+            &mut self.next_node_id,
+            &mut self.option_drag_source_ids,
+        )
     }
 
     fn ix_on_action(
@@ -182,16 +182,8 @@ impl op_editor_ui::widgets::host_scene_home_flow::HostInteractionSurface for Wid
             }
             A::ShowCollabIdError(err) => self.show_collab_id_error(err),
             A::CommitNodeDragDrop(moved, total_dx, total_dy) => {
-                let drag = super::super::node_drag::NodeDragState {
-                    last_screen_x: 0.0,
-                    last_screen_y: 0.0,
-                    press_screen_x: 0.0,
-                    press_screen_y: 0.0,
-                    moved,
-                    total_dx,
-                    total_dy,
-                    overlay_bounds: None,
-                };
+                let drag =
+                    super::super::node_drag::NodeDragState::commit_stub(moved, total_dx, total_dy);
                 let _ = self.commit_node_drag(&drag);
             }
             A::StartNodeDrag(x, y) => self.start_node_drag(x, y),

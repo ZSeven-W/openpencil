@@ -150,17 +150,8 @@ impl WidgetHostNative {
     }
 
     fn prepare_editor_for_preview(&mut self) {
-        if let Some(rename) = self.editor_state.ui.layer_rename.as_mut() {
-            rename.input.commit_composition(self.now_ms);
-        }
-        let _ = self.editor_state.rename_commit();
-        let _ = self.editor_state.text_edit_commit_composition(self.now_ms);
-        let _ = self.editor_state.text_edit_commit();
-        self.editor_state
-            .ui
-            .property_input
-            .commit_composition(self.now_ms);
-        self.commit_property_focus_if_any();
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.commit_preview_entry_drafts_shared();
 
         self.cancel_native_touch_gestures();
         self.cancel_agent_settings_touch_gesture();

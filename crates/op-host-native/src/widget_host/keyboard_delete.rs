@@ -60,15 +60,8 @@ impl WidgetHostNative {
         if self.preview.is_some() {
             return self.preview_dispatch_key("Backspace", false);
         }
-        if self.editor_state.editor_ui.collab_join_input_active() {
-            let changed = op_editor_ui::widgets::collab_ui::join_address_backspace(
-                &mut self.editor_state.editor_ui,
-                self.now_ms,
-            )
-            .unwrap_or(false);
-            if changed {
-                self.mark_dirty();
-            }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if self.apply_collab_join_backspace_shared() {
             return true;
         }
         // The comment popover paints above every panel input (top-most
@@ -335,27 +328,8 @@ impl WidgetHostNative {
         if self.preview.is_some() {
             return self.preview_dispatch_key("Delete", false);
         }
-        if let Some(changed) =
-            op_editor_core::comment_ui::comment_delete_forward(&mut self.editor_state, self.now_ms)
-        {
-            if changed {
-                self.mark_dirty();
-            }
-            return true;
-        }
-        if self.apply_image_panel_delete() {
-            return true;
-        }
-        if let Some(dirty) =
-            op_editor_ui::widgets::host_keyboard_flow::apply_common_delete_forward_overlays(
-                &mut self.editor_state,
-                self.now_ms,
-                |_| false,
-            )
-        {
-            if dirty {
-                self.mark_dirty();
-            }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if self.apply_delete_forward_overlays_shared() {
             return true;
         }
         // Settings-modal input owns Delete while focused (forward
@@ -452,7 +426,6 @@ impl WidgetHostNative {
 
     /// Cmd-D — duplicate selection as a sibling at +10 doc px.
     pub fn apply_duplicate(&mut self) -> bool {
-        use op_editor_ui::widgets::keyboard_shortcut_flow as ks;
         if self.input_active() {
             return false;
         }
@@ -463,20 +436,7 @@ impl WidgetHostNative {
         ) {
             return true;
         }
-        match ks::duplicate_selection_for_host(
-            &mut self.editor_state,
-            self.collab_id_allocator.as_mut(),
-            &mut self.next_node_id,
-        ) {
-            ks::AllocatorEditOutcome::Changed => {
-                self.mark_dirty();
-                true
-            }
-            ks::AllocatorEditOutcome::Unchanged => false,
-            ks::AllocatorEditOutcome::CollabIdError(error) => {
-                self.show_collab_id_error(error);
-                true
-            }
-        }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.apply_duplicate_shared()
     }
 }

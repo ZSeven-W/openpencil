@@ -15,7 +15,6 @@
 //! An errored turn settles immediately — there is nothing to wait for.
 
 use super::WidgetHost;
-use op_editor_core::preview_slideshow::active_page_boards;
 use op_editor_core::variant_wire::{VariantEventWire, VariantOutcomeWire};
 use op_editor_core::workspace_run::{
     assistant_streaming, awaiting_launch, last_assistant_failed, produced_board_count,
@@ -224,32 +223,14 @@ impl WidgetHost {
         viewport_h: f32,
         generating: bool,
     ) -> bool {
-        let workspace = &self.editor_state.editor_ui.workspace;
-        if !workspace.active || !workspace.visible {
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        let Some(probe) = self.probe_workspace_generation_pump_shared(generating) else {
             return false;
-        }
-        let count = active_page_boards(&self.editor_state).len();
-        let selected = workspace.selected.min(count.saturating_sub(1));
-        if generating {
-            self.refresh_layout_scene();
-        }
-        let (bounds, bounds_moved) =
-            op_editor_ui::widgets::host_input_flow::check_workspace_bounds_moved(
-                &self.editor_state,
-                &self.layout_scene,
-                generating,
-            );
-        let refit_due = generating && count > 0 && bounds_moved;
-        if !refit_due && selected == self.editor_state.editor_ui.workspace.selected {
-            return false;
-        }
-        let workspace = &mut self.editor_state.editor_ui.workspace;
-        workspace.selected = selected;
-        if refit_due {
-            workspace.fitted_board_count = count;
-            workspace.fitted_bounds = bounds;
-            // While the run streams, "watch the boards land" is an
-            // all-boards camera whatever view the family settles into.
+        };
+        if probe.refit_due {
+            let workspace = &mut self.editor_state.editor_ui.workspace;
+            workspace.fitted_board_count = probe.count;
+            workspace.fitted_bounds = probe.bounds;
             zoom_to_fit(
                 &mut self.editor_state,
                 &self.layout_scene,

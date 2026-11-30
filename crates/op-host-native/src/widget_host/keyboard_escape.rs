@@ -7,7 +7,6 @@
 use super::WidgetHostNative;
 use op_editor_core::host_escape_transitions as escape;
 use op_editor_ui::widgets::escape_flow;
-use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 
@@ -128,25 +127,8 @@ impl WidgetHostNative {
         // Escape steps out of the clone wizard: first defocus the active
         // field, then (on a second press) close the wizard back to the
         // empty state.
-        if self.git_clone_input_active() {
-            let defocused = {
-                let form = self
-                    .editor_state
-                    .editor_ui
-                    .git_panel
-                    .clone_form
-                    .as_mut()
-                    .unwrap();
-                let url_caret = form.url_input.caret();
-                form.url_input.set_caret(url_caret, self.now_ms);
-                let dest_caret = form.dest_input.caret();
-                form.dest_input.set_caret(dest_caret, self.now_ms);
-                form.focus.take().is_some()
-            };
-            if !defocused {
-                self.editor_state.editor_ui.git_panel.clone_form = None;
-            }
-            self.mark_dirty();
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if self.git_clone_input_active() && self.apply_git_clone_escape_shared() {
             return true;
         }
         // A branch-picker sub-mode (create / merge) takes Escape priority
@@ -169,16 +151,7 @@ impl WidgetHostNative {
         // Escape dismisses the commit-signature form (TS form cancel) without
         // committing — checked before the input-focus handlers so a focused
         // name/email field doesn't swallow it.
-        if self.editor_state.editor_ui.git_panel.author_prompt {
-            let panel = &mut self.editor_state.editor_ui.git_panel;
-            panel.author_prompt = false;
-            panel.author_name_focused = false;
-            panel.author_email_focused = false;
-            let caret = panel.author_name_input.caret();
-            panel.author_name_input.set_caret(caret, self.now_ms);
-            let caret = panel.author_email_input.caret();
-            panel.author_email_input.set_caret(caret, self.now_ms);
-            self.mark_dirty();
+        if self.apply_git_author_escape_shared() {
             return true;
         }
         // Escape defocuses the Git commit input (the panel stays open).
@@ -277,17 +250,7 @@ impl WidgetHostNative {
             self.mark_dirty();
             return true;
         }
-        // Comment popover, then comment mode — one layer per press.
-        if op_editor_core::comment_ui::comment_escape(&mut self.editor_state) {
-            self.mark_dirty();
-            return true;
-        }
-        if self.editor_state.editor_ui.image_panel.search_open
-            || self.editor_state.editor_ui.image_panel.generate_open
-        {
-            self.clear_image_input_selection_drag();
-            self.editor_state.editor_ui.image_panel.close_popovers();
-            self.mark_dirty();
+        if self.apply_comment_or_image_escape_shared() {
             return true;
         }
         if self.editor_state.editor_ui.font_picker.open {

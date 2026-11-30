@@ -66,16 +66,7 @@ impl WidgetHostNative {
         self.editor_state.commit_history();
         self.canvas_drop_index = None;
         self.option_drag_source_ids.clear();
-        self.node_drag = Some(NodeDragState {
-            last_screen_x: x,
-            last_screen_y: y,
-            press_screen_x: x,
-            press_screen_y: y,
-            moved: false,
-            total_dx: 0.0,
-            total_dy: 0.0,
-            overlay_bounds: None,
-        });
+        self.node_drag = Some(NodeDragState::at(x, y));
     }
 
     pub(in crate::widget_host) fn update_node_drag_preview(&mut self, drag: &NodeDragState) {

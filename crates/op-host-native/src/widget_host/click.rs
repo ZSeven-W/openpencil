@@ -126,22 +126,16 @@ impl WidgetHostNative {
         let was_focused = self.blur_text_inputs_on_blank_press();
         let toolbar_rect = self.toolbar_rect(viewport_width, viewport_height);
         if !self.editor_state.editor_ui.touch_chrome() {
-            use op_editor_ui::widgets::floating_panel_hover_flow::{
-                press_toolbar, ToolbarPressOutcome,
-            };
-            if let Some(outcome) =
-                press_toolbar(&mut self.editor_state, toolbar_rect, Point2D::new(x, y))
-            {
+            use op_editor_ui::widgets::floating_panel_hover_flow::ToolbarPressOutcome;
+            use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+            if let Some(outcome) = self.press_toolbar_shared(toolbar_rect, x, y) {
                 return match outcome {
                     ToolbarPressOutcome::SetTool(tool) => {
                         self.apply_set_tool(tool);
                         true
                     }
                     ToolbarPressOutcome::Action(action) => self.dispatch_toolbar_action(action),
-                    ToolbarPressOutcome::ShapePickerToggled => {
-                        self.mark_dirty();
-                        true
-                    }
+                    ToolbarPressOutcome::ShapePickerToggled => true,
                 };
             }
         }

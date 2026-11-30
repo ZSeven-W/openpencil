@@ -11,7 +11,7 @@
 
 use super::WidgetHostNative;
 use op_editor_ui::widgets::ai_chat_model_picker::{
-    fit_picker_to_bounds, model_picker_hit, paint_model_picker, search_clear_hit, SelectHit,
+    fit_picker_to_bounds, model_picker_hit, paint_model_picker, SelectHit,
 };
 use op_editor_ui::widgets::home_surface::home_model_picker_rects;
 use op_editor_ui::widgets::host_panel_bridge::OverlayTiersHostExt;
@@ -266,62 +266,9 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> Option<bool> {
-        let point = Point2D::new(x, y);
-        let Some(card) = self.home_model_picker_geometry(viewport_width, viewport_height) else {
-            self.editor_state.editor_ui.close_chat_model_picker();
-            self.mark_dirty();
-            return Some(true);
-        };
-        let search = self
-            .editor_state
-            .editor_ui
-            .chat_model_picker_input
-            .text()
-            .to_string();
-        if search_clear_hit(card, point, &search) {
-            self.editor_state
-                .editor_ui
-                .chat_model_picker_input
-                .set_text("");
-            self.mark_dirty();
-            return Some(true);
-        }
-        // The footer action, before the row question: `model_picker_hit`
-        // folds every piece of chrome into `Inside`, so asking it alone
-        // left the blue 接入更多模型 row painted and inert.
-        if op_editor_ui::widgets::ai_chat_model_picker::footer_action_hit(card, point) {
-            let ui = &mut self.editor_state.editor_ui;
-            ui.close_chat_model_picker();
-            ui.agent_settings_open = true;
-            ui.agent_settings.tab = op_editor_core::AgentSettingsTab::Agents;
-            self.mark_dirty();
-            return Some(true);
-        }
-        let models = self.editor_state.chat.available_models.clone();
-        let hit = model_picker_hit(
-            &self.editor_state.editor_ui.chat_model_picker,
-            card,
-            point,
-            &models,
-            &search,
-        );
-        match hit {
-            SelectHit::Row(index) => {
-                // Same mutator the chat panel's picker uses — it updates
-                // the selection and closes the picker.
-                self.editor_state.select_chat_model(index);
-            }
-            SelectHit::Inside => {
-                self.editor_state
-                    .editor_ui
-                    .chat_model_picker_input
-                    .touch(self.now_ms);
-            }
-            SelectHit::Outside => {
-                self.editor_state.editor_ui.close_chat_model_picker();
-            }
-        }
-        self.mark_dirty();
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        let card = self.home_model_picker_geometry(viewport_width, viewport_height);
+        self.apply_home_model_picker_press_shared(card, Point2D::new(x, y));
         Some(true)
     }
 

@@ -6,6 +6,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -42,7 +43,7 @@ class OpenPencilAccessibilityNodeProvider(
     private var nodesById: Map<String, A11yNode> = emptyMap()
     private var nodesByVirtualId: Map<Int, A11yNode> = emptyMap()
 
-    /** Refresh the cached accessibility snapshot from the Rust engine. */
+    /** Refresh the cached accessibility snapshot and dispatch incremental TalkBack diff events. */
     fun refreshSnapshot() {
         val engine = engineProvider()
         if (engine == 0L) {
@@ -53,6 +54,35 @@ class OpenPencilAccessibilityNodeProvider(
         }
         val raw = OpNative.nativeA11yTreeSnapshot(engine) ?: return
         parseSnapshotJson(raw)
+        drainAndDispatchEvents(engine)
+    }
+
+    /** Drain granular diff events queued by `AndroidAccessibilityAdapter::apply_tree_update_diff`. */
+    fun drainAndDispatchEvents(engineHandle: Long = engineProvider()): Int {
+        if (engineHandle == 0L) return 0
+        val raw = OpNative.nativeA11yDrainEvents(engineHandle) ?: return 0
+        val arr = try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            return 0
+        }
+        var dispatched = 0
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val eventType = item.optInt("event_type", 0)
+            if (eventType == 0) continue
+            val schemaId = item.optString("schema_id", "")
+            val virtualViewId = if (schemaId.isNotEmpty() && schemaId != rootId) {
+                nodesById[schemaId]?.virtualId ?: HOST_VIEW_ID
+            } else {
+                HOST_VIEW_ID
+            }
+            val contentChangeTypes = item.optInt("content_change_types", 0)
+            val text = if (item.isNull("text")) null else item.optString("text", "")
+            sendVirtualEvent(virtualViewId, eventType, contentChangeTypes, text)
+            dispatched += 1
+        }
+        return dispatched
     }
 
     /** Parse a JSON snapshot returned by `nativeA11yTreeSnapshot`. */
@@ -210,17 +240,28 @@ class OpenPencilAccessibilityNodeProvider(
         val status = OpNative.nativeA11yPerformAction(engine, action, node.id, textArg)
         if (status == 0) {
             refreshSnapshot()
-            sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
             return true
         }
         return false
     }
 
-    private fun sendVirtualEvent(virtualViewId: Int, eventType: Int) {
+    @Suppress("DEPRECATION")
+    private fun sendVirtualEvent(
+        virtualViewId: Int,
+        eventType: Int,
+        contentChangeTypes: Int = 0,
+        text: String? = null,
+    ) {
         val parent = hostView.parent ?: return
         val event = AccessibilityEvent.obtain(eventType)
         event.packageName = hostView.context.packageName
         event.setSource(hostView, virtualViewId)
+        if (contentChangeTypes != 0) {
+            event.contentChangeTypes = contentChangeTypes
+        }
+        if (!text.isNullOrEmpty()) {
+            event.text.add(text)
+        }
         parent.requestSendAccessibilityEvent(hostView, event)
     }
 

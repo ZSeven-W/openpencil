@@ -146,10 +146,7 @@ impl super::WidgetHostNative {
             self.preview_device_frame = Some(compute_frame_geometry(
                 kind,
                 canvas,
-                Rect {
-                    origin: Point2D::new(0.0, 0.0),
-                    size: Point2D::new(0.0, 0.0),
-                },
+                op_editor_ui::widgets::host_residual_bridge::zero_rect(),
                 None,
                 None,
             ));
@@ -310,18 +307,21 @@ impl super::WidgetHostNative {
         frame_backend.fill_round_rect(device_frame.frame, radius, bezel_fill);
 
         if let Some((root_id, _)) = session.framed_root() {
+            use op_editor_ui::widgets::host_residual_bridge::{
+                device_frame_content_clip_params, DeviceFrameClipParams,
+            };
             let (content_clip, content_origin) =
-                op_editor_ui::widgets::host_input_flow::device_frame_content_clip_and_origin(
-                    device_frame.frame,
-                    device_frame.content_origin,
-                    device_frame.fit,
-                    self.preview_scroll_y,
-                    device_frame
+                device_frame_content_clip_params(DeviceFrameClipParams {
+                    frame: device_frame.frame,
+                    content_origin: device_frame.content_origin,
+                    fit: device_frame.fit,
+                    scroll_y: self.preview_scroll_y,
+                    top_strip_h: device_frame
                         .pinned_top
                         .as_ref()
                         .map_or(0.0, |s| s.strip.size.y),
-                    device_frame.pinned.as_ref().map_or(0.0, |p| p.strip.size.y),
-                );
+                    bottom_strip_h: device_frame.pinned.as_ref().map_or(0.0, |p| p.strip.size.y),
+                });
             let to_pinned_paint = |pinned: &PinnedGeom| crate::preview::PinnedPaint {
                 node_id: pinned.node_id.clone(),
                 strip_clip: pinned.strip,

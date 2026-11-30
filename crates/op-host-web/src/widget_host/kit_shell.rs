@@ -9,12 +9,12 @@ use op_editor_ui::kit_panels::{
 use op_editor_ui::{Point2D, Rect, RenderBackend};
 
 impl WidgetHost {
-    /// Current web shell routing mode (`ClassicFallback` by default, opt-in `KitPrimary`).
+    /// Current web shell routing mode (`KitPrimary` by default, opt-in `ClassicFallback`).
     pub fn shell_mode(&self) -> EditorShellMode {
         self.shell_mode
     }
 
-    /// Switch the web host between `ClassicFallback` and `KitPrimary`.
+    /// Switch the web host between `KitPrimary` and `ClassicFallback`.
     pub fn set_shell_mode(&mut self, mode: EditorShellMode) {
         self.shell_mode = mode;
         self.mark_dirty();
@@ -33,7 +33,12 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        if !self.shell_mode.is_kit_primary() {
+        if !self.shell_mode.is_kit_primary()
+            || EditorKitHostMount::host_overlay_requires_classic_paint(
+                &self.editor_state,
+                self.preview.is_some(),
+            )
+        {
             return false;
         }
         let viewport = Rect::xywh(0.0, 0.0, viewport_w.max(1.0), viewport_h.max(1.0));
@@ -46,28 +51,19 @@ impl WidgetHost {
         &mut self,
         x: f32,
         y: f32,
-        viewport_w: f32,
-        viewport_h: f32,
+        _viewport_w: f32,
+        _viewport_h: f32,
     ) -> Option<bool> {
         if !self.shell_mode.is_kit_primary() {
             return None;
         }
-        let viewport = Rect::xywh(0.0, 0.0, viewport_w.max(1.0), viewport_h.max(1.0));
-        let _ = self.layout_web_kit_shell(viewport, 1.0);
         let mods = self.web_kit_modifiers();
-        let consumed = self
-            .kit_shell
-            .as_mut()
-            .map(|m| {
-                m.dispatch_pointer_down(
-                    Point2D::new(x, y),
-                    KitMouseButton::Left,
-                    mods,
-                    1,
-                    &mut self.editor_state,
-                )
-            })
-            .unwrap_or(false);
+        let consumed = self.kit_shell.as_mut()?.try_dispatch_chrome_pointer_down(
+            Point2D::new(x, y),
+            KitMouseButton::Left,
+            mods,
+            &mut self.editor_state,
+        )?;
         if consumed {
             self.mark_dirty();
         }
@@ -78,32 +74,36 @@ impl WidgetHost {
         if !self.shell_mode.is_kit_primary() {
             return None;
         }
-        if self.web_kit_shell().is_err() {
-            return Some(false);
-        }
         let mods = self.web_kit_modifiers();
         let consumed = self
             .kit_shell
-            .as_mut()
-            .expect("web kit_shell mounted")
-            .dispatch_pointer_up_at_last(KitMouseButton::Left, mods, &mut self.editor_state);
+            .as_mut()?
+            .try_dispatch_chrome_pointer_up_at_last(
+                KitMouseButton::Left,
+                mods,
+                &mut self.editor_state,
+            )?;
         if consumed {
             self.mark_dirty();
         }
         Some(consumed)
     }
 
-    pub(in crate::widget_host) fn try_a11y_web_kit_primary(
+    pub(in crate::widget_host) fn merge_a11y_web_kit_primary(
         &mut self,
         viewport_w: f32,
         viewport_h: f32,
-    ) -> Option<accesskit::TreeUpdate> {
+        host_tree: accesskit::TreeUpdate,
+    ) -> accesskit::TreeUpdate {
         if !self.shell_mode.is_kit_primary() {
-            return None;
+            return host_tree;
         }
         let viewport = Rect::xywh(0.0, 0.0, viewport_w.max(1.0), viewport_h.max(1.0));
         let _ = self.layout_web_kit_shell(viewport, 1.0);
-        self.web_kit_accessibility_tree().ok()
+        match self.kit_shell.as_ref() {
+            Some(mount) => mount.merge_into_host_a11y_tree(host_tree),
+            None => host_tree,
+        }
     }
 
     fn web_kit_modifiers(&self) -> KitModifiers {

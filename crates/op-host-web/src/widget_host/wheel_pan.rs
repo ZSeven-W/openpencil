@@ -162,7 +162,14 @@ impl WidgetHost {
             // Canvas segment keeps the ordinary canvas wheel behaviour.
         }
         self.last_viewport_h = viewport_height;
-        if self.try_scroll_missing_fonts_picker(x, y, delta_y, viewport_width, viewport_height) {
+        use op_editor_ui::widgets::host_scroll_slides_bridge::ScrollHostExt;
+        if self.try_scroll_missing_fonts_picker_shared(
+            x,
+            y,
+            delta_y,
+            viewport_width,
+            viewport_height,
+        ) {
             return true;
         }
         if self.try_scroll_html_import_diagnostics(x, y, delta_y, viewport_width, viewport_height) {
@@ -177,10 +184,16 @@ impl WidgetHost {
         if self.try_scroll_design_md_panel(x, y, delta_y, viewport_width, viewport_height) {
             return true;
         }
-        if self.try_scroll_icon_picker(x, y, delta_y, viewport_width, viewport_height) {
+        if self.try_scroll_icon_picker_shared(x, y, delta_y, viewport_width, viewport_height) {
             return true;
         }
-        if self.try_scroll_scene_template_center(x, y, delta_y, viewport_width, viewport_height) {
+        if self.try_scroll_scene_template_center_shared(
+            x,
+            y,
+            delta_y,
+            viewport_width,
+            viewport_height,
+        ) {
             return true;
         }
         if self.try_scroll_prompt_center(x, y, delta_y, viewport_width, viewport_height) {
@@ -247,7 +260,8 @@ impl WidgetHost {
         if let Some(scrolled) = self.wheel_home(x, y, dy, viewport_width, viewport_height) {
             return scrolled;
         }
-        if self.try_scroll_missing_fonts_picker(x, y, dy, viewport_width, viewport_height) {
+        use op_editor_ui::widgets::host_scroll_slides_bridge::ScrollHostExt;
+        if self.try_scroll_missing_fonts_picker_shared(x, y, dy, viewport_width, viewport_height) {
             return true;
         }
         if self.try_scroll_html_import_diagnostics(x, y, dy, viewport_width, viewport_height) {
@@ -270,10 +284,10 @@ impl WidgetHost {
         if self.try_scroll_design_md_panel(x, y, dy, viewport_width, viewport_height) {
             return true;
         }
-        if self.try_scroll_icon_picker(x, y, dy, viewport_width, viewport_height) {
+        if self.try_scroll_icon_picker_shared(x, y, dy, viewport_width, viewport_height) {
             return true;
         }
-        if self.try_scroll_scene_template_center(x, y, dy, viewport_width, viewport_height) {
+        if self.try_scroll_scene_template_center_shared(x, y, dy, viewport_width, viewport_height) {
             return true;
         }
         if self.try_scroll_prompt_center(x, y, dy, viewport_width, viewport_height) {

@@ -7,21 +7,8 @@ impl WidgetHost {
         if self.editor_state.selection.is_empty() {
             return false;
         }
-        match op_editor_ui::widgets::host_input_flow::group_selected_with_history_shared(
-            &mut self.editor_state,
-            self.collab_id_allocator.as_mut(),
-            &mut self.next_node_id,
-        ) {
-            Ok(true) => {
-                self.mark_dirty();
-                true
-            }
-            Ok(false) => false,
-            Err(error) => {
-                self.show_collab_id_error(error);
-                true
-            }
-        }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.apply_group_shared()
     }
 
     pub fn apply_boolean_op(&mut self, op: BooleanOp) -> bool {

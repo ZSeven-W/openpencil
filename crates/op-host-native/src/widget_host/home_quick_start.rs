@@ -15,16 +15,16 @@ impl WidgetHostNative {
             return false;
         }
         self.clear_reader_open_intent();
-        let Some((mode, example)) =
-            home_flow::home_send_mode_and_example(&self.editor_state, self.now_ms)
-        else {
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        let Some(res) = self.resolve_home_send_mode_shared() else {
             return false;
         };
+        let (mode, example) = match res {
+            Ok(pair) => pair,
+            Err(handled) => return handled,
+        };
         match mode {
-            HomeSendMode::Connect => {
-                self.editor_state.editor_ui.home.connect_card_open = true;
-                true
-            }
+            HomeSendMode::Connect => true,
             HomeSendMode::Start => self.queue_home_send(),
             HomeSendMode::UseExample => self.start_home_from_example(&example),
             HomeSendMode::ImportSite => self.home_site_import_press(),

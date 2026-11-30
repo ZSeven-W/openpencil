@@ -90,17 +90,18 @@ impl WidgetHostNative {
                 (x - drag.start_screen_x) / zoom,
                 (y - drag.start_screen_y) / zoom,
             );
-            op_editor_ui::widgets::host_input_flow::apply_selection_handle_resize_move(
-                &mut self.editor_state,
-                drag.handle,
-                drag.start_screen_x,
-                drag.start_screen_y,
-                drag.start_bounds,
-                drag.start_authored_x,
-                drag.start_authored_y,
-                x,
-                y,
-            );
+            use op_editor_ui::widgets::host_residual_bridge::{
+                HandleResizeParams, HostResidualExt,
+            };
+            let params = HandleResizeParams {
+                handle: drag.handle,
+                start_screen_x: drag.start_screen_x,
+                start_screen_y: drag.start_screen_y,
+                start_bounds: drag.start_bounds,
+                start_authored_x: drag.start_authored_x,
+                start_authored_y: drag.start_authored_y,
+            };
+            self.apply_selection_handle_resize_shared(params, x, y);
             self.finish_live_bounds_update(new_bounds, patch_scene);
             return Some(true);
         }

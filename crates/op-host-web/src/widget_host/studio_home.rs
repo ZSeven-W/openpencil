@@ -36,25 +36,23 @@ impl WidgetHost {
         &mut self,
         x: f32,
         y: f32,
-        viewport_width: f32,
-        viewport_height: f32,
+        viewport_w: f32,
+        viewport_h: f32,
     ) -> Option<bool> {
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
         if !self.home_visible() {
             return None;
         }
-        let (hit, input_offset) = home_flow::probe_home_press(
-            &mut self.editor_state,
-            self.home_input_geometry.as_ref(),
-            viewport_width,
-            viewport_height,
-            Point2D::new(x, y),
-            self.now_ms,
+        let cached_geom = self.home_input_geometry.clone();
+        let probe = self.probe_home_press_or_miss_shared(
+            cached_geom.as_ref(),
+            x,
+            y,
+            viewport_w,
+            viewport_h,
             false,
         )?;
-        let Some(hit) = hit else {
-            if home_flow::apply_home_miss(&mut self.editor_state) {
-                self.mark_dirty();
-            }
+        let Some((hit, input_offset)) = probe else {
             return Some(true);
         };
         match home_flow::apply_home_hit_shared(

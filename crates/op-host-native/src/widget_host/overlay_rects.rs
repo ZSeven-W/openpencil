@@ -218,13 +218,8 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
-        overlay_geometry::over_dropdown_overlay(
-            &self.editor_state,
-            Point2D::new(x, y),
-            viewport_w,
-            viewport_h,
-            true,
-        )
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.over_dropdown_overlay_shared(x, y, viewport_w, viewport_h, true)
     }
 
     /// The chat model dropdown extends above the chat panel, so the chat
@@ -325,16 +320,19 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> (Rect, Rect) {
-        overlay_geometry::import_menu_anchor(&self.editor_state, viewport_w, viewport_h)
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.import_menu_anchor_shared(viewport_w, viewport_h)
     }
 
     /// Close the import dropdown and clear its hover row.
     pub(in crate::widget_host) fn close_import_menu(&mut self) {
-        overlay_geometry::close_import_menu(&mut self.editor_state);
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.close_import_menu_shared();
     }
 
     pub(in crate::widget_host) fn locale_picker_rect(&self, viewport_w: f32) -> Rect {
-        overlay_geometry::locale_picker_rect(&self.editor_state, viewport_w)
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.locale_picker_rect_shared(viewport_w)
     }
 
     /// The floating AlignToolbar's rect, or `None` when fewer than two

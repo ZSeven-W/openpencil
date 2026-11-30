@@ -149,15 +149,10 @@ impl super::WidgetHost {
             self.ai_chat_rect(viewport_w, viewport_h),
         );
         let Some((_root_id, root_rect)) = session.framed_root() else {
-            // No framed root yet: keep an empty silhouette so the bezel
-            // still paints rather than flashing raw canvas.
             self.preview_device_frame = Some(compute_frame_geometry(
                 kind,
                 canvas,
-                Rect {
-                    origin: Point2D::new(0.0, 0.0),
-                    size: Point2D::new(0.0, 0.0),
-                },
+                op_editor_ui::widgets::host_residual_bridge::zero_rect(),
                 None,
                 None,
             ));
@@ -400,18 +395,23 @@ impl super::WidgetHost {
         backend.fill_round_rect(device_frame.frame, radius, bezel_fill);
 
         if let Some((root_id, _)) = session.framed_root() {
+            use op_editor_ui::widgets::host_residual_bridge::{
+                device_frame_content_clip_params, DeviceFrameClipParams,
+            };
+            let bottom_strip_h = device_frame.pinned.as_ref().map_or(0.0, |p| p.strip.size.y);
+            let top_strip_h = device_frame
+                .pinned_top
+                .as_ref()
+                .map_or(0.0, |s| s.strip.size.y);
             let (content_clip, content_origin) =
-                op_editor_ui::widgets::host_input_flow::device_frame_content_clip_and_origin(
-                    device_frame.frame,
-                    device_frame.content_origin,
-                    device_frame.fit,
-                    self.preview_scroll_y,
-                    device_frame
-                        .pinned_top
-                        .as_ref()
-                        .map_or(0.0, |s| s.strip.size.y),
-                    device_frame.pinned.as_ref().map_or(0.0, |p| p.strip.size.y),
-                );
+                device_frame_content_clip_params(DeviceFrameClipParams {
+                    bottom_strip_h,
+                    top_strip_h,
+                    scroll_y: self.preview_scroll_y,
+                    fit: device_frame.fit,
+                    content_origin: device_frame.content_origin,
+                    frame: device_frame.frame,
+                });
             let to_pinned_paint = |pinned: &PinnedGeom| PinnedPaint {
                 node_id: pinned.node_id.clone(),
                 strip_clip: pinned.strip,

@@ -16,7 +16,8 @@ pub(in crate::widget_host) use op_editor_ui::widgets::property_panel_commit::pro
 
 use super::WidgetHost;
 use op_editor_ui::widgets::host_panel_bridge::PropertyDispatchHostExt;
-use op_editor_ui::widgets::property_panel_dispatch as dispatch;
+use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+use op_editor_ui::widgets::property_panel_dispatch::CodegenFollowUp;
 use op_editor_ui::widgets::PropertyPanelAction;
 
 impl WidgetHost {
@@ -35,20 +36,12 @@ impl WidgetHost {
         self.mark_dirty();
     }
 
-    pub(in crate::widget_host) fn apply_property_action(&mut self, action: PropertyPanelAction) {
-        self.apply_property_action_shared(action);
-    }
-
     pub(in crate::widget_host) fn apply_codegen_action(
         &mut self,
         action: op_editor_ui::widgets::property_panel_action::CodegenAction,
     ) {
-        use dispatch::CodegenFollowUp;
-        match dispatch::apply_codegen_action(&mut self.editor_state, &action, self.now_ms) {
-            CodegenFollowUp::None => {}
-            CodegenFollowUp::FrameworkChanged => {
-                self.code_selection_drag = None;
-            }
+        match self.apply_codegen_action_shared(&action) {
+            CodegenFollowUp::None | CodegenFollowUp::FrameworkChanged => {}
             CodegenFollowUp::Copy(_code) => {
                 #[cfg(feature = "web")]
                 self.host_copy_text(&_code);
@@ -77,5 +70,9 @@ impl WidgetHost {
                 }
             }
         }
+    }
+
+    pub(in crate::widget_host) fn apply_property_action(&mut self, action: PropertyPanelAction) {
+        self.apply_property_action_shared(action);
     }
 }

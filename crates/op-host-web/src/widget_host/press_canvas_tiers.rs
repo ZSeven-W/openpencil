@@ -11,7 +11,6 @@ use op_editor_core::host_press_transitions as core_press;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use op_editor_ui::widgets::host_dispatch_bridge::PenHostExt;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
-use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::widgets::CanvasViewport;
 use op_editor_ui::{Point2D, Rect};
 
@@ -97,26 +96,16 @@ impl WidgetHost {
         let text_edit_was_active = ctx.text_edit_was_active;
         let text_edit_committed = ctx.text_edit_committed;
         let property_focus_committed = ctx.property_focus_committed;
-        if let Some(editing) = self.editor_state.editor_ui.image_crop_editing.clone() {
-            let doc_point = canvas_geometry::canvas_doc_point_unclamped(&self.editor_state, x, y);
-            if let Some(hit_path) = self
-                .layout_scene
-                .node_path_at_doc_point(doc_point, self.editor_state.viewport.zoom)
-                .filter(|path| path.iter().any(|id| id == editing.as_str()))
-            {
-                let hit_path = hit_path
-                    .into_iter()
-                    .map(op_editor_core::NodeId::new)
-                    .collect();
-                return self.apply_canvas_node_press(
-                    hit_path,
-                    x,
-                    y,
-                    text_edit_was_active,
-                    viewport_height,
-                );
-            }
-            self.exit_image_crop_edit();
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        let crop_doc_pt = canvas_geometry::canvas_doc_point_unclamped(&self.editor_state, x, y);
+        if let Some(hit_path) = self.probe_image_crop_edit_hit_path_shared(crop_doc_pt) {
+            return self.apply_canvas_node_press(
+                hit_path,
+                x,
+                y,
+                text_edit_was_active,
+                viewport_height,
+            );
         }
         if self.try_path_anchor_press(x, y, viewport_width, viewport_height) {
             return true;

@@ -10,21 +10,10 @@ use super::WidgetHost;
 use op_editor_core::NodeId;
 use op_editor_ui::widgets::drag_flow;
 use op_editor_ui::widgets::CanvasNodeDragOverlay;
-use op_editor_ui::Rect;
 
 const NODE_DRAG_THRESHOLD_PX: f32 = 2.0;
 
-#[derive(Debug, Clone, Copy)]
-pub(in crate::widget_host) struct NodeDragState {
-    pub(in crate::widget_host) last_screen_x: f32,
-    pub(in crate::widget_host) last_screen_y: f32,
-    pub(in crate::widget_host) press_screen_x: f32,
-    pub(in crate::widget_host) press_screen_y: f32,
-    pub(in crate::widget_host) moved: bool,
-    pub(in crate::widget_host) total_dx: f64,
-    pub(in crate::widget_host) total_dy: f64,
-    pub(in crate::widget_host) overlay_bounds: Option<Rect>,
-}
+pub(in crate::widget_host) use op_editor_ui::widgets::host_residual_bridge::HostNodeDragState as NodeDragState;
 
 impl WidgetHost {
     /// Resolve a canvas press from the rendered root-to-deepest hit
@@ -56,16 +45,7 @@ impl WidgetHost {
     pub(in crate::widget_host) fn start_node_drag(&mut self, x: f32, y: f32) {
         self.editor_state.commit_history();
         self.option_drag_source_ids.clear();
-        self.node_drag = Some(NodeDragState {
-            last_screen_x: x,
-            last_screen_y: y,
-            press_screen_x: x,
-            press_screen_y: y,
-            moved: false,
-            total_dx: 0.0,
-            total_dy: 0.0,
-            overlay_bounds: None,
-        });
+        self.node_drag = Some(NodeDragState::at(x, y));
     }
 
     pub(in crate::widget_host) fn apply_node_drag_cursor_move(
@@ -73,43 +53,20 @@ impl WidgetHost {
         x: f32,
         y: f32,
     ) -> Option<bool> {
-        use op_editor_ui::widgets::host_scene_home_flow::{
-            HostInteractionExt, NodeDragStepActivation,
-        };
-        let drag = self.node_drag?;
-        let (zoom, total_dx, total_dy) = match self.step_node_drag_activate_shared(
-            x,
-            y,
-            drag.moved,
-            drag.press_screen_x,
-            drag.press_screen_y,
-            NODE_DRAG_THRESHOLD_PX,
-        ) {
-            NodeDragStepActivation::BelowThreshold => return Some(false),
-            NodeDragStepActivation::CancelDrag => {
+        use op_editor_ui::widgets::host_residual_bridge::{HostResidualExt, NodeDragSlotStep};
+        let mut active = self.node_drag?;
+        let zoom = match self.step_node_drag_into_shared(&mut active, x, y, NODE_DRAG_THRESHOLD_PX)
+        {
+            NodeDragSlotStep::Ready { zoom } => zoom,
+            NodeDragSlotStep::BelowThreshold => return Some(false),
+            NodeDragSlotStep::Cancelled => {
                 self.node_drag = None;
                 return Some(true);
             }
-            NodeDragStepActivation::Ready {
-                zoom,
-                total_dx,
-                total_dy,
-            } => {
-                if !drag.moved {
-                    if let Some(d) = self.node_drag.as_mut() {
-                        d.moved = true;
-                    }
-                }
-                (zoom, total_dx, total_dy)
-            }
         };
-
-        if let Some(d) = self.node_drag.as_mut() {
-            d.total_dx = total_dx;
-            d.total_dy = total_dy;
-        }
-        let dx = (x - drag.last_screen_x) / zoom;
-        let dy = (y - drag.last_screen_y) / zoom;
+        self.node_drag = Some(active);
+        let dx = (x - active.last_screen_x) / zoom;
+        let dy = (y - active.last_screen_y) / zoom;
         if dx == 0.0 && dy == 0.0 {
             return Some(false);
         }

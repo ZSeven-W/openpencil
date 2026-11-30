@@ -112,12 +112,8 @@ impl WidgetHost {
         &mut self,
         press: PropertyOverlayPress,
     ) -> bool {
-        match press {
-            PropertyOverlayPress::Action(action) => self.apply_property_action(action),
-            PropertyOverlayPress::Swallow => {}
-            PropertyOverlayPress::Dismissed => self.mark_dirty(),
-        }
-        true
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.finish_property_overlay_press_shared(press)
     }
 
     /// Mouse-press handler. Returns whether anything visible changed.

@@ -15,6 +15,7 @@
 
 use super::{HomeReplaceIntent, WidgetHost};
 use op_editor_core::SiteImportResult;
+use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
 use op_editor_ui::widgets::studio_home_flow as home_flow;
 
 impl WidgetHost {
@@ -31,20 +32,7 @@ impl WidgetHost {
             self.home_replace_confirm = Some(HomeReplaceIntent::ImportSite);
             return false;
         }
-        let queued = self
-            .editor_state
-            .editor_ui
-            .home
-            .site_import
-            .press(&url, self.now_ms);
-        if queued {
-            self.mark_dirty();
-        }
-        queued
-    }
-
-    pub fn take_home_site_import_request(&mut self) -> Option<(u64, String)> {
-        self.editor_state.editor_ui.home.site_import.take_request()
+        self.home_site_import_queue_shared(&url)
     }
 
     pub fn finish_home_site_import(
@@ -52,28 +40,14 @@ impl WidgetHost {
         generation: u64,
         result: Result<SiteImportResult, String>,
     ) -> bool {
-        if !self
-            .editor_state
-            .editor_ui
-            .home
-            .site_import
-            .accept(generation)
-        {
-            return false;
-        }
-        match result {
-            Ok(import) => self.open_imported_site(import),
-            Err(detail) => {
-                let now_ms = self.now_ms;
-                self.editor_state
-                    .editor_ui
-                    .home
-                    .site_import
-                    .fail(detail, now_ms);
-            }
-        }
-        self.mark_dirty();
-        true
+        self.finish_home_site_import_shared(generation, result, |host, import| {
+            host.open_imported_site(import);
+            true
+        })
+    }
+
+    pub fn take_home_site_import_request(&mut self) -> Option<(u64, String)> {
+        self.editor_state.editor_ui.home.site_import.take_request()
     }
 
     fn open_imported_site(&mut self, import: SiteImportResult) {

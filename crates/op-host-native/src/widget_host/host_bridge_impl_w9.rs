@@ -159,16 +159,7 @@ impl op_editor_ui::widgets::host_scene_home_flow::HostInteractionSurface for Wid
             }
             A::StartNodeDrag(x, y) => self.start_node_drag(x, y),
             A::CommitNodeDragDrop(moved, dx, dy) => {
-                let stub = super::super::NodeDragState {
-                    last_screen_x: 0.0,
-                    last_screen_y: 0.0,
-                    press_screen_x: 0.0,
-                    press_screen_y: 0.0,
-                    moved,
-                    total_dx: dx,
-                    total_dy: dy,
-                    overlay_bounds: None,
-                };
+                let stub = super::super::NodeDragState::commit_stub(moved, dx, dy);
                 let _ = self.commit_node_drag(&stub);
             }
             A::ShowCollabIdError(err) => self.show_collab_id_error(err),

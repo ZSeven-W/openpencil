@@ -300,25 +300,8 @@ impl WidgetHost {
     }
 
     pub(in crate::widget_host) fn apply_git_escape(&mut self) -> Option<bool> {
-        if self.git_clone_input_active() {
-            let defocused = {
-                let form = self
-                    .editor_state
-                    .editor_ui
-                    .git_panel
-                    .clone_form
-                    .as_mut()
-                    .unwrap();
-                let url_caret = form.url_input.caret();
-                form.url_input.set_caret(url_caret, self.now_ms);
-                let dest_caret = form.dest_input.caret();
-                form.dest_input.set_caret(dest_caret, self.now_ms);
-                form.focus.take().is_some()
-            };
-            if !defocused {
-                self.editor_state.editor_ui.git_panel.clone_form = None;
-            }
-            self.mark_dirty();
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if self.git_clone_input_active() && self.apply_git_clone_escape_shared() {
             return Some(true);
         }
 
@@ -334,16 +317,7 @@ impl WidgetHost {
             return Some(true);
         }
 
-        if self.editor_state.editor_ui.git_panel.author_prompt {
-            let panel = &mut self.editor_state.editor_ui.git_panel;
-            panel.author_prompt = false;
-            panel.author_name_focused = false;
-            panel.author_email_focused = false;
-            let caret = panel.author_name_input.caret();
-            panel.author_name_input.set_caret(caret, self.now_ms);
-            let caret = panel.author_email_input.caret();
-            panel.author_email_input.set_caret(caret, self.now_ms);
-            self.mark_dirty();
+        if self.apply_git_author_escape_shared() {
             return Some(true);
         }
 

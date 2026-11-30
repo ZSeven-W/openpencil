@@ -17,7 +17,6 @@ use op_editor_core::pen_node_ext::PenNodeExt;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use op_editor_ui::widgets::host_dispatch_bridge::PenHostExt;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
-use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 use op_editor_ui::widgets::{rotation_corner_at_point, selection_handle_at_point, CanvasViewport};
 use op_editor_ui::{Point2D, Rect};
 
@@ -117,26 +116,16 @@ impl WidgetHostNative {
         let doc_point = ctx.doc_point;
         let text_edit_was_active = ctx.text_edit_was_active;
         let blurred = ctx.blurred;
-        if let Some(editing) = self.editor_state.editor_ui.image_crop_editing.clone() {
-            if let Some(hit_path) = self
-                .layout_scene
-                .node_path_at_doc_point(doc_point, self.editor_state.viewport.zoom)
-                .filter(|path| path.iter().any(|id| id == editing.as_str()))
-            {
-                let hit_path = hit_path
-                    .into_iter()
-                    .map(op_editor_core::NodeId::new)
-                    .collect();
-                return self.apply_canvas_node_press(
-                    hit_path,
-                    x,
-                    y,
-                    text_edit_was_active,
-                    viewport_width,
-                    viewport_height,
-                );
-            }
-            self.exit_image_crop_edit();
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if let Some(hit_path) = self.probe_image_crop_edit_hit_path_shared(doc_point) {
+            return self.apply_canvas_node_press(
+                hit_path,
+                x,
+                y,
+                text_edit_was_active,
+                viewport_width,
+                viewport_height,
+            );
         }
         // Path controls hit-test FIRST (TS handleSelectMouseDown,
         // skia-interaction.ts:277-306) — before arc / resize /

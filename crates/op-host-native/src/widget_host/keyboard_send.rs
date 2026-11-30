@@ -82,14 +82,8 @@ impl WidgetHostNative {
         if self.preview.is_some() {
             return self.preview_dispatch_key("Enter", false);
         }
-        if self.editor_state.editor_ui.collab_join_input_active() {
-            let queued = op_editor_ui::widgets::collab_ui::join_address_submit(
-                &mut self.editor_state.editor_ui,
-            )
-            .unwrap_or(false);
-            if queued {
-                self.mark_dirty();
-            }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if self.apply_collab_join_submit_shared() {
             return true;
         }
         // The image popover is painted above every editor input. Submit or

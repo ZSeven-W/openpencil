@@ -4,7 +4,7 @@
 
 use super::helpers::{TOOLBAR_INSET_X, TOOLBAR_INSET_Y};
 use super::WidgetHostNative;
-use op_editor_ui::widgets::host_picker_bridge::apply_variables_panel_resize_free;
+use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
 use op_editor_ui::widgets::variables_panel_geometry_flow as vars_geometry;
 use op_editor_ui::Rect;
 
@@ -48,18 +48,7 @@ impl WidgetHostNative {
         viewport_h: f32,
     ) -> bool {
         let rect = self.variables_panel_rect(viewport_w, viewport_h);
-        let Some(dirty) = apply_variables_panel_resize_free(
-            &mut self.editor_state,
-            self.variables_resize,
-            rect,
-            x,
-            y,
-        ) else {
-            return false;
-        };
-        if dirty {
-            self.mark_dirty();
-        }
-        true
+        let edge = self.variables_resize;
+        self.apply_variables_panel_resize_shared(rect, edge, x, y)
     }
 }

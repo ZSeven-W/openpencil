@@ -36,6 +36,9 @@ fn summarize_rgba8(rgba: &[u8]) -> (usize, usize, f64) {
 #[test]
 fn native_kit_primary_renders_full_wgpu_frame_routes_input_and_emits_a11y() {
     let mut host = WidgetHostNative::new();
+    assert_eq!(host.shell_mode(), EditorShellMode::KitPrimary);
+
+    host.set_shell_mode(EditorShellMode::ClassicFallback);
     assert_eq!(host.shell_mode(), EditorShellMode::ClassicFallback);
 
     host.set_shell_mode(EditorShellMode::KitPrimary);

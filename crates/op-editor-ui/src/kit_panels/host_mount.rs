@@ -21,16 +21,16 @@ use crate::{Color, Density, Point2D, Rect, RenderBackend, TextLayout, UiPreferen
 
 /// Primary editor shell routing mode shared by `op-host-native` and `op-host-web`.
 ///
-/// Defaults safely to [`Self::ClassicFallback`] while allowing opt-in cutover
-/// via `OPENPENCIL_SHELL_MODE=kit-primary` (or runtime setter) so the full
-/// main-frame chrome, panels, overlays, input routing, and AccessKit tree
-/// run directly through [`EditorKitHostMount`] / [`EditorKitShell`].
+/// Defaults to [`Self::KitPrimary`] so the retained [`EditorKitHostMount`] /
+/// [`EditorKitShell`] path is live on both native and web, while preserving
+/// explicit opt-in fallback via `OPENPENCIL_SHELL_MODE=classic` (or runtime
+/// setter) to [`Self::ClassicFallback`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EditorShellMode {
-    /// Retained `jian-ui` / `jian-kit` primary editor shell (`EditorKitShell`).
-    KitPrimary,
-    /// Default safe classic immediate-mode widget-host composition path.
+    /// Default retained `jian-ui` / `jian-kit` primary editor shell (`EditorKitShell`).
     #[default]
+    KitPrimary,
+    /// Explicit opt-in classic immediate-mode widget-host fallback path.
     ClassicFallback,
 }
 
@@ -39,15 +39,19 @@ impl EditorShellMode {
     pub const ENV_VAR: &'static str = "OPENPENCIL_SHELL_MODE";
 
     /// Parse a configuration string into an [`EditorShellMode`].
+    ///
+    /// Explicit `"classic"`, `"classic-fallback"`, `"0"`, or `"false"` selects
+    /// [`Self::ClassicFallback`]; all other values default to [`Self::KitPrimary`].
     pub fn parse_config(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
-            "kit" | "kit-primary" | "kit_primary" | "kitprimary" | "1" | "true" => Self::KitPrimary,
-            _ => Self::ClassicFallback,
+            "classic" | "classic-fallback" | "classic_fallback" | "classicfallback" | "0"
+            | "false" => Self::ClassicFallback,
+            _ => Self::KitPrimary,
         }
     }
 
-    /// Resolve the initial shell mode from [`Self::ENV_VAR`], defaulting safely
-    /// to [`Self::ClassicFallback`] when unset or running on `wasm32`.
+    /// Resolve the initial shell mode from [`Self::ENV_VAR`], defaulting to
+    /// [`Self::KitPrimary`] when unset or running on `wasm32`.
     pub fn from_env() -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -58,7 +62,7 @@ impl EditorShellMode {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            Self::ClassicFallback
+            Self::default()
         }
     }
 
@@ -157,6 +161,7 @@ pub struct EditorKitHostMount {
     last_touch: bool,
     last_high_contrast: bool,
     has_laid_out: bool,
+    pointer_captured: bool,
 }
 
 impl EditorKitHostMount {
@@ -199,6 +204,7 @@ impl EditorKitHostMount {
             last_touch: touch,
             last_high_contrast: false,
             has_laid_out: false,
+            pointer_captured: false,
         })
     }
 
@@ -283,6 +289,138 @@ impl EditorKitHostMount {
     /// retained `jian-ui` [`Window`].
     pub fn accessibility_tree_update(&self) -> accesskit::TreeUpdate {
         self.window.build_a11y_tree_update()
+    }
+
+    /// Merge the retained `EditorKitShell` AccessKit subtree into an existing
+    /// host region + Layer-3 canvas [`accesskit::TreeUpdate`], namespacing kit
+    /// node IDs into the high bit-range so widget IDs and canvas `SceneNode` IDs
+    /// never collide while preserving live host focus.
+    pub fn merge_into_host_a11y_tree(
+        &self,
+        mut host_tree: accesskit::TreeUpdate,
+    ) -> accesskit::TreeUpdate {
+        const KIT_A11Y_NAMESPACE: u64 = 0x4000_0000_0000_0000;
+        let remap = |id: accesskit::NodeId| accesskit::NodeId(id.0 | KIT_A11Y_NAMESPACE);
+        let kit_tree = self.window.build_a11y_tree_update();
+        if kit_tree.nodes.is_empty() {
+            return host_tree;
+        }
+        let kit_root_id = kit_tree
+            .tree
+            .as_ref()
+            .map(|t| remap(t.root))
+            .unwrap_or_else(|| remap(kit_tree.nodes[0].0));
+        if let Some((_, host_root)) = host_tree.nodes.first_mut() {
+            let mut children: Vec<accesskit::NodeId> = host_root.children().to_vec();
+            if !children.contains(&kit_root_id) {
+                children.push(kit_root_id);
+                host_root.set_children(children);
+            }
+        }
+        for (id, mut node) in kit_tree.nodes {
+            let remapped_children: Vec<accesskit::NodeId> =
+                node.children().iter().copied().map(remap).collect();
+            if !remapped_children.is_empty() {
+                node.set_children(remapped_children);
+            }
+            host_tree.nodes.push((remap(id), node));
+        }
+        host_tree
+    }
+
+    /// Whether an active full-surface takeover, modal, popover, inline rename,
+    /// slides deck rail, or live node selection requires the host composition
+    /// pass to paint its dynamic geometry instead of the default `EditorKitShell`
+    /// workbench frame.
+    pub fn host_overlay_requires_classic_paint(state: &EditorState, preview_active: bool) -> bool {
+        let ui = &state.editor_ui;
+        preview_active
+            || ui.home.visible
+            || ui.workspace.visible
+            || ui.works_reader_visible()
+            || ui.figma_import_in_progress
+            || ui.slides_panel.tab == op_editor_core::LeftPanelTab::Slides
+            || ui.file_menu_open
+            || ui.export_quick_menu_open
+            || ui.export_dialog_open
+            || state.ui.color_picker.is_some()
+            || ui.shape_picker.open
+            || ui.icon_picker.open
+            || ui.variables_panel_open
+            || ui.design_md_panel.open
+            || ui.component_browser_open
+            || ui.prompt_center.open
+            || ui.scene_template_center.open
+            || ui.agent_settings_open
+            || ui.missing_fonts_modal_open
+            || ui.login_modal_open
+            || ui.account_menu_open
+            || ui.locale_picker.open
+            || ui.import_menu_open
+            || ui.image_panel.search_open
+            || ui.image_panel.generate_open
+            || ui.image_fill_popover_open
+            || ui.git_panel.open
+            || ui.layer_context_menu.is_some()
+            || state.ui.layer_rename.is_some()
+            || state.ui.text_editing.is_some()
+            || !state.selection.is_empty()
+    }
+
+    /// Whether this mount has completed at least one layout or paint pass.
+    pub fn has_laid_out(&self) -> bool {
+        self.has_laid_out
+    }
+
+    /// Returns `true` when `position` lands on an interactive `EditorKitShell`
+    /// chrome control (toolbar tool button) or when the command palette is open.
+    pub fn hits_interactive_chrome(&self, position: Point2D) -> bool {
+        if self.command_palette_open() {
+            return true;
+        }
+        const CHROME_IDS: [&str; 3] = [
+            "op-kit-tool-select",
+            "op-kit-tool-frame",
+            "op-kit-tool-text",
+        ];
+        CHROME_IDS.iter().any(|id| {
+            self.element_bounds(id)
+                .is_some_and(|rect| rect.contains(position))
+        })
+    }
+
+    /// Route a host pointer-down into [`EditorKitShell`] only when it hits an
+    /// active interactive kit chrome control, returning `None` so canvas,
+    /// panels, menus, and modals remain directly interactive.
+    pub fn try_dispatch_chrome_pointer_down(
+        &mut self,
+        position: Point2D,
+        button: MouseButton,
+        modifiers: Modifiers,
+        state: &mut EditorState,
+    ) -> Option<bool> {
+        if !self.has_laid_out || !self.hits_interactive_chrome(position) {
+            self.pointer_captured = false;
+            return None;
+        }
+        let handled = self.dispatch_pointer_down(position, button, modifiers, 1, state);
+        self.pointer_captured = true;
+        Some(handled)
+    }
+
+    /// Complete a pointer gesture previously captured by
+    /// [`Self::try_dispatch_chrome_pointer_down`].
+    pub fn try_dispatch_chrome_pointer_up_at_last(
+        &mut self,
+        button: MouseButton,
+        modifiers: Modifiers,
+        state: &mut EditorState,
+    ) -> Option<bool> {
+        if !self.pointer_captured {
+            return None;
+        }
+        self.pointer_captured = false;
+        Some(self.dispatch_pointer_up_at_last(button, modifiers, state))
     }
 
     /// Run Taffy layout + prepaint into the retained [`Window`] without
@@ -598,18 +736,20 @@ mod shell_mode_tests {
     use super::EditorShellMode;
 
     #[test]
-    fn shell_mode_defaults_safely_to_classic_fallback_and_parses_kit_primary() {
-        assert_eq!(EditorShellMode::default(), EditorShellMode::ClassicFallback);
-        assert!(!EditorShellMode::ClassicFallback.is_kit_primary());
+    fn shell_mode_defaults_to_kit_primary_and_allows_classic_fallback() {
+        assert_eq!(EditorShellMode::default(), EditorShellMode::KitPrimary);
         assert!(EditorShellMode::KitPrimary.is_kit_primary());
+        assert!(!EditorShellMode::ClassicFallback.is_kit_primary());
 
         for raw in [
+            "",
             "kit",
             "kit-primary",
             "KIT_PRIMARY",
             "kitprimary",
             "1",
             "true",
+            "unknown",
         ] {
             assert_eq!(
                 EditorShellMode::parse_config(raw),
@@ -617,7 +757,14 @@ mod shell_mode_tests {
                 "expected KitPrimary for {raw:?}"
             );
         }
-        for raw in ["", "classic", "classic-fallback", "0", "false", "unknown"] {
+        for raw in [
+            "classic",
+            "classic-fallback",
+            "CLASSIC_FALLBACK",
+            "classicfallback",
+            "0",
+            "false",
+        ] {
             assert_eq!(
                 EditorShellMode::parse_config(raw),
                 EditorShellMode::ClassicFallback,

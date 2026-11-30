@@ -215,11 +215,7 @@ impl ImagePanelHostSurface for WidgetHost {
     }
     fn img_split_state_drag_geom(
         &mut self,
-    ) -> (
-        &mut EditorState,
-        &mut Option<ImageInputSelectionDrag>,
-        Option<&ImagePopoverInputGeometry>,
-    ) {
+    ) -> op_editor_ui::widgets::host_dispatch_bridge::ImageSplitState<'_> {
         (
             &mut self.editor_state,
             &mut self.image_input_selection_drag,
@@ -258,11 +254,7 @@ impl PropertyDispatchHostSurface for WidgetHost {
     }
     fn prop_split_dispatch_mut(
         &mut self,
-    ) -> (
-        &mut EditorState,
-        &mut Option<op_editor_core::ImageAdjustmentField>,
-        &mut Option<usize>,
-    ) {
+    ) -> op_editor_ui::widgets::host_panel_bridge::PropertyDispatchSplit<'_> {
         (
             &mut self.editor_state,
             &mut self.image_adjustment_drag,

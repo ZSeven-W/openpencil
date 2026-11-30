@@ -14,7 +14,8 @@ mod property_input_dispatch;
 
 use super::WidgetHostNative;
 use op_editor_ui::widgets::host_panel_bridge::PropertyDispatchHostExt;
-use op_editor_ui::widgets::property_panel_dispatch as dispatch;
+use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+use op_editor_ui::widgets::property_panel_dispatch::CodegenFollowUp;
 use op_editor_ui::widgets::PropertyPanelAction;
 
 impl WidgetHostNative {
@@ -26,12 +27,8 @@ impl WidgetHostNative {
         &mut self,
         action: op_editor_ui::widgets::property_panel_action::CodegenAction,
     ) {
-        use dispatch::CodegenFollowUp;
-        match dispatch::apply_codegen_action(&mut self.editor_state, &action, self.now_ms) {
-            CodegenFollowUp::None => {}
-            CodegenFollowUp::FrameworkChanged => {
-                self.code_selection_drag = None;
-            }
+        match self.apply_codegen_action_shared(&action) {
+            CodegenFollowUp::None | CodegenFollowUp::FrameworkChanged => {}
             CodegenFollowUp::Copy(code) => {
                 // Push the generated code onto the system clipboard via
                 // the same queue the MCP-config copy uses; the desktop

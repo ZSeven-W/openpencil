@@ -77,28 +77,6 @@ impl WidgetHost {
         self.try_scroll_design_md_panel_shared(x, y, delta_y, viewport_width, viewport_height)
     }
 
-    pub(in crate::widget_host) fn try_scroll_icon_picker(
-        &mut self,
-        x: f32,
-        y: f32,
-        delta_y: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        self.try_scroll_icon_picker_shared(x, y, delta_y, viewport_width, viewport_height)
-    }
-
-    pub(in crate::widget_host) fn try_scroll_scene_template_center(
-        &mut self,
-        x: f32,
-        y: f32,
-        delta_y: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        self.try_scroll_scene_template_center_shared(x, y, delta_y, viewport_width, viewport_height)
-    }
-
     pub(in crate::widget_host) fn try_scroll_prompt_center(
         &mut self,
         x: f32,

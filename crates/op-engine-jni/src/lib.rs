@@ -5,6 +5,7 @@
 //! marshalling rule; the JNI bindings, callback trampolines, and
 //! window ownership are Android-only modules.
 
+pub mod a11y_diff;
 pub mod engine_thread;
 pub mod ffi_bytes;
 pub mod ime_a11y_bridge;
@@ -140,6 +141,7 @@ mod binding_contract_tests {
     fn every_native_export_uses_the_canonical_android_package() {
         for source in [
             include_str!("bindings.rs"),
+            include_str!("bindings_a11y.rs"),
             include_str!("bindings_chat_attachment.rs"),
             include_str!("bindings_editor.rs"),
             include_str!("bindings_media.rs"),

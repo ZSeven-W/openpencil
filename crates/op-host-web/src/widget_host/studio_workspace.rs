@@ -101,25 +101,20 @@ impl WidgetHost {
             }
             WorkspaceActionFollowup::Professional => self.enter_professional_canvas(),
             WorkspaceActionFollowup::Play => self.toggle_workspace_play(viewport_w, viewport_h),
+            WorkspaceActionFollowup::UseVariant(index) => {
+                self.use_workspace_variant(index, viewport_w, viewport_h);
+            }
+            WorkspaceActionFollowup::FocusQuality { topic, item } => {
+                self.focus_quality_item(topic, item, viewport_w, viewport_h);
+            }
+            WorkspaceActionFollowup::DraftAction => self.run_workspace_draft_action(),
             WorkspaceActionFollowup::Retry => {
-                if self
-                    .editor_state
-                    .editor_ui
-                    .workspace
-                    .draft_template
-                    .is_some()
-                {
+                use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+                if self.workspace_has_draft_template_shared() {
                     self.queue_draft_refine();
                 } else {
                     self.retry_workspace_brief();
                 }
-            }
-            WorkspaceActionFollowup::DraftAction => self.run_workspace_draft_action(),
-            WorkspaceActionFollowup::FocusQuality { topic, item } => {
-                self.focus_quality_item(topic, item, viewport_w, viewport_h);
-            }
-            WorkspaceActionFollowup::UseVariant(index) => {
-                self.use_workspace_variant(index, viewport_w, viewport_h);
             }
         }
     }

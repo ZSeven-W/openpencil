@@ -128,13 +128,8 @@ impl WidgetHostNative {
                 let _ = self.toggle_preview_with_cached_viewport();
             }
             WorkspaceActionFollowup::Retry => {
-                if self
-                    .editor_state
-                    .editor_ui
-                    .workspace
-                    .draft_template
-                    .is_some()
-                {
+                use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+                if self.workspace_has_draft_template_shared() {
                     self.queue_draft_refine();
                 } else {
                     self.retry_workspace_brief();
@@ -399,42 +394,11 @@ impl WidgetHostNative {
         viewport_h: f32,
         generating: bool,
     ) -> bool {
-        let workspace = &self.editor_state.editor_ui.workspace;
-        if !workspace.active || !workspace.visible {
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        let Some(probe) = self.probe_workspace_generation_pump_shared(generating) else {
             return false;
-        }
-        let boards = active_page_boards(&self.editor_state);
-        let count = boards.len();
-        let selected = workspace.selected.min(count.saturating_sub(1));
-        // Refit on every new board WHATEVER the view mode is. Gating this
-        // on AllBoards meant the families that open in another view —
-        // 演示文稿 on Single, 网页 / 信息图 on LongPage — never refit at
-        // all during a run, so their boards landed under the stale camera
-        // the blank starter left behind and spilled off the canvas
-        // (measured 2026-09-13: five 1920×1080 slides drawn at the 1200×800
-        // starter's zoom, clipped on the right, nothing centred).
-        // Refit whenever the CONTENT MOVES, not merely when a board is
-        // added: the orchestrator re-flows boards it already created into
-        // rows and resizes them, so the count can sit at 5 while the
-        // bounds change twice. Comparing bounds also settles by itself —
-        // once the deck stops moving the camera stops, so a manual pan
-        // later in the run is left alone.
-        // Only a live run touches the scene here: the bounds probe must
-        // not make every idle workspace frame rebuild the layout.
-        if generating {
-            self.refresh_layout_scene();
-        }
-        let (bounds, bounds_moved) =
-            op_editor_ui::widgets::host_input_flow::check_workspace_bounds_moved(
-                &self.editor_state,
-                &self.layout_scene,
-                generating,
-            );
-        let refit_due = generating && count > 0 && bounds_moved;
-        if !refit_due && selected == self.editor_state.editor_ui.workspace.selected {
-            return false;
-        }
-        self.editor_state.editor_ui.workspace.selected = selected;
+        };
+        let (count, bounds, refit_due) = (probe.count, probe.bounds, probe.refit_due);
         if refit_due && self.editor_state.editor_ui.works_reader_visible() {
             self.pump_reader_generation(count, bounds, viewport_w, viewport_h);
             return true;

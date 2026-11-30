@@ -72,17 +72,16 @@ impl WidgetHost {
         let Some(drag) = self.handle_drag else {
             return false;
         };
-        op_editor_ui::widgets::host_input_flow::apply_selection_handle_resize_move(
-            &mut self.editor_state,
-            drag.handle,
-            drag.start_screen_x,
-            drag.start_screen_y,
-            drag.start_bounds,
-            drag.start_authored_x,
-            drag.start_authored_y,
-            x,
-            y,
-        );
+        use op_editor_ui::widgets::host_residual_bridge::{HandleResizeParams, HostResidualExt};
+        let params = HandleResizeParams {
+            start_authored_y: drag.start_authored_y,
+            start_authored_x: drag.start_authored_x,
+            start_bounds: drag.start_bounds,
+            start_screen_y: drag.start_screen_y,
+            start_screen_x: drag.start_screen_x,
+            handle: drag.handle,
+        };
+        self.apply_selection_handle_resize_shared(params, x, y);
         self.mark_dirty();
         true
     }

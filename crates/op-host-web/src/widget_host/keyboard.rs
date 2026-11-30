@@ -139,15 +139,8 @@ impl WidgetHost {
             }
             return true;
         }
-        if self.editor_state.editor_ui.collab_join_input_active() {
-            let changed = op_editor_ui::widgets::collab_ui::join_address_backspace(
-                &mut self.editor_state.editor_ui,
-                self.now_ms,
-            )
-            .unwrap_or(false);
-            if changed {
-                self.mark_dirty();
-            }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if self.apply_collab_join_backspace_shared() {
             return true;
         }
         // The comment popover paints above every panel input (top-most
@@ -239,14 +232,8 @@ impl WidgetHost {
         if self.editor_state.editor_ui.prompt_center.open {
             return true;
         }
-        if self.editor_state.editor_ui.collab_join_input_active() {
-            let queued = op_editor_ui::widgets::collab_ui::join_address_submit(
-                &mut self.editor_state.editor_ui,
-            )
-            .unwrap_or(false);
-            if queued {
-                self.mark_dirty();
-            }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if self.apply_collab_join_submit_shared() {
             return true;
         }
         // The image popover is painted above every editor input. Submit or
@@ -333,27 +320,8 @@ impl WidgetHost {
             }
             return true;
         }
-        if let Some(changed) =
-            op_editor_core::comment_ui::comment_delete_forward(&mut self.editor_state, self.now_ms)
-        {
-            if changed {
-                self.mark_dirty();
-            }
-            return true;
-        }
-        if self.apply_image_panel_delete() {
-            return true;
-        }
-        if let Some(dirty) =
-            op_editor_ui::widgets::host_keyboard_flow::apply_common_delete_forward_overlays(
-                &mut self.editor_state,
-                self.now_ms,
-                |_| false,
-            )
-        {
-            if dirty {
-                self.mark_dirty();
-            }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if self.apply_delete_forward_overlays_shared() {
             return true;
         }
         // Settings-modal input owns Delete while focused (forward

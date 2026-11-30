@@ -68,22 +68,16 @@ impl WidgetHost {
 
         let toolbar_rect = self.toolbar_rect(viewport_w);
         {
-            use op_editor_ui::widgets::floating_panel_hover_flow::{
-                press_toolbar, ToolbarPressOutcome,
-            };
-            if let Some(outcome) =
-                press_toolbar(&mut self.editor_state, toolbar_rect, Point2D::new(x, y))
-            {
+            use op_editor_ui::widgets::floating_panel_hover_flow::ToolbarPressOutcome;
+            use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+            if let Some(outcome) = self.press_toolbar_shared(toolbar_rect, x, y) {
                 return match outcome {
+                    ToolbarPressOutcome::Action(action) => self.dispatch_toolbar_action(action),
                     ToolbarPressOutcome::SetTool(tool) => {
                         self.apply_set_tool(tool);
                         true
                     }
-                    ToolbarPressOutcome::Action(action) => self.dispatch_toolbar_action(action),
-                    ToolbarPressOutcome::ShapePickerToggled => {
-                        self.mark_dirty();
-                        true
-                    }
+                    ToolbarPressOutcome::ShapePickerToggled => true,
                 };
             }
         }

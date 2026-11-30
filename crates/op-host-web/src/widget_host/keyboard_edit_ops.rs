@@ -122,25 +122,11 @@ impl WidgetHost {
     /// Cmd/Ctrl+D — duplicate the selected node as a sibling
     /// offset by ~10 doc px. Selection follows the clone.
     pub fn apply_duplicate(&mut self) -> bool {
-        use op_editor_ui::widgets::keyboard_shortcut_flow as ks;
         if self.input_active() {
             return false;
         }
-        match ks::duplicate_selection_for_host(
-            &mut self.editor_state,
-            self.collab_id_allocator.as_mut(),
-            &mut self.next_node_id,
-        ) {
-            ks::AllocatorEditOutcome::Changed => {
-                self.mark_dirty();
-                true
-            }
-            ks::AllocatorEditOutcome::Unchanged => false,
-            ks::AllocatorEditOutcome::CollabIdError(error) => {
-                self.show_collab_id_error(error);
-                true
-            }
-        }
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.apply_duplicate_shared()
     }
 
     /// Left / Right arrow during an inline rename — moves the rename
@@ -399,44 +385,8 @@ impl WidgetHost {
         if self.input_active() {
             return false;
         }
-        // Same shape as `apply_duplicate`: no allocator twin for the
-        // shared helper, so the collaboration path calls the allocator
-        // mutator and pushes history itself.
-        let result = if let Some(allocator) = self.collab_id_allocator.as_mut() {
-            if self.editor_state.clipboard.is_empty() {
-                Ok(Vec::new())
-            } else {
-                let snapshot = self.editor_state.snapshot_for_history();
-                let result = self
-                    .editor_state
-                    .paste_clipboard_with_allocator(allocator, 10.0);
-                if result.as_ref().is_ok_and(|ids| !ids.is_empty()) {
-                    self.editor_state.history_push_past(snapshot);
-                }
-                result
-            }
-        } else {
-            let pasted = shared::paste_clipboard_at_default_offset(
-                &mut self.editor_state,
-                &mut self.next_node_id,
-            );
-            Ok(if pasted {
-                vec![self.editor_state.selection.anchor.clone()]
-            } else {
-                Vec::new()
-            })
-        };
-        let pasted = match result {
-            Ok(ids) => !ids.is_empty(),
-            Err(error) => {
-                self.show_collab_id_error(error);
-                return true;
-            }
-        };
-        if pasted {
-            self.mark_dirty();
-        }
-        pasted
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.apply_paste_shared()
     }
 
     pub fn apply_undo(&mut self) -> bool {

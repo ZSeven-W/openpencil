@@ -234,17 +234,9 @@ impl WidgetHostNative {
                 }
             }
             self.last_hover_probe = Some((x, y));
-            let (cx0, cy0, cw, ch) = self.canvas_region(self.last_viewport_w, self.last_viewport_h);
-            let canvas_rect = Rect {
-                origin: Point2D::new(cx0, cy0),
-                size: Point2D::new(cw, ch),
-            };
-            hover_flow::canvas_hover_target(
-                &self.editor_state,
-                &self.layout_scene,
-                canvas_rect,
-                Point2D::new(x, y),
-            )
+            use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+            let region = self.canvas_region(self.last_viewport_w, self.last_viewport_h);
+            self.canvas_hover_target_at_shared(x, y, region)
         } else {
             self.last_hover_probe = None;
             None

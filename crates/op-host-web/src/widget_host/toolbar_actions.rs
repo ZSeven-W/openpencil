@@ -2,20 +2,15 @@
 //! delegate to the shared `EditorUiState` transitions.
 
 use super::WidgetHost;
+use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+use op_editor_ui::widgets::ToolbarAction;
 
 impl WidgetHost {
     pub(in crate::widget_host) fn dispatch_toolbar_action(
         &mut self,
-        action: op_editor_ui::widgets::ToolbarAction,
+        action: ToolbarAction,
     ) -> bool {
-        use op_editor_ui::widgets::ToolbarAction;
-        if let Some(handled) =
-            op_editor_ui::widgets::host_scene_home_flow::apply_toolbar_panel_toggle(
-                &mut self.editor_state,
-                action,
-            )
-        {
-            self.mark_dirty();
+        if let Some(handled) = self.apply_toolbar_toggle_shared(action) {
             return handled;
         }
         match action {

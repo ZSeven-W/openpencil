@@ -204,6 +204,110 @@ pub fn base_animation_deadline_ms(
     next
 }
 
+/// Shared canvas node-drag gesture state used by both `op-host-native` and
+/// `op-host-web`.
+#[derive(Debug, Clone, Copy)]
+pub struct HostNodeDragState {
+    pub last_screen_x: f32,
+    pub last_screen_y: f32,
+    pub press_screen_x: f32,
+    pub press_screen_y: f32,
+    pub moved: bool,
+    pub total_dx: f64,
+    pub total_dy: f64,
+    pub overlay_bounds: Option<Rect>,
+}
+
+impl HostNodeDragState {
+    /// Construct a fresh drag gesture anchored at screen coordinate `(x, y)`.
+    pub fn at(x: f32, y: f32) -> Self {
+        Self {
+            last_screen_x: x,
+            last_screen_y: y,
+            press_screen_x: x,
+            press_screen_y: y,
+            moved: false,
+            total_dx: 0.0,
+            total_dy: 0.0,
+            overlay_bounds: None,
+        }
+    }
+
+    /// Construct a minimal commit stub carrying only drop-release displacement.
+    pub fn commit_stub(moved: bool, total_dx: f64, total_dy: f64) -> Self {
+        Self {
+            last_screen_x: 0.0,
+            last_screen_y: 0.0,
+            press_screen_x: 0.0,
+            press_screen_y: 0.0,
+            moved,
+            total_dx,
+            total_dy,
+            overlay_bounds: None,
+        }
+    }
+}
+
+/// Outcome of stepping a canvas node-drag slot through the shared threshold/activation path.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NodeDragSlotStep {
+    BelowThreshold,
+    Cancelled,
+    Ready { zoom: f32 },
+}
+
+/// Compact parameter pack for selection-handle resize moves.
+#[derive(Debug, Clone, Copy)]
+pub struct HandleResizeParams {
+    pub handle: crate::widgets::SelectionHandle,
+    pub start_screen_x: f32,
+    pub start_screen_y: f32,
+    pub start_bounds: Rect,
+    pub start_authored_x: Option<f64>,
+    pub start_authored_y: Option<f64>,
+}
+
+/// Compact parameter pack for [`device_frame_content_clip_params`].
+#[derive(Debug, Clone, Copy)]
+pub struct DeviceFrameClipParams {
+    pub frame: Rect,
+    pub content_origin: crate::Point2D,
+    pub fit: f32,
+    pub scroll_y: f32,
+    pub top_strip_h: f32,
+    pub bottom_strip_h: f32,
+}
+
+/// Compute `(content_clip, content_origin)` for a device-framed preview from a
+/// single parameter pack.
+pub fn device_frame_content_clip_params(params: DeviceFrameClipParams) -> (Rect, crate::Point2D) {
+    crate::widgets::host_input_flow::device_frame_content_clip_and_origin(
+        params.frame,
+        params.content_origin,
+        params.fit,
+        params.scroll_y,
+        params.top_strip_h,
+        params.bottom_strip_h,
+    )
+}
+
+/// Probe result for workspace live-generation pump ticks.
+#[derive(Debug, Clone, Copy)]
+pub struct WorkspacePumpProbe {
+    pub count: usize,
+    pub selected: usize,
+    pub bounds: Option<(f32, f32, f32, f32)>,
+    pub refit_due: bool,
+}
+
+/// Zero-sized origin rect helper shared by preview device-frame initialization.
+pub const fn zero_rect() -> Rect {
+    Rect {
+        origin: crate::Point2D { x: 0.0, y: 0.0 },
+        size: crate::Point2D { x: 0.0, y: 0.0 },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::fold_preview_deadline;

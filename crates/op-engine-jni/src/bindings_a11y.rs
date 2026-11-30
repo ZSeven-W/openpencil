@@ -285,12 +285,26 @@ pub extern "system" fn Java_tech_zseven_openpencil_OpNative_nativeA11yTreeSnapsh
 ) -> jstring {
     let snap = with_engine(engine, |e| unsafe { a11y_tree_snapshot_json_on_engine(e) });
     match snap {
-        Some((op_engine_ffi::OpStatus::Ok, json)) => env
-            .new_string(&json)
-            .map(|js| js.into_raw())
-            .unwrap_or(std::ptr::null_mut()),
+        Some((op_engine_ffi::OpStatus::Ok, json)) => {
+            let _ = crate::a11y_diff::sync_a11y_snapshot_and_diff(engine, &json);
+            env.new_string(&json)
+                .map(|js| js.into_raw())
+                .unwrap_or(std::ptr::null_mut())
+        }
         _ => std::ptr::null_mut(),
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_tech_zseven_openpencil_OpNative_nativeA11yDrainEvents<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    engine: jlong,
+) -> jstring {
+    let json = crate::a11y_diff::drain_a11y_events_json(engine);
+    env.new_string(&json)
+        .map(|js| js.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }
 
 #[no_mangle]

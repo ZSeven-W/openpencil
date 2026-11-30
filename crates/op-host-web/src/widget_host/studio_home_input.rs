@@ -12,7 +12,7 @@
 
 use super::WidgetHost;
 use op_editor_ui::widgets::ai_chat_model_picker::{
-    max_picker_scroll, model_picker_hit, paint_model_picker, search_clear_hit, SelectHit,
+    max_picker_scroll, model_picker_hit, paint_model_picker, SelectHit,
 };
 use op_editor_ui::widgets::home_surface::{
     home_model_picker_rects, max_scroll_for_mode, model_chip_label, model_chip_width,
@@ -401,52 +401,9 @@ impl WidgetHost {
         viewport_width: f32,
         viewport_height: f32,
     ) {
-        let point = Point2D::new(x, y);
-        let Some(card) = self.home_model_picker_geometry(viewport_width, viewport_height) else {
-            self.editor_state.editor_ui.close_chat_model_picker();
-            self.mark_dirty();
-            return;
-        };
-        let search = self
-            .editor_state
-            .editor_ui
-            .chat_model_picker_input
-            .text()
-            .to_string();
-        if search_clear_hit(card, point, &search) {
-            self.editor_state
-                .editor_ui
-                .chat_model_picker_input
-                .set_text("");
-        } else if op_editor_ui::widgets::ai_chat_model_picker::footer_action_hit(card, point) {
-            let ui = &mut self.editor_state.editor_ui;
-            ui.close_chat_model_picker();
-            ui.agent_settings_open = true;
-            ui.agent_settings.tab = op_editor_core::AgentSettingsTab::Agents;
-        } else {
-            let hit = model_picker_hit(
-                &self.editor_state.editor_ui.chat_model_picker,
-                card,
-                point,
-                &self.editor_state.chat.available_models,
-                &search,
-            );
-            match hit {
-                SelectHit::Row(index) => {
-                    self.editor_state.select_chat_model(index);
-                }
-                SelectHit::Inside => {
-                    self.editor_state
-                        .editor_ui
-                        .chat_model_picker_input
-                        .touch(self.now_ms);
-                }
-                SelectHit::Outside => {
-                    self.editor_state.editor_ui.close_chat_model_picker();
-                }
-            }
-        }
-        self.mark_dirty();
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        let card = self.home_model_picker_geometry(viewport_width, viewport_height);
+        self.apply_home_model_picker_press_shared(card, Point2D::new(x, y));
     }
 
     /// Paint the Home takeover plus the overlays it opens, above it.

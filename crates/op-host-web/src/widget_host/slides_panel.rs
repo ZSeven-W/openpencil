@@ -172,14 +172,8 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) {
-        self.refresh_layout_scene();
-        op_editor_ui::widgets::host_overlay_geometry::zoom_to_fit_node(
-            &mut self.editor_state,
-            &self.layout_scene,
-            board_id,
-            viewport_w,
-            viewport_h,
-        );
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        self.frame_slide_board_shared(board_id, viewport_w, viewport_h);
     }
 
     pub(in crate::widget_host) fn slides_panel_scroll(

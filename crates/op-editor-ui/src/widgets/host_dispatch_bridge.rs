@@ -501,6 +501,13 @@ impl<T: VariablesHostSurface + ?Sized> VariablesHostExt for T {}
 // 3. Image-panel popover dispatch + input-selection drag host bridge
 // =========================================================================
 
+/// Split mutable borrow returned by [`ImagePanelHostSurface::img_split_state_drag_geom`].
+pub type ImageSplitState<'a> = (
+    &'a mut EditorState,
+    &'a mut Option<ImageInputSelectionDrag>,
+    Option<&'a ImagePopoverInputGeometry>,
+);
+
 pub trait ImagePanelHostSurface: EditorHostSurface {
     fn img_shift_held(&self) -> bool;
     fn img_last_viewport(&self) -> (f32, f32);
@@ -508,13 +515,7 @@ pub trait ImagePanelHostSurface: EditorHostSurface {
     fn img_input_geometry(&self) -> Option<&ImagePopoverInputGeometry>;
     fn img_input_drag(&self) -> Option<ImageInputSelectionDrag>;
     fn img_input_drag_set(&mut self, drag: Option<ImageInputSelectionDrag>);
-    fn img_split_state_drag_geom(
-        &mut self,
-    ) -> (
-        &mut EditorState,
-        &mut Option<ImageInputSelectionDrag>,
-        Option<&ImagePopoverInputGeometry>,
-    );
+    fn img_split_state_drag_geom(&mut self) -> ImageSplitState<'_>;
     fn img_blur_text_inputs(&mut self);
     fn img_commit_tile_scale_focus(&mut self);
     fn img_apply_property_action(&mut self, action: PropertyPanelAction);

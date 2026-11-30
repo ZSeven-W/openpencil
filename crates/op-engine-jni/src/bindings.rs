@@ -269,6 +269,7 @@ pub extern "system" fn Java_tech_zseven_openpencil_OpNative_nativeDestroy<'local
 }
 
 fn destroy_impl(engine: jlong) {
+    crate::a11y_diff::clear_a11y_adapter(engine);
     let Some(record) = registry().take(engine) else {
         return; // unknown or already destroyed
     };
