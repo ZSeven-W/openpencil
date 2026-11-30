@@ -64,6 +64,7 @@
         markSmoke('ok');
         log('ok', 'Pure-Rust wgpu WebShell mounted; the editor canvas should be visible.');
       } catch (e) {
+        console.error('op-smoke:detail', e && e.message ? e.message : String(e));
         markSmoke('error');
         const isLinkError =
           e instanceof WebAssembly.LinkError ||

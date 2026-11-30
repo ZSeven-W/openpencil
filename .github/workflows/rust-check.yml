@@ -137,9 +137,16 @@ jobs:
       # EGL, so STEP1A_REQUIRE_GPU is left unset: the op-host-native GPU
       # smoke (memory_loop) self-uses the raster fallback instead of
       # hard-failing on EGL init. Real-GPU coverage runs on dev machines.
-      - name: Test workspace (non-Windows, parallel)
-        if: runner.os != 'Windows'
+      - name: Test workspace (macOS, parallel)
+        if: runner.os == 'macOS'
         run: cargo test --workspace
+      # Linux uses headless Mesa Lavapipe (CPU Vulkan); run op-host-native
+      # serially so software Vulkan LLVMpipe JIT never races across test threads.
+      - name: Test workspace (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --workspace --exclude op-host-native
+          cargo test -p op-host-native -- --test-threads=1
       # Windows: run tests via cargo-nextest with per-process isolation and
       # serial execution so platform font/graphics resources never collide
       # across concurrent threads on headless Windows runners.
@@ -168,7 +175,7 @@ jobs:
       # editor-mode integration tests. One Linux leg holds the contract.
       - name: Run native widget-host tests (non-default desktop-host feature)
         if: runner.os == 'Linux'
-        run: cargo test -p op-host-native --features desktop-host
+        run: cargo test -p op-host-native --features desktop-host -- --test-threads=1
       - name: Run engine-ffi editor-mode tests (non-default editor feature)
         if: runner.os == 'Linux'
         run: cargo test -p op-engine-ffi --features editor

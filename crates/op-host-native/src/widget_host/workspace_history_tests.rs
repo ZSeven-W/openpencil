@@ -85,6 +85,7 @@ fn capture(host: &mut WidgetHostNative, w: f32, h: f32, name: &str) {
     let Some(folder) = std::env::var_os("OPENPENCIL_HISTORY_QA_DIR") else {
         return;
     };
+    let _wgpu = crate::wgpu_headless_test_support::acquire();
     let mut renderer = crate::WgpuDesktopRenderer::new_headless(w as u32, h as u32, 1.0)
         .expect("headless wgpu renderer");
     let rgba = renderer.paint_host_to_rgba8(host).expect("wgpu frame");

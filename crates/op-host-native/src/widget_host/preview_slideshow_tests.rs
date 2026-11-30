@@ -496,6 +496,7 @@ fn a_press_over_the_hidden_layer_rail_advances_the_deck() {
 /// band shows the slide while presenting, and the panel again after exit.
 #[test]
 fn the_rails_are_not_painted_while_presenting() {
+    let _wgpu = crate::wgpu_headless_test_support::acquire();
     let _guard = test_lock();
     const W: u32 = 800;
     const H: u32 = 600;
@@ -538,6 +539,7 @@ fn touch_account_and_collaboration_overlays_are_neither_painted_nor_hit_while_pr
     use op_editor_ui::widgets::login_modal::LoginModal;
     use op_editor_ui::widgets::CollabPanel;
 
+    let _wgpu = crate::wgpu_headless_test_support::acquire();
     let _guard = test_lock();
     let mut host = presenting_host();
     host.editor_state.editor_ui.touch = true;

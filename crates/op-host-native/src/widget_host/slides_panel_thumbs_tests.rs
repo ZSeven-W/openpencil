@@ -40,6 +40,7 @@ fn board_ids() -> Vec<String> {
 
 /// Run `f` with a `PainterSceneAdapter` (`RenderBackend`) matching the host's paint pass.
 fn with_frame<R>(f: impl FnOnce(&mut dyn RenderBackend) -> R) -> R {
+    let _wgpu = crate::wgpu_headless_test_support::acquire();
     let mut frame = jian_render::PainterSceneAdapter::new(240, 700, 1.0);
     f(&mut frame)
 }

@@ -81,6 +81,22 @@ pub use wgpu_renderer::{sample_rgba8_pixel, WgpuDesktopRenderer, WgpuDesktopSurf
 pub use renderer_seam::{DesktopRenderer, DesktopSurface};
 
 #[cfg(test)]
+pub(crate) mod wgpu_headless_test_support {
+    use std::sync::{LazyLock, Mutex, MutexGuard};
+
+    static WGPU_HEADLESS_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+
+    /// Serialize headless `wgpu` device creation, pipeline compilation, and
+    /// teardown across unit-test threads so software Vulkan drivers
+    /// (Mesa Lavapipe / LLVMpipe) never race across concurrent `VkDevice`s.
+    pub(crate) fn acquire() -> MutexGuard<'static, ()> {
+        WGPU_HEADLESS_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
 pub(crate) mod font_registry_test_support {
     use std::sync::{LazyLock, Mutex, MutexGuard};
 

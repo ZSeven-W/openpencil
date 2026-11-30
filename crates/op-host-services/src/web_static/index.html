@@ -55,6 +55,7 @@
         console.log(`op-smoke:${state}`);
       };
       const showError = (msg) => {
+        console.error('op-smoke:detail', msg);
         markSmoke('error');
         errorPane.textContent = msg;
         errorPane.style.display = 'block';

@@ -17,6 +17,7 @@ const H: f32 = 844.0;
 
 #[test]
 fn overlapping_boards_paint_the_selected_page_without_repositioning_the_document() {
+    let _wgpu = crate::wgpu_headless_test_support::acquire();
     let doc=serde_json::from_value(serde_json::json!({"version":"1.0.0","children":[
         {"type":"frame","id":"red","width":1080,"height":1440,"fill":[{"type":"solid","color":"#FF0000"}],"children":[]},
         {"type":"frame","id":"green","width":1080,"height":1440,"fill":[{"type":"solid","color":"#00FF00"}],"children":[]},
@@ -48,6 +49,7 @@ fn overlapping_boards_paint_the_selected_page_without_repositioning_the_document
             index + 1
         );
     }
+    let _ = renderer.teardown();
     assert_eq!(
         serde_json::to_value(&host.editor_state().doc).unwrap(),
         original
@@ -129,6 +131,7 @@ fn detail_button_uses_the_same_fit_on_phone_and_both_tablet_orientations() {
 #[test]
 #[ignore = "requires a retained tutorial and an output directory"]
 fn render_retained_tutorial_in_real_phone_reader_fit_and_detail_views() {
+    let _wgpu = crate::wgpu_headless_test_support::acquire();
     let input = std::path::PathBuf::from(std::env::var("OPENPENCIL_QA_READER_DOCUMENT").unwrap());
     let output = std::path::PathBuf::from(std::env::var("OPENPENCIL_QA_READER_OUTPUT").unwrap());
     std::fs::create_dir_all(&output).unwrap();

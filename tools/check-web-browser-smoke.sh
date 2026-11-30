@@ -89,6 +89,19 @@ chrome_dump() {
   local profile="$TMP_DIR/chrome-$(basename "$out" .html)"
   local timeout="${OPENPENCIL_BROWSER_SMOKE_TIMEOUT_SECS:-45}"
   mkdir -p "$profile"
+  local -a chrome_mode_flags=(--remote-debugging-port=0)
+  if [ "${OPENPENCIL_BROWSER_SMOKE_USE_DUMP_DOM:-0}" = "1" ]; then
+    chrome_mode_flags=(
+      --virtual-time-budget="${OPENPENCIL_BROWSER_SMOKE_VIRTUAL_TIME_MS:-30000}"
+      --dump-dom
+    )
+  fi
+  # Default to real-wall-clock headless execution (`--remote-debugging-port=0`)
+  # rather than `--dump-dom --virtual-time-budget`: during async non-network GPU
+  # IPCs like `navigator.gpu.requestAdapter()`, Chrome's virtual clock sees zero
+  # pending HTTP fetches and fast-forwards the entire budget in <1s, exiting
+  # mid-mount before WebGL2 fallback completes. The page mirrors its readiness
+  # marker (`op-smoke:ok` / `op-smoke:error`) to stderr incrementally.
   "$CHROME_BIN" \
     --headless=new \
     --no-sandbox \
@@ -107,20 +120,23 @@ chrome_dump() {
     --window-size=1280,800 \
     --user-data-dir="$profile" \
     --enable-logging=stderr \
-    --virtual-time-budget="${OPENPENCIL_BROWSER_SMOKE_VIRTUAL_TIME_MS:-30000}" \
-    --dump-dom "$url" >"$out" 2>"$out.stderr" &
+    "${chrome_mode_flags[@]}" \
+    "$url" >"$out" 2>"$out.stderr" &
   local chrome_pid=$!
   for _ in $(seq 1 "$timeout"); do
-    # The editor holds a live SSE stream, which pauses headless Chrome's
-    # virtual clock and keeps --dump-dom from ever flushing. The console
-    # mirror on stderr arrives incrementally, so it is the readiness
-    # signal; a successful mount synthesizes the DOM line the assertions
-    # expect.
     if grep -Fq 'op-smoke:ok' "$out.stderr" 2>/dev/null; then
       printf '<html data-op-smoke="ok"><!-- synthesized from console marker --></html>\n' >"$out"
       kill -9 "$chrome_pid" >/dev/null 2>&1 || true
       wait "$chrome_pid" >/dev/null 2>&1 || true
       return 0
+    fi
+    if grep -Fq 'op-smoke:error' "$out.stderr" 2>/dev/null; then
+      kill -9 "$chrome_pid" >/dev/null 2>&1 || true
+      wait "$chrome_pid" >/dev/null 2>&1 || true
+      printf 'FAIL: page reported op-smoke:error for %s\n' "$url" >&2
+      printf -- '--- %s.stderr (tail) ---\n' "$out" >&2
+      tail -n 60 "$out.stderr" >&2
+      return 1
     fi
     if grep -Fq 'data-op-smoke="ok"' "$out" 2>/dev/null; then
       kill -9 "$chrome_pid" >/dev/null 2>&1 || true
@@ -143,6 +159,8 @@ chrome_dump() {
   kill -9 "$chrome_pid" >/dev/null 2>&1 || true
   wait "$chrome_pid" >/dev/null 2>&1 || true
   printf 'headless Chrome timed out for %s after %ss\n' "$url" "$timeout" >&2
+  printf -- '--- %s.stderr (tail) ---\n' "$out" >&2
+  tail -n 60 "$out.stderr" >&2
   return 124
 }
 

@@ -142,8 +142,11 @@ jobs:
       - name: Test (host, Linux)
         if: matrix.cross == false && runner.os == 'Linux'
         # Pure-Rust wgpu headless tests use mesa-vulkan-drivers (lavapipe)
-        # installed above on GPU-less Linux runners.
-        run: cargo test --workspace --target ${{ matrix.target }}
+        # installed above on GPU-less Linux runners. Run op-host-native
+        # serially so Lavapipe LLVMpipe JIT never races across test threads.
+        run: |
+          cargo test --workspace --exclude op-host-native --target ${{ matrix.target }}
+          cargo test -p op-host-native --target ${{ matrix.target }} -- --test-threads=1
       - name: Test (host, macOS — parallel)
         if: matrix.cross == false && matrix.check_only != true && runner.os == 'macOS'
         run: cargo test --workspace --target ${{ matrix.target }}

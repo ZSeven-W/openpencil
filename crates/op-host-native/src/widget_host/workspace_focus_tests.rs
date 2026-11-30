@@ -34,6 +34,7 @@ fn action(host: &mut WidgetHostNative, hit: WorkspaceHit) {
 
 #[test]
 fn native_single_page_pager_and_pan_cache_keep_neighbors_hidden() {
+    let _wgpu = crate::wgpu_headless_test_support::acquire();
     let _guard = crate::agent_indicator_test_support::read();
     let doc = jian_ops_schema::load_str(r##"{"version":"1.0.0","children":[
         {"type":"frame","id":"a","name":"First","width":375,"height":500,"fill":[{"type":"solid","color":"#ff0000"}],"children":[]},
@@ -81,5 +82,6 @@ fn native_single_page_pager_and_pan_cache_keep_neighbors_hidden() {
     action(&mut host, WorkspaceHit::View(WorkspaceView::AllBoards));
     let (red, blue) = frame_colors(&mut host, &mut renderer);
     assert!(red > 10_000 && blue > 10_000);
+    let _ = renderer.teardown();
     assert_eq!(host.editor_state().doc, original);
 }

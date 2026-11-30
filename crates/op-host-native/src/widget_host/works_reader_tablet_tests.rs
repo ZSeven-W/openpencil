@@ -85,6 +85,7 @@ fn tap(host: &mut WidgetHostNative, point: Point2D, (w, h): (f32, f32)) {
 }
 
 fn paint_once(host: &mut WidgetHostNative, (w, h): (f32, f32)) {
+    let _wgpu = crate::wgpu_headless_test_support::acquire();
     let mut frame = jian_render::PainterSceneAdapter::new(w as u32, h as u32, 1.0);
     host.paint(&mut frame, w, h);
 }

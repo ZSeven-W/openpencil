@@ -9,6 +9,7 @@ use op_editor_ui::widgets::WorkspaceSurface;
 use std::path::Path;
 
 fn capture(host: &mut WidgetHostNative, folder: &Path, name: &str) {
+    let _wgpu = crate::wgpu_headless_test_support::acquire();
     host.set_now_ms(2_000);
     let mut renderer = crate::WgpuDesktopRenderer::new_headless(W as u32, H as u32, 1.0)
         .expect("headless wgpu renderer");

@@ -8,11 +8,20 @@
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+use std::sync::{Mutex, OnceLock};
 
 use jian_render::{OffscreenConfig, OffscreenRenderer};
 use op_editor_ui::layout_scene::SceneNode;
 use op_editor_ui::widgets::{canvas_viewport_paint, PaintCx};
 use op_editor_ui::{Point2D, Rect, RenderBackend};
+
+#[derive(Default)]
+struct SharedThumbOffscreen {
+    renderer: Option<OffscreenRenderer>,
+    init_failed: bool,
+}
+
+static SHARED_THUMB_OFFSCREEN: OnceLock<Mutex<SharedThumbOffscreen>> = OnceLock::new();
 
 /// Maximum thumbnails rendered per frame so the UI thread stays responsive.
 pub(in crate::widget_host) const RENDERS_PER_FRAME: usize = 2;
@@ -32,8 +41,6 @@ pub(in crate::widget_host) struct SlideThumb {
 #[derive(Default)]
 pub(in crate::widget_host) struct SlideThumbCache {
     entries: HashMap<String, SlideThumb>,
-    offscreen: Option<OffscreenRenderer>,
-    offscreen_failed: bool,
     last_revision: u64,
     revision_changed_ms: u64,
     wake_ms: Option<u64>,
@@ -141,13 +148,18 @@ impl SlideThumbCache {
         if bounds.size.x <= 0.0 || bounds.size.y <= 0.0 || size.x <= 0.0 || size.y <= 0.0 {
             return None;
         }
-        if self.offscreen.is_none() && !self.offscreen_failed {
+        let lock =
+            SHARED_THUMB_OFFSCREEN.get_or_init(|| Mutex::new(SharedThumbOffscreen::default()));
+        let mut shared = lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if shared.renderer.is_none() && !shared.init_failed {
             match OffscreenRenderer::new_headless() {
-                Ok(renderer) => self.offscreen = Some(renderer),
-                Err(_) => self.offscreen_failed = true,
+                Ok(renderer) => shared.renderer = Some(renderer),
+                Err(_) => shared.init_failed = true,
             }
         }
-        let renderer = self.offscreen.as_mut()?;
+        let renderer = shared.renderer.as_mut()?;
         let lw = size.x.ceil().max(1.0) as u32;
         let lh = size.y.ceil().max(1.0) as u32;
         let zoom = (size.x / bounds.size.x).min(size.y / bounds.size.y);
@@ -168,6 +180,7 @@ impl SlideThumbCache {
                 );
             })
             .ok()?;
+        drop(shared);
         crate::encode_rgba8_to_png(&frame.rgba8, frame.width, frame.height)
     }
 }
