@@ -7,47 +7,31 @@ use crate::widgets::property_panel_text_input::paint_text_input_view_value;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, RenderBackend, TextLayout};
 use jian_core::text_input::TextInputState;
-use jian_kit::{paint_element_into, Separator};
-use jian_ui::prelude::*;
 
 use super::layer_panel::LayerItem;
 use super::layer_panel_metrics::{
     glyph_rect_in, layer_action_targets, layer_drag_target, layer_node_icon_x, LayerPanelMetrics,
 };
 
-fn layer_kit_theme(theme: &Theme, touch: bool) -> jian_kit::Theme {
-    let density = if touch {
-        crate::Density::Touch
-    } else {
-        crate::Density::Default
-    };
-    theme.to_jian_kit_theme(density, false)
-}
-
-/// Paint a horizontal section separator through `jian-kit` [`Separator`].
+/// Paint a horizontal section separator hairline directly on the active backend.
 pub(super) fn paint_panel_divider(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect) {
-    let kit = layer_kit_theme(theme, false);
-    let sep = Separator::horizontal("op-layer-section-sep")
-        .length(rect.size.x.max(1.0))
-        .theme(kit);
-    let _ = paint_element_into(cx.backend, rect, &kit, sep);
+    cx.backend.fill_rect(rect, theme.border);
 }
 
-/// Paint a rounded row/pill surface through `jian-kit`'s `paint_element_into` bridge.
+/// Paint a rounded row/pill surface directly on the active backend.
 pub(super) fn paint_row_surface(
     cx: &mut PaintCx<'_>,
-    theme: &Theme,
+    _theme: &Theme,
     rect: Rect,
     radius: f32,
     bg: Color,
     border: Option<(Color, f32)>,
 ) {
-    let kit = layer_kit_theme(theme, false);
-    let mut surface = div().size_full().rounded(radius).bg(bg);
+    cx.backend.fill_round_rect(rect, radius, bg);
     if let Some((border_color, width)) = border {
-        surface = surface.border_width(width).border_color(border_color);
+        cx.backend
+            .stroke_round_rect(rect, radius, border_color, width);
     }
-    let _ = paint_element_into(cx.backend, rect, &kit, surface);
 }
 
 pub(super) const ROW_FONT: f32 = 13.0;
@@ -359,13 +343,7 @@ pub(super) fn paint_rename_input_with_metrics(
         origin: Point2D::new(x - 2.0, row_y + input_h - 1.0),
         size: Point2D::new(input_w + 4.0, 1.0),
     };
-    let kit = layer_kit_theme(theme, metrics.touch);
-    let _ = paint_element_into(
-        cx.backend,
-        underline,
-        &kit,
-        div().size_full().bg(theme.primary),
-    );
+    cx.backend.fill_rect(underline, theme.primary);
 }
 
 pub(super) fn paint_section_header_with_metrics(

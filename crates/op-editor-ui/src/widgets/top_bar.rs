@@ -678,10 +678,9 @@ pub(super) fn glyph_top(center_y: f32, size: f32) -> f32 {
 }
 
 /// Paint a top-bar vertical divider with its left edge at `x`,
-/// centred on `center_y` via [`jian_kit::Separator`] + [`jian_kit::paint_element_into`].
+/// centred on `center_y`.
 pub(super) fn paint_divider(cx: &mut PaintCx<'_>, theme: &Theme, x: f32, center_y: f32) {
-    let mut kt = crate::widgets::button::kit_theme(theme);
-    kt.border = Color {
+    let divider_color = Color {
         a: theme.border.a * 0.6,
         ..theme.border
     };
@@ -689,12 +688,5 @@ pub(super) fn paint_divider(cx: &mut PaintCx<'_>, theme: &Theme, x: f32, center_
         origin: Point2D::new(x, center_y - DIVIDER_H / 2.0),
         size: Point2D::new(DIVIDER_W, DIVIDER_H),
     };
-    let _ = jian_kit::paint_element_into(
-        cx.backend,
-        rect,
-        &kt,
-        jian_kit::Separator::vertical("top-bar-divider")
-            .length(DIVIDER_H)
-            .theme(kt),
-    );
+    cx.backend.fill_rect(rect, divider_color);
 }

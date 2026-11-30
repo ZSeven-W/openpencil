@@ -1,8 +1,7 @@
 //! Shared button chrome and `jian-kit` paint-bridge helpers for `op-editor-ui`.
 
 use crate::{Color, Density, Rect, RenderBackend, Theme};
-use jian_kit::paint_element_into;
-use jian_ui::prelude::*;
+use jian_ui::ElementId;
 use jian_widgets::{Density as LegacyDensity, Tokens};
 
 /// Bridge an OpenPencil [`Theme`] to a default-density [`jian_kit::Theme`].
@@ -10,24 +9,21 @@ pub(crate) fn kit_theme(theme: &Theme) -> jian_kit::Theme {
     theme.to_jian_kit_theme(Density::Default, false)
 }
 
-/// Paint a styled rounded surface through `jian-kit`'s 3-phase `paint_element_into`
-/// bridge without disturbing the caller's active `RenderBackend` frame.
+/// Paint a styled rounded surface directly on the active `RenderBackend` frame.
 pub(crate) fn paint_kit_surface(
     backend: &mut dyn RenderBackend,
-    theme: &Theme,
+    _theme: &Theme,
     rect: Rect,
     radius: f32,
     fill: Option<Color>,
     border: Option<(Color, f32)>,
 ) {
-    let mut surface = div().size_full().rounded(radius);
     if let Some(bg) = fill {
-        surface = surface.bg(bg);
+        backend.fill_round_rect(rect, radius, bg);
     }
     if let Some((color, width)) = border {
-        surface = surface.border_width(width).border_color(color);
+        backend.stroke_round_rect(rect, radius, color, width);
     }
-    let _ = paint_element_into(backend, rect, &kit_theme(theme), surface);
 }
 
 pub(crate) fn tokens_from_theme(theme: &Theme) -> Tokens {

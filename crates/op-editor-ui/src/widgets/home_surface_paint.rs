@@ -12,9 +12,7 @@ use super::{
 };
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
-use crate::{Color, Density, Point2D, Rect};
-use jian_kit::paint_bridge::paint_element_into;
-use jian_kit::prelude::Separator;
+use crate::{Color, Point2D, Rect};
 use op_editor_core::HomeHit;
 
 /// cubic-bezier(.22,1,.36,1) — the prototype's `--ease`, which is
@@ -215,21 +213,13 @@ fn paint_top_bar(
     palette: StudioPalette,
 ) {
     let locale = surface.ui.locale;
-    let mut kit_theme = surface
-        .theme
-        .to_jian_kit_theme(Density::from_editor_ui(surface.ui), false);
-    kit_theme.border = palette.topbar_line;
     // The bar and its hairline span the window, not the content column —
     // sized to the column they stopped short under the right-hand actions.
     cx.backend
         .fill_rect(Rect::xywh(0.0, 0.0, width, HOME_TOPBAR_H), palette.topbar);
-    let _ = paint_element_into(
-        cx.backend,
-        Rect::xywh(0.0, HOME_TOPBAR_H, width, 1.0),
-        &kit_theme,
-        Separator::horizontal("home-topbar-sep")
-            .length(width.max(1.0))
-            .theme(kit_theme),
+    cx.backend.fill_rect(
+        Rect::xywh(0.0, HOME_TOPBAR_H, width.max(1.0), 1.0),
+        palette.topbar_line,
     );
     // Windows / Linux run a borderless window whose only window controls
     // are the ones the app paints. Home owns the whole top strip, so it
@@ -265,14 +255,9 @@ fn paint_top_bar(
     );
     let name_w = spaced_width(cx, "OpenPencil", 20.0, -0.7);
     let divider_x = name_x + name_w + 6.0;
-    kit_theme.border = palette.divider;
-    let _ = paint_element_into(
-        cx.backend,
+    cx.backend.fill_rect(
         Rect::xywh(divider_x, mark.origin.y + 8.5, 1.0, 17.0),
-        &kit_theme,
-        Separator::vertical("home-brand-sep")
-            .length(17.0)
-            .theme(kit_theme),
+        palette.divider,
     );
     text(
         cx,
