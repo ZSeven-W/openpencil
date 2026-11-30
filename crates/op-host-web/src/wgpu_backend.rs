@@ -86,7 +86,8 @@ impl WgpuWebBackend {
         let renderer = GpuRenderer::new(&ctx);
         let text_engine = Arc::new(JianTextEngine::bundled_only());
         let painter = PainterSceneAdapter::new(logical_w, logical_h, dpr)
-            .with_text_engine(Arc::clone(&text_engine));
+            .with_text_engine(Arc::clone(&text_engine))
+            .with_baseline_text_origin(true);
 
         Ok(Self {
             ctx,
@@ -119,7 +120,8 @@ impl WgpuWebBackend {
         let renderer = GpuRenderer::new(&ctx);
         let text_engine = Arc::new(JianTextEngine::new());
         let painter = PainterSceneAdapter::new(logical_w, logical_h, dpr)
-            .with_text_engine(Arc::clone(&text_engine));
+            .with_text_engine(Arc::clone(&text_engine))
+            .with_baseline_text_origin(true);
 
         Ok(Self {
             ctx,
@@ -189,7 +191,8 @@ impl WgpuWebBackend {
         self.dpr = sanitize_dpr(dpr);
         let physical = surface::compute_physical_size(self.logical_w, self.logical_h, self.dpr);
         self.painter = PainterSceneAdapter::new(self.logical_w, self.logical_h, self.dpr)
-            .with_text_engine(Arc::clone(&self.text_engine));
+            .with_text_engine(Arc::clone(&self.text_engine))
+            .with_baseline_text_origin(true);
 
         if self.surface.is_attached() {
             if let Err(err) = self.surface.resize(&self.ctx, physical, self.dpr) {

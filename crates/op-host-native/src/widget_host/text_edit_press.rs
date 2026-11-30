@@ -44,7 +44,8 @@ impl WidgetHostNative {
             .unwrap_or_else(|| {
                 (
                     current_gen,
-                    jian_render::PainterSceneAdapter::new(1, 1, 1.0),
+                    jian_render::PainterSceneAdapter::new(1, 1, 1.0)
+                        .with_baseline_text_origin(true),
                 )
             });
         let out = f(&mut entry.1);

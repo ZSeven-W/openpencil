@@ -48,6 +48,8 @@ fn inspect_frame_pixels(bytes: &[u8]) -> (usize, f64) {
 #[test]
 fn web_kit_primary_renders_full_wgpu_frame_routes_input_and_feeds_spatial_aria() {
     let mut host = WidgetHost::new();
+    assert_eq!(host.shell_mode(), EditorShellMode::ClassicFallback);
+    host.set_shell_mode(EditorShellMode::KitPrimary);
     assert_eq!(host.shell_mode(), EditorShellMode::KitPrimary);
     host.set_shell_mode(EditorShellMode::ClassicFallback);
     assert_eq!(host.shell_mode(), EditorShellMode::ClassicFallback);

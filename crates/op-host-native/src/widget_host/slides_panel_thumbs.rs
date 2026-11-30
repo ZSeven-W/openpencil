@@ -170,6 +170,7 @@ impl SlideThumbCache {
         let cfg = OffscreenConfig::new(lw, lh).with_dpr(dpi);
         let frame = renderer
             .render_painter(&cfg, |adapter| {
+                adapter.set_baseline_text_origin(true);
                 let mut cx = PaintCx { backend: adapter };
                 canvas_viewport_paint::paint_node(
                     &mut cx,

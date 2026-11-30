@@ -14,7 +14,7 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
 use crate::{Color, Density, Point2D, Rect};
 use jian_kit::paint_bridge::paint_element_into;
-use jian_kit::prelude::{Button, ButtonSize, Separator};
+use jian_kit::prelude::Separator;
 use op_editor_core::HomeHit;
 
 /// cubic-bezier(.22,1,.36,1) — the prototype's `--ease`, which is
@@ -317,37 +317,18 @@ fn paint_top_bar(
     ] {
         let hovered = surface.state.hover == Some(hit);
         let pressed = surface.state.pressed == Some(hit);
-        let mut btn_theme = kit_theme;
-        btn_theme.radius_md = 9.0;
-        btn_theme.surface = if pressed || hovered {
+        let surface_fill = if pressed || hovered {
             palette.button_hover
         } else {
             palette.raised
         };
-        btn_theme.border_strong = if hovered {
+        let border_color = if hovered {
             palette.button_hover_line
         } else {
             palette.raised_line
         };
-        let _ = paint_element_into(
-            cx.backend,
-            button,
-            &btn_theme,
-            Button::new(
-                if hit == HomeHit::OpenFile {
-                    "home-open-file-btn"
-                } else {
-                    "home-professional-btn"
-                },
-                "",
-            )
-            .outline()
-            .size(ButtonSize::Md)
-            .theme(btn_theme),
-        );
-        cx.backend.fill_round_rect(button, 9.0, btn_theme.surface);
-        cx.backend
-            .stroke_round_rect(button, 9.0, btn_theme.border_strong, 1.0);
+        cx.backend.fill_round_rect(button, 9.0, surface_fill);
+        cx.backend.stroke_round_rect(button, 9.0, border_color, 1.0);
         let label_w = cx.backend.measure_text_family(label, 15.0, SANS);
         let icon_x = button.origin.x + (button.size.x - label_w - 17.0 - 9.0) / 2.0;
         draw_icon(

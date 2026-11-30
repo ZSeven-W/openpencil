@@ -38,6 +38,10 @@ impl RenderBackend for WgpuWebBackend {
         self.painter.draw_text(layout, origin);
     }
 
+    fn text_origin_is_baseline(&self) -> bool {
+        self.painter.text_origin_is_baseline()
+    }
+
     fn clip_rect(&mut self, rect: Rect) {
         self.painter.clip_rect(rect);
     }

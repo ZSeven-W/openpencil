@@ -144,6 +144,16 @@ impl DesktopSurfaceError {
     pub fn is_surface_not_ready(&self) -> bool {
         matches!(self, Self::SurfaceNotReady { .. })
     }
+
+    /// Whether the swapchain reported that the window is currently minimized or
+    /// completely occluded by other windows (expected on macOS / desktop hosts).
+    pub fn is_surface_occluded(&self) -> bool {
+        matches!(
+            self,
+            Self::WgpuGpu(jian_gpu::GpuError::SurfaceOther(msg))
+                if msg.eq_ignore_ascii_case("surface occluded")
+        )
+    }
 }
 
 /// Backend-agnostic desktop surface lifecycle + `RenderBackend` dispatch trait.
@@ -210,10 +220,17 @@ impl DesktopRenderer {
             self.surface
                 .paint_frame_result(viewport_width, viewport_height, &mut paint_cb)
         {
-            tracing::warn!(
-                target: "op_host_native::wgpu",
-                "wgpu desktop frame failed: {err}"
-            );
+            if err.is_surface_occluded() {
+                tracing::debug!(
+                    target: "op_host_native::wgpu",
+                    "wgpu desktop frame skipped: {err}"
+                );
+            } else {
+                tracing::warn!(
+                    target: "op_host_native::wgpu",
+                    "wgpu desktop frame failed: {err}"
+                );
+            }
         }
     }
 
@@ -257,10 +274,17 @@ impl DesktopSurface for DesktopRenderer {
             .surface
             .paint_frame_result(viewport_width, viewport_height, paint_fn)
         {
-            tracing::warn!(
-                target: "op_host_native::wgpu",
-                "wgpu desktop frame failed: {err}"
-            );
+            if err.is_surface_occluded() {
+                tracing::debug!(
+                    target: "op_host_native::wgpu",
+                    "wgpu desktop frame skipped: {err}"
+                );
+            } else {
+                tracing::warn!(
+                    target: "op_host_native::wgpu",
+                    "wgpu desktop frame failed: {err}"
+                );
+            }
         }
     }
 

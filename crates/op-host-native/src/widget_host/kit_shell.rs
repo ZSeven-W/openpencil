@@ -9,7 +9,7 @@ use op_editor_ui::kit_panels::{
 use op_editor_ui::{Point2D, Rect, RenderBackend};
 
 impl WidgetHostNative {
-    /// Active shell routing mode (`KitPrimary` by default, opt-in `ClassicFallback`).
+    /// Active shell routing mode (`ClassicFallback` by default, opt-in `KitPrimary`).
     pub fn shell_mode(&self) -> EditorShellMode {
         self.shell_mode
     }

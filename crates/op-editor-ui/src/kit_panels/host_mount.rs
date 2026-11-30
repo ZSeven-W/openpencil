@@ -21,16 +21,16 @@ use crate::{Color, Density, Point2D, Rect, RenderBackend, TextLayout, UiPreferen
 
 /// Primary editor shell routing mode shared by `op-host-native` and `op-host-web`.
 ///
-/// Defaults to [`Self::KitPrimary`] so the retained [`EditorKitHostMount`] /
-/// [`EditorKitShell`] path is live on both native and web, while preserving
-/// explicit opt-in fallback via `OPENPENCIL_SHELL_MODE=classic` (or runtime
-/// setter) to [`Self::ClassicFallback`].
+/// Defaults to [`Self::ClassicFallback`] (the full 1:1 OpenPencil UI running
+/// 100% on pure-Rust `wgpu` + `jian-text` with zero Skia), while preserving
+/// explicit opt-in selection of the retained [`EditorKitHostMount`] /
+/// [`EditorKitShell`] path via `OPENPENCIL_SHELL_MODE=kit` (or runtime setter).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EditorShellMode {
-    /// Default retained `jian-ui` / `jian-kit` primary editor shell (`EditorKitShell`).
-    #[default]
+    /// Explicit opt-in retained `jian-ui` / `jian-kit` editor shell (`EditorKitShell`).
     KitPrimary,
-    /// Explicit opt-in classic immediate-mode widget-host fallback path.
+    /// Default full 1:1 OpenPencil immediate-mode widget-host UI on pure-Rust `wgpu`.
+    #[default]
     ClassicFallback,
 }
 
@@ -40,18 +40,18 @@ impl EditorShellMode {
 
     /// Parse a configuration string into an [`EditorShellMode`].
     ///
-    /// Explicit `"classic"`, `"classic-fallback"`, `"0"`, or `"false"` selects
-    /// [`Self::ClassicFallback`]; all other values default to [`Self::KitPrimary`].
+    /// Explicit `"kit"`, `"kit-primary"`, `"kit_primary"`, `"kitprimary"`, `"1"`,
+    /// or `"true"` selects [`Self::KitPrimary`]; all other values default to
+    /// [`Self::ClassicFallback`].
     pub fn parse_config(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
-            "classic" | "classic-fallback" | "classic_fallback" | "classicfallback" | "0"
-            | "false" => Self::ClassicFallback,
-            _ => Self::KitPrimary,
+            "kit" | "kit-primary" | "kit_primary" | "kitprimary" | "1" | "true" => Self::KitPrimary,
+            _ => Self::ClassicFallback,
         }
     }
 
     /// Resolve the initial shell mode from [`Self::ENV_VAR`], defaulting to
-    /// [`Self::KitPrimary`] when unset or running on `wasm32`.
+    /// [`Self::ClassicFallback`] when unset or running on `wasm32`.
     pub fn from_env() -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -736,20 +736,18 @@ mod shell_mode_tests {
     use super::EditorShellMode;
 
     #[test]
-    fn shell_mode_defaults_to_kit_primary_and_allows_classic_fallback() {
-        assert_eq!(EditorShellMode::default(), EditorShellMode::KitPrimary);
+    fn shell_mode_defaults_to_classic_fallback_and_allows_opt_in_kit_primary() {
+        assert_eq!(EditorShellMode::default(), EditorShellMode::ClassicFallback);
         assert!(EditorShellMode::KitPrimary.is_kit_primary());
         assert!(!EditorShellMode::ClassicFallback.is_kit_primary());
 
         for raw in [
-            "",
             "kit",
             "kit-primary",
             "KIT_PRIMARY",
             "kitprimary",
             "1",
             "true",
-            "unknown",
         ] {
             assert_eq!(
                 EditorShellMode::parse_config(raw),
@@ -758,12 +756,14 @@ mod shell_mode_tests {
             );
         }
         for raw in [
+            "",
             "classic",
             "classic-fallback",
             "CLASSIC_FALLBACK",
             "classicfallback",
             "0",
             "false",
+            "unknown",
         ] {
             assert_eq!(
                 EditorShellMode::parse_config(raw),

@@ -12,7 +12,7 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
 use crate::{Color, Density, Point2D, Rect, Theme};
 use jian_kit::paint_bridge::paint_element_into;
-use jian_kit::prelude::{Button, ButtonSize, Separator};
+use jian_kit::prelude::Separator;
 use op_editor_core::{
     HomeDevice, HomeFamily, InfoKind, WorkspaceHit, WorkspacePhase, WorkspaceView,
     WORKSPACE_TOOLBAR_H,
@@ -363,30 +363,18 @@ fn paint_header(
     ]) {
         let hovered = surface.state.hover == Some(hit);
         let pressed = surface.state.pressed == Some(hit);
-        let mut bt = kit_theme;
-        bt.radius_md = 8.0;
-        bt.surface = if pressed || hovered {
+        let surface_fill = if pressed || hovered {
             palette.button_hover
         } else {
             palette.raised
         };
-        bt.border_strong = if hovered {
+        let border_color = if hovered {
             palette.button_hover_line
         } else {
             palette.raised_line
         };
-        let _ = paint_element_into(
-            cx.backend,
-            button,
-            &bt,
-            Button::new("ws-hdr-btn", "")
-                .outline()
-                .size(ButtonSize::Sm)
-                .theme(bt),
-        );
-        cx.backend.fill_round_rect(button, 8.0, bt.surface);
-        cx.backend
-            .stroke_round_rect(button, 8.0, bt.border_strong, 1.0);
+        cx.backend.fill_round_rect(button, 8.0, surface_fill);
+        cx.backend.stroke_round_rect(button, 8.0, border_color, 1.0);
         let label_w = cx.backend.measure_text_family(label, 13.0, SANS);
         let icon_x = button.origin.x + (button.size.x - label_w - 15.0 - 8.0) / 2.0;
         draw_icon(

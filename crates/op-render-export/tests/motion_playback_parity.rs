@@ -158,6 +158,7 @@ fn matched_play_frames(
         play.pump(time);
         let mut play_out = renderer
             .render_painter(&config, |adapter| {
+                adapter.set_baseline_text_origin(true);
                 play.paint_framed_animated(
                     adapter,
                     case.root,
@@ -180,6 +181,7 @@ fn matched_play_frames(
         canvas.now_ms = time;
         let mut canvas_out = renderer
             .render_painter(&config, |adapter| {
+                adapter.set_baseline_text_origin(true);
                 canvas.paint(&mut PaintCx { backend: adapter }, viewport);
             })
             .expect("render canvas timeline frame");

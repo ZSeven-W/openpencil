@@ -305,7 +305,8 @@ impl WgpuDesktopSurface {
         let logical_w = viewport_width.max(1.0).round() as u32;
         let logical_h = viewport_height.max(1.0).round() as u32;
         let mut adapter = PainterSceneAdapter::new(logical_w, logical_h, self.dpi)
-            .with_text_engine(Arc::clone(&self.text_engine));
+            .with_text_engine(Arc::clone(&self.text_engine))
+            .with_baseline_text_origin(true);
         adapter.set_clear_color(op_editor_ui::Color::BLACK);
         RenderBackend::begin_frame(&mut adapter);
         paint_fn(&mut adapter);
@@ -543,7 +544,8 @@ impl WgpuDesktopRenderer {
 
         let mut adapter =
             PainterSceneAdapter::new(self.logical_width, self.logical_height, self.dpi)
-                .with_text_engine(Arc::clone(&self.text_engine));
+                .with_text_engine(Arc::clone(&self.text_engine))
+                .with_baseline_text_origin(true);
         adapter.set_clear_color(clear_color);
         RenderBackend::begin_frame(&mut adapter);
         paint_fn(&mut adapter);

@@ -199,6 +199,7 @@ impl WgpuSceneRasterizer {
         );
         let cull = no_cull();
         let mut frame = self.renderer.render_painter(&config, |adapter| {
+            adapter.set_baseline_text_origin(true);
             let mut cx = PaintCx { backend: adapter };
             // Scene children are stored topmost-first; paint back-to-front.
             for node in nodes.iter().rev() {
