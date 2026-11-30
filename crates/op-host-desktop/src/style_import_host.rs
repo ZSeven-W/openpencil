@@ -49,7 +49,7 @@ fn drain_pending_file_pick(app: &mut DesktopApp) -> bool {
     // blocks the loop, so without a synchronous frame here the button the user
     // just clicked stays un-pressed underneath the dialog for its whole life.
     if let Some(renderer) = app.renderer.as_mut() {
-        frame::paint(
+        let _ = frame::paint(
             renderer,
             &mut app.host,
             app.viewport_width,

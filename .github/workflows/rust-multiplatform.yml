@@ -141,6 +141,11 @@ jobs:
         run: cargo check --workspace --target ${{ matrix.target }}
       - name: Test (host, Linux)
         if: matrix.cross == false && runner.os == 'Linux'
+        env:
+          # Strip DWARF debug info on Linux test builds to prevent disk
+          # exhaustion (`ld terminated with signal 7 [Bus error]`).
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
         # Pure-Rust wgpu headless tests use mesa-vulkan-drivers (lavapipe)
         # installed above on GPU-less Linux runners. Run non-GPU crates in
         # parallel, then run GPU test crates serially so Lavapipe LLVMpipe JIT

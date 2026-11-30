@@ -364,20 +364,25 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         self.publish_live_mcp_port();
 
         if self.try_init_render_context(event_loop) {
-            if let Some(renderer) = self.renderer.as_mut() {
+            let painted = self.renderer.as_mut().is_some_and(|renderer| {
                 frame::paint(
                     renderer,
                     &mut self.host,
                     self.viewport_width,
                     self.viewport_height,
-                );
+                )
+            });
+            if !painted {
+                self.request_redraw(true);
             }
         }
 
-        // Startup background probes are likely still running. Wake
-        // the loop soon so their results are drained even if the user
-        // never touches the freshly opened window.
-        if self.update_probe.is_pending() || self.model_probe.is_pending() {
+        // Until the first frame actually presents (e.g. macOS CAMetalLayer
+        // starts occluded during launch), arm a 33 ms retry wake so the
+        // window never parks on a blank white frame.
+        if self.last_painted_page.is_none() {
+            event_loop.set_control_flow(ControlFlow::WaitUntil(self.periodic_wake_instant(33)));
+        } else if self.update_probe.is_pending() || self.model_probe.is_pending() {
             event_loop.set_control_flow(ControlFlow::WaitUntil(
                 Instant::now() + Duration::from_millis(500),
             ));

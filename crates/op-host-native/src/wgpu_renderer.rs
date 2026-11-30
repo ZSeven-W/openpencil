@@ -302,6 +302,12 @@ impl WgpuDesktopSurface {
         self.recover_if_device_lost()?;
         sync_text_engine_fonts(&mut self.text_engine, &mut self.font_generation);
 
+        // Acquire the swapchain drawable BEFORE running `paint_fn` so a
+        // transient occluded/not-ready surface returns early without mutating
+        // host first-paint state (`shown_at_ms`, dirty flags) or discarding a
+        // rendered frame.
+        let frame = self.acquire_frame_with_recovery()?;
+
         let logical_w = viewport_width.max(1.0).round() as u32;
         let logical_h = viewport_height.max(1.0).round() as u32;
         let mut adapter = PainterSceneAdapter::new(logical_w, logical_h, self.dpi)
@@ -313,7 +319,6 @@ impl WgpuDesktopSurface {
         RenderBackend::end_frame(&mut adapter);
 
         let scene = apply_dpi_scale(adapter.take_scene(), self.dpi);
-        let frame = self.acquire_frame_with_recovery()?;
         let render_view = self.slot.msaa_view().unwrap_or(&frame.color_view);
         let resolve_view = self.slot.msaa_view().map(|_| &frame.color_view);
         let depth_stencil_view = self

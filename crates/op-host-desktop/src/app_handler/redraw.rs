@@ -566,13 +566,12 @@ impl DesktopApp {
             let frame_start = slow_log.then(Instant::now);
             let stats_before = slow_log.then(|| self.host.pan_cache_stats());
             if let Some(renderer) = self.renderer.as_mut() {
-                frame::paint(
+                painted = frame::paint(
                     renderer,
                     &mut self.host,
                     self.viewport_width,
                     self.viewport_height,
                 );
-                painted = true;
             }
             if let (Some(start), Some((blits0, scrolls0, builds0))) = (frame_start, stats_before) {
                 let elapsed = start.elapsed();
@@ -594,6 +593,10 @@ impl DesktopApp {
                     self.last_painted_page = Some(page);
                     crate::heap_pressure::schedule_relief("page first paint");
                 }
+            } else {
+                // Keep the redraw pending so the next wake or un-occlusion
+                // retries presenting once the swapchain is ready.
+                self.redraw_dirty = true;
             }
             // Paint publishes exact input geometry. Refresh the OS
             // candidate anchor now, before any future Preedit event.

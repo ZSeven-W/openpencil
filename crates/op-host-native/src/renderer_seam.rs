@@ -207,29 +207,35 @@ impl DesktopRenderer {
     }
 
     /// Clear, scale by DPI, dispatch `WidgetHostNative::paint`, and present.
+    /// Returns `true` when a frame was actually presented to the swapchain, or
+    /// `false` if presentation was skipped (e.g. occluded surface) or failed.
     pub fn paint_with_host(
         &mut self,
         host: &mut crate::WidgetHostNative,
         viewport_width: f32,
         viewport_height: f32,
-    ) {
+    ) -> bool {
         let mut paint_cb = |backend: &mut dyn op_editor_ui::RenderBackend| {
             host.paint(backend, viewport_width, viewport_height);
         };
-        if let Err(err) =
-            self.surface
-                .paint_frame_result(viewport_width, viewport_height, &mut paint_cb)
+        match self
+            .surface
+            .paint_frame_result(viewport_width, viewport_height, &mut paint_cb)
         {
-            if err.is_surface_occluded() {
-                tracing::debug!(
-                    target: "op_host_native::wgpu",
-                    "wgpu desktop frame skipped: {err}"
-                );
-            } else {
-                tracing::warn!(
-                    target: "op_host_native::wgpu",
-                    "wgpu desktop frame failed: {err}"
-                );
+            Ok(()) => true,
+            Err(err) => {
+                if err.is_surface_occluded() {
+                    tracing::debug!(
+                        target: "op_host_native::wgpu",
+                        "wgpu desktop frame skipped: {err}"
+                    );
+                } else {
+                    tracing::warn!(
+                        target: "op_host_native::wgpu",
+                        "wgpu desktop frame failed: {err}"
+                    );
+                }
+                false
             }
         }
     }

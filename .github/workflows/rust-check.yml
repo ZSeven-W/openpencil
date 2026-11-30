@@ -54,6 +54,11 @@ jobs:
   check:
     name: ${{ matrix.os }} / 1.94
     runs-on: ${{ matrix.os }}
+    env:
+      # Strip DWARF debug info from CI dev/test builds so GitHub-hosted Linux
+      # runners do not exhaust disk and fail linking with `ld signal 7 [Bus error]`.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     strategy:
       fail-fast: false
       matrix:
