@@ -5,7 +5,9 @@
 # `op-host-services` and NOTHING from the desktop GUI stack or retired C++
 # Skia/GL stack: no winit / glutin / casement (windowing), no muda (native
 # menus), no accesskit platform ADAPTERS (a11y bridges), and zero skia-safe /
-# skia-bindings / jian-skia / glow crates.
+# skia-bindings / jian-skia / glutin / softbuffer crates.
+# (`wgpu-hal` pulls `glow` internally for its built-in Linux GLES backend, which
+# is permitted; direct `glow` / `glutin` / `softbuffer` / Skia are forbidden.)
 # This guard fails the build if any of those leak into the isolated dep graph,
 # so the web image stays GUI-free and pure-Rust.
 #
@@ -26,9 +28,9 @@ if [ -n "${gui}" ]; then
   fail=1
 fi
 
-# 2. Zero Skia / legacy OpenGL crates in the pure-Rust wgpu headless server.
+# 2. Zero Skia / legacy OpenGL/window-surface crates in the pure-Rust wgpu headless server.
 legacy=$(cargo tree -p op-host-web-server -e features 2>/dev/null \
-  | grep -E 'skia-safe|skia-bindings|jian-skia|glutin|glow' || true)
+  | grep -E 'skia-safe|skia-bindings|jian-skia|glutin|softbuffer' || true)
 if [ -n "${legacy}" ]; then
   printf 'FAIL: op-host-web-server links a retired Skia/GL crate:\n%s\n\n' "${legacy}" >&2
   fail=1
