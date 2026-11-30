@@ -403,6 +403,11 @@ impl WidgetHostNative {
         self.node_drag.is_some()
     }
 
+    /// True while a middle-button / space-drag canvas pan is in flight.
+    pub fn is_panning_canvas(&self) -> bool {
+        self.drag.is_some()
+    }
+
     /// Canvas region (logical px, viewport-relative). The math is
     /// single-sourced with the web host — see the coordinate invariant in
     /// `op_editor_ui::widgets::host_canvas_geometry`.

@@ -454,9 +454,13 @@ pub(crate) fn record_session_scene(
     logical_h: u32,
     dpr: f32,
 ) -> RenderScene {
-    let mut adapter = PainterSceneAdapter::new(logical_w.max(1), logical_h.max(1), dpr.max(0.25))
-        .with_text_engine(text_engine)
-        .with_baseline_text_origin(true);
+    let mut adapter = PainterSceneAdapter::with_shared_text_engine(
+        logical_w.max(1),
+        logical_h.max(1),
+        dpr.max(0.25),
+        text_engine,
+    )
+    .with_baseline_text_origin(true);
 
     #[cfg(feature = "editor")]
     {

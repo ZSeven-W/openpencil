@@ -10,44 +10,44 @@ use op_editor_core::{EditorState, Tool};
 use super::host_mount::{KitShellIntent, KitShellIntentQueue};
 use crate::{Density, Theme as OpTheme};
 
-/// Shared `jian_kit::paint_bridge::paint_element_into` helper that paints a
-/// themed rounded surface card (background + border) into an active painter.
+/// Paint a themed rounded surface card (background + border) directly onto the
+/// active [`crate::RenderBackend`], avoiding per-leaf `jian-ui` tree construction.
 pub(crate) fn paint_kit_surface(
     backend: &mut dyn crate::RenderBackend,
-    theme: &OpTheme,
+    _theme: &OpTheme,
     rect: Rect,
     radius: f32,
     fill: Color,
     border: Color,
 ) {
-    let kit_theme = theme.to_jian_kit_theme(Density::Default, false);
-    let card = div()
-        .size_full()
-        .bg(fill)
-        .border_1()
-        .border_color(border)
-        .rounded(radius);
-    let _ = paint_element_into(backend, rect, &kit_theme, card);
+    if rect.size.x <= 0.0 || rect.size.y <= 0.0 {
+        return;
+    }
+    if fill.a > 0.0 {
+        backend.fill_round_rect(rect, radius, fill);
+    }
+    if border.a > 0.0 {
+        backend.stroke_round_rect(rect, radius, border, 1.0);
+    }
 }
 
-/// Shared `jian_kit::Separator` painter for hairline horizontal/vertical dividers.
+/// Paint a hairline horizontal/vertical divider directly onto the active
+/// [`crate::RenderBackend`].
 pub(crate) fn paint_kit_separator(
     backend: &mut dyn crate::RenderBackend,
     theme: &OpTheme,
     rect: Rect,
     vertical: bool,
 ) {
-    let kit_theme = theme.to_jian_kit_theme(Density::Default, false);
-    let sep = if vertical {
-        Separator::vertical("op-widget-sep-v")
-            .length(rect.size.y.max(1.0))
-            .theme(kit_theme)
+    if rect.size.x <= 0.0 && rect.size.y <= 0.0 {
+        return;
+    }
+    let sep_rect = if vertical {
+        Rect::xywh(rect.origin.x, rect.origin.y, 1.0, rect.size.y.max(1.0))
     } else {
-        Separator::horizontal("op-widget-sep-h")
-            .length(rect.size.x.max(1.0))
-            .theme(kit_theme)
+        Rect::xywh(rect.origin.x, rect.origin.y, rect.size.x.max(1.0), 1.0)
     };
-    let _ = paint_element_into(backend, rect, &kit_theme, sep);
+    backend.fill_rect(sep_rect, theme.border);
 }
 
 /// Shared `jian_kit::Progress` painter for modal progress bars.

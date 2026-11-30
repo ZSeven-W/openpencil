@@ -30,6 +30,14 @@ impl DesktopApp {
     pub(super) fn on_cursor_moved(&mut self, position: PhysicalPosition<f64>) -> bool {
         self.cursor_x = position.x as f32 / self.dpi;
         self.cursor_y = position.y as f32 / self.dpi;
+        if self.host.is_panning_canvas() {
+            if let Some(window) = self.window.as_ref() {
+                window.set_cursor(winit::window::CursorIcon::Grabbing);
+            }
+            self.pending_cursor_move = Some((self.cursor_x, self.cursor_y));
+            self.request_redraw(false);
+            return false;
+        }
         let model_picker_open = self.host.editor_state().editor_ui.chat_model_picker.open;
         let over_layer_panel = !model_picker_open
             && self.host.cursor_over_layer_panel(

@@ -452,24 +452,34 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         // CURRENT timestamp, not the one captured at the previous
         // RedrawRequested.
         self.refresh_host_clock();
-        // CursorMoved never changes persisted prefs — skip snapshot
-        // on the trackpad hot path.
-        let settings_before = match &event {
-            WindowEvent::CursorMoved { .. } => None,
-            _ => Some(op_host_services::settings_io::fingerprint(
-                self.host.editor_state(),
-            )),
-        };
-        let mcp_cli_before = match &event {
-            WindowEvent::CursorMoved { .. } => None,
-            _ => {
-                let settings = &self.host.editor_state().editor_ui.agent_settings;
-                Some((
-                    settings.mcp_cli_enabled,
-                    settings.mcp_server.port,
-                    settings.mcp_lean_profile,
-                ))
+        // Fast-path high-frequency pointer/scroll/pinch input so 120–1000 Hz
+        // trackpad and drag streams never touch settings fingerprinting,
+        // MCP/Git/Kit/DesignMD drain polls, or prompt-store flushes.
+        match event {
+            WindowEvent::CursorMoved { position, .. } => {
+                let _ = self.on_cursor_moved(position);
+                return;
             }
+            WindowEvent::MouseWheel { delta, .. } => {
+                self.on_mouse_wheel(delta);
+                return;
+            }
+            WindowEvent::PinchGesture { delta, .. } => {
+                self.on_pinch_gesture(delta);
+                return;
+            }
+            _ => {}
+        }
+        let settings_before = Some(op_host_services::settings_io::fingerprint(
+            self.host.editor_state(),
+        ));
+        let mcp_cli_before = {
+            let settings = &self.host.editor_state().editor_ui.agent_settings;
+            Some((
+                settings.mcp_cli_enabled,
+                settings.mcp_server.port,
+                settings.mcp_lean_profile,
+            ))
         };
         match event {
             WindowEvent::CloseRequested => self.on_close_requested(event_loop),
@@ -482,7 +492,6 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
                 self.on_scale_factor_changed(scale_factor)
             }
             WindowEvent::RedrawRequested if !self.on_redraw_requested(event_loop) => return,
-            WindowEvent::CursorMoved { position, .. } if !self.on_cursor_moved(position) => return,
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
@@ -513,8 +522,6 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
                 self.refresh_reduced_motion();
                 self.on_window_shown();
             }
-            WindowEvent::MouseWheel { delta, .. } => self.on_mouse_wheel(delta),
-            WindowEvent::PinchGesture { delta, .. } => self.on_pinch_gesture(delta),
             // CJK composition: preedit updates paint through the
             // shared overlay (host.apply_ime_preedit) and the OS
             // candidate window anchors to the focused input via
