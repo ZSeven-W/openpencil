@@ -20,7 +20,9 @@ fn with_ids(v: &mut serde_json::Value, next: &mut usize) {
     }
 }
 
-fn run_geometry(mut root: serde_json::Value) -> serde_json::Value {
+fn run_geometry_with_rects(
+    mut root: serde_json::Value,
+) -> (serde_json::Value, HashMap<String, Rect>) {
     with_ids(&mut root, &mut 0);
     let root: PenNode = serde_json::from_value(root).expect("valid root");
     let mut sink = VecDocSink::new();
@@ -31,7 +33,13 @@ fn run_geometry(mut root: serde_json::Value) -> serde_json::Value {
     });
     let root_id = sink.state().active_children()[0].id_str().to_string();
     geometry_validate_and_fix(&mut sink, &root_id);
-    serde_json::to_value(sink.state().active_children()[0].clone()).unwrap()
+    let rects = resolved_rects(sink.state());
+    let tree = serde_json::to_value(sink.state().active_children()[0].clone()).unwrap();
+    (tree, rects)
+}
+
+fn run_geometry(root: serde_json::Value) -> serde_json::Value {
+    run_geometry_with_rects(root).0
 }
 
 fn find<'a>(v: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::Value> {
@@ -82,17 +90,26 @@ fn category_grid() -> serde_json::Value {
 
 #[test]
 fn clipped_tile_grows_until_its_label_clears_the_clip_edge() {
-    let v = run_geometry(category_grid());
+    let (v, rects) = run_geometry_with_rects(category_grid());
     let tile = find(&v, "米饭套餐入口").expect("tile survives");
+    let label = find(&v, "米饭套餐入口 标签").expect("label survives");
+    let tile_id = tile.get("id").and_then(|s| s.as_str()).unwrap();
+    let label_id = label.get("id").and_then(|s| s.as_str()).unwrap();
+    let tile_rect = rects.get(tile_id).expect("tile resolved rect");
+    let label_rect = rects.get(label_id).expect("label resolved rect");
     let height = tile.get("height").and_then(|h| h.as_f64()).unwrap_or(0.0);
-    // 8 top + 48 image + 5 gap + label line (~18) + 8 bottom padding.
+    // 8 top + 48 image + 5 gap + 13px CJK label (~15..19 depending on OS font) + 8 bottom padding.
     assert!(
-        height >= 86.0,
+        height >= 82.0,
         "the clipped tile must grow so its label (and bottom padding) fit, got {height}"
     );
     assert!(
         height <= 90.0,
         "grow only to the content, not beyond it, got {height}"
+    );
+    assert!(
+        label_rect.y + label_rect.h + 8.0 <= tile_rect.y + tile_rect.h + 1.0,
+        "repaired tile must clear the label plus 8px bottom padding: label={label_rect:?}, tile={tile_rect:?}"
     );
     assert_eq!(
         tile.get("clipContent").and_then(|c| c.as_bool()),

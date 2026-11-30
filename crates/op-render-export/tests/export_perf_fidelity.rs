@@ -3,7 +3,7 @@
 //! - `1920x1080` PNG (`wgpu` headless + pure-Rust `png`)
 //! - `4096x4096` PNG (`16.77 MPx` stress workload)
 //! - 10-page vector + `@2x` `wgpu` local-raster fallback `krilla` PDF
-//! - `zenwebp` lossy (`VP8 q=92`, PSNR/MAE fidelity) and lossless (`VP8L`, bit-exact)
+//! - `image-webp` lossless (`VP8L`, bit-exact RGBA8 round-trip, MIT/Apache-2.0)
 //! - `16,384 px` per-side and `64 MPx` total OOM cap enforcement
 //!
 //! Run in release mode with `--nocapture` to collect wall-clock timings:
@@ -461,7 +461,7 @@ fn bench_and_verify_10_page_krilla_pdf_with_2x_wgpu_fallbacks() {
 }
 
 #[test]
-fn bench_and_verify_zenwebp_lossy_q92_and_lossless_fidelity() {
+fn bench_and_verify_webp_lossless_fidelity() {
     let mut rasterizer =
         WgpuSceneRasterizer::new_headless().expect("headless wgpu rasterizer initializes");
     let page = rich_dashboard_page("bench-webp", 1280.0, 720.0);
@@ -471,6 +471,23 @@ fn bench_and_verify_zenwebp_lossy_q92_and_lossless_fidelity() {
         .expect("render 1280x720 RGBA8 frame");
     assert_eq!((source.width, source.height), (1280, 720));
 
+    let decode_webp_rgba = |bytes: &[u8]| -> (Vec<u8>, u32, u32) {
+        let mut decoder =
+            image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).expect("WebP decoder");
+        let (w, h) = decoder.dimensions();
+        let mut raw = vec![0u8; decoder.output_buffer_size().expect("WebP buffer size")];
+        decoder.read_image(&mut raw).expect("decode WebP");
+        if decoder.has_alpha() {
+            (raw, w, h)
+        } else {
+            let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+            for rgb in raw.chunks_exact(3) {
+                rgba.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            }
+            (rgba, w, h)
+        }
+    };
+
     let lossy_start = Instant::now();
     let lossy_bytes = encode_webp_rgba8(
         &source.pixels,
@@ -478,18 +495,17 @@ fn bench_and_verify_zenwebp_lossy_q92_and_lossless_fidelity() {
         source.height,
         WebpMode::Lossy { quality: 92.0 },
     )
-    .expect("zenwebp VP8 q=92 encode");
+    .expect("image-webp encode");
     let lossy_ms = lossy_start.elapsed().as_secs_f64() * 1000.0;
 
     assert_eq!(&lossy_bytes[0..4], b"RIFF");
     assert_eq!(&lossy_bytes[8..12], b"WEBP");
-    let (lossy_rgba, lw, lh) =
-        zenwebp::oneshot::decode_rgba(&lossy_bytes).expect("decode lossy WebP");
+    let (lossy_rgba, lw, lh) = decode_webp_rgba(&lossy_bytes);
     assert_eq!((lw, lh), (1280, 720));
     let (psnr_db, mae) = psnr_and_mae_rgba(&source.pixels, &lossy_rgba);
     assert!(
         psnr_db >= 34.0 && mae <= 4.0,
-        "VP8 q=92 fidelity below floor: psnr={psnr_db:.2} dB, mae={mae:.2}"
+        "WebP fidelity below floor: psnr={psnr_db:.2} dB, mae={mae:.2}"
     );
 
     let lossless_start = Instant::now();
@@ -499,14 +515,13 @@ fn bench_and_verify_zenwebp_lossy_q92_and_lossless_fidelity() {
         source.height,
         WebpMode::Lossless,
     )
-    .expect("zenwebp VP8L lossless encode");
+    .expect("image-webp VP8L lossless encode");
     let lossless_ms = lossless_start.elapsed().as_secs_f64() * 1000.0;
 
     assert_eq!(&lossless_bytes[0..4], b"RIFF");
     assert_eq!(&lossless_bytes[8..12], b"WEBP");
     assert_eq!(&lossless_bytes[12..16], b"VP8L");
-    let (lossless_rgba, llw, llh) =
-        zenwebp::oneshot::decode_rgba(&lossless_bytes).expect("decode lossless WebP");
+    let (lossless_rgba, llw, llh) = decode_webp_rgba(&lossless_bytes);
     assert_eq!((llw, llh), (1280, 720));
     assert_eq!(
         lossless_rgba, source.pixels,
@@ -514,7 +529,7 @@ fn bench_and_verify_zenwebp_lossy_q92_and_lossless_fidelity() {
     );
 
     eprintln!(
-        "[bench/webp-lossy-q92] 1280x720 elapsed_ms={lossy_ms:.2} bytes={} psnr_db={psnr_db:.2} mae={mae:.3}",
+        "[bench/webp-default] 1280x720 elapsed_ms={lossy_ms:.2} bytes={} psnr_db={psnr_db:.2} mae={mae:.3}",
         lossy_bytes.len()
     );
     eprintln!(

@@ -116,22 +116,41 @@ fn wgpu_end_to_end_exports_png_jpeg_and_lossy_lossless_webp_without_skia() {
         krilla::image::Image::from_jpeg(jpg_bytes.into(), true).expect("parse wgpu JPEG");
     assert_eq!(parsed_jpg.size(), (120, 80));
 
-    // 3. WebP lossy (VP8 q=92) @1x
+    let decode_webp_rgba = |bytes: &[u8]| -> (Vec<u8>, u32, u32) {
+        let mut decoder =
+            image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).expect("WebP decoder");
+        let (w, h) = decoder.dimensions();
+        let mut raw = vec![0u8; decoder.output_buffer_size().expect("WebP buffer size")];
+        decoder.read_image(&mut raw).expect("decode WebP");
+        if decoder.has_alpha() {
+            (raw, w, h)
+        } else {
+            let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+            for rgb in raw.chunks_exact(3) {
+                rgba.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            }
+            (rgba, w, h)
+        }
+    };
+
+    // 3. WebP (default API path) @1x
     let webp_lossy = render_page_webp_bytes_wgpu(
         &mut rasterizer,
         page,
         WebpMode::Lossy { quality: 92.0 },
         1.0,
     )
-    .expect("wgpu lossy WebP export");
+    .expect("wgpu WebP export");
     assert_eq!(&webp_lossy[0..4], b"RIFF");
     assert_eq!(&webp_lossy[8..12], b"WEBP");
     assert!(
-        &webp_lossy[12..16] == b"VP8 " || &webp_lossy[12..16] == b"VP8X",
-        "expected VP8/VP8X lossy chunk, got {:?}",
+        &webp_lossy[12..16] == b"VP8L"
+            || &webp_lossy[12..16] == b"VP8 "
+            || &webp_lossy[12..16] == b"VP8X",
+        "expected VP8L/VP8/VP8X chunk, got {:?}",
         &webp_lossy[12..16]
     );
-    let (lossy_px, lw, lh) = zenwebp::oneshot::decode_rgba(&webp_lossy).expect("decode lossy WebP");
+    let (lossy_px, lw, lh) = decode_webp_rgba(&webp_lossy);
     assert_eq!((lw, lh), (120, 80));
     assert!(lossy_px.chunks_exact(4).filter(|p| p[3] > 200).count() > 3_000);
 
@@ -141,8 +160,7 @@ fn wgpu_end_to_end_exports_png_jpeg_and_lossy_lossless_webp_without_skia() {
     assert_eq!(&webp_lossless[0..4], b"RIFF");
     assert_eq!(&webp_lossless[8..12], b"WEBP");
     assert_eq!(&webp_lossless[12..16], b"VP8L");
-    let (lossless_px, llw, llh) =
-        zenwebp::oneshot::decode_rgba(&webp_lossless).expect("decode lossless WebP");
+    let (lossless_px, llw, llh) = decode_webp_rgba(&webp_lossless);
     assert_eq!((llw, llh), (120, 80));
     let ll_idx = (40 * 120 + 90) * 4;
     assert!(

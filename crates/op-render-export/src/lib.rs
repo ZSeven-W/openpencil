@@ -3,8 +3,8 @@
 //! Raster (PNG/JPEG/WEBP) renders through the SAME scene painter the live
 //! editor canvas uses — `canvas_viewport_paint::paint_node` driven over
 //! `jian-render`'s headless `wgpu` offscreen renderer (`WgpuSceneRasterizer`) —
-//! and encodes pixels in pure Rust (`png`, `jpeg-encoder`, `zenwebp` lossy +
-//! lossless).
+//! and encodes pixels in pure Rust (`png`, `jpeg-encoder`, `image-webp`
+//! lossless VP8L).
 //!
 //! PDF emits real vector PDF operators via `krilla`, with `@2x` headless
 //! `wgpu` local raster fallbacks for non-vector effects (`ShaderFill`,

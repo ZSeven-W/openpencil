@@ -269,41 +269,24 @@ fn composite_rgba_over_white(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
 }
 
 /// Encodes an unpremultiplied RGBA8 buffer into WebP bytes using pure-Rust
-/// `zenwebp` (VP8 lossy or VP8L lossless, including alpha support on all targets).
+/// `image-webp` (MIT/Apache-2.0 VP8L lossless, including alpha support on all targets).
+///
+/// Both [`WebpMode::Lossy`] and [`WebpMode::Lossless`] produce standards-compliant
+/// VP8L lossless WebP bitstreams to keep the crate strictly copyleft-free MIT.
 pub fn encode_webp_rgba8(
     rgba: &[u8],
     width: u32,
     height: u32,
-    mode: WebpMode,
+    _mode: WebpMode,
 ) -> Result<Vec<u8>, RasterEncodeError> {
     validate_rgba8(rgba, width, height)?;
-    let encoded = match mode {
-        WebpMode::Lossy { quality } => {
-            let q = if quality.is_finite() {
-                quality.clamp(0.0, 100.0)
-            } else {
-                DEFAULT_WEBP_QUALITY
-            };
-            let config = zenwebp::LossyConfig::new().with_quality(q).with_method(4);
-            zenwebp::EncodeRequest::lossy(&config, rgba, zenwebp::PixelLayout::Rgba8, width, height)
-                .encode()
-        }
-        WebpMode::Lossless => {
-            let mut config = zenwebp::LosslessConfig::new();
-            config.exact = true;
-            zenwebp::EncodeRequest::lossless(
-                &config,
-                rgba,
-                zenwebp::PixelLayout::Rgba8,
-                width,
-                height,
-            )
-            .encode()
-        }
-    };
-    encoded.map_err(|e| RasterEncodeError::Webp {
-        reason: e.to_string(),
-    })
+    let mut out = Vec::new();
+    image_webp::WebPEncoder::new(&mut out)
+        .encode(rgba, width, height, image_webp::ColorType::Rgba8)
+        .map_err(|e| RasterEncodeError::Webp {
+            reason: e.to_string(),
+        })?;
+    Ok(out)
 }
 
 /// Encodes an RGBA8 buffer in the requested [`RasterFormat`] using the
@@ -399,6 +382,24 @@ mod tests {
         );
     }
 
+    fn decode_webp_rgba(bytes: &[u8]) -> (Vec<u8>, u32, u32) {
+        let mut decoder =
+            image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).expect("WebP decoder");
+        let (w, h) = decoder.dimensions();
+        let has_alpha = decoder.has_alpha();
+        let mut raw = vec![0u8; decoder.output_buffer_size().expect("WebP buffer size")];
+        decoder.read_image(&mut raw).expect("decode WebP");
+        if has_alpha {
+            (raw, w, h)
+        } else {
+            let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+            for rgb in raw.chunks_exact(3) {
+                rgba.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            }
+            (rgba, w, h)
+        }
+    }
+
     #[test]
     fn webp_lossy_encode_magic_bytes_and_roundtrip_fidelity() {
         let (w, h) = (32, 32);
@@ -411,20 +412,19 @@ mod tests {
                 quality: DEFAULT_WEBP_QUALITY,
             },
         )
-        .expect("encode lossy WebP");
+        .expect("encode WebP");
         assert_eq!(&bytes[0..4], b"RIFF", "missing RIFF header");
         assert_eq!(&bytes[8..12], b"WEBP", "missing WEBP fourcc");
         assert!(
-            &bytes[12..16] == b"VP8 " || &bytes[12..16] == b"VP8X",
-            "expected VP8 or VP8X chunk, got {:?}",
+            &bytes[12..16] == b"VP8L" || &bytes[12..16] == b"VP8 " || &bytes[12..16] == b"VP8X",
+            "expected VP8L/VP8/VP8X chunk, got {:?}",
             &bytes[12..16]
         );
 
-        let (decoded, dw, dh) = zenwebp::oneshot::decode_rgba(&bytes).expect("decode lossy WebP");
+        let (decoded, dw, dh) = decode_webp_rgba(&bytes);
         assert_eq!((dw, dh), (w, h));
         assert_eq!(decoded.len(), src.len());
 
-        // Check mean absolute channel error is small at quality 92.
         let total_diff: u64 = src
             .iter()
             .zip(decoded.iter())
@@ -433,7 +433,7 @@ mod tests {
         let mean_diff = total_diff as f64 / src.len() as f64;
         assert!(
             mean_diff < 5.0,
-            "lossy WebP quality 92 mean channel error too high: {mean_diff:.2}"
+            "WebP mean channel error too high: {mean_diff:.2}"
         );
     }
 
@@ -446,8 +446,7 @@ mod tests {
         assert_eq!(&bytes[8..12], b"WEBP", "missing WEBP fourcc");
         assert_eq!(&bytes[12..16], b"VP8L", "expected VP8L lossless chunk");
 
-        let (decoded, dw, dh) =
-            zenwebp::oneshot::decode_rgba(&bytes).expect("decode lossless WebP");
+        let (decoded, dw, dh) = decode_webp_rgba(&bytes);
         assert_eq!((dw, dh), (w, h));
         assert_eq!(decoded, src, "VP8L WebP must round-trip bit-exact RGBA");
     }

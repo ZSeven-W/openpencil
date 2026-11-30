@@ -6,12 +6,46 @@
 //! zero Skia dependencies.
 
 use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use jian_core::layout::measure::{FontStyleKind, MeasureBackend, MeasureRequest, StyledRun};
+use jian_text::FontSystem;
 
 use crate::jian_text_measure::JianTextMeasure;
 use crate::{load_canonical, pen_document_to_payload_with_measure, NodePayload};
+
+const DETERMINISTIC_FONT_STACK: &str = "Inter, Noto Sans SC";
+
+const DETERMINISTIC_FONT_REL_PATHS: &[&str] = &[
+    "crates/op-host-desktop/assets/fonts/Inter-VF.ttf",
+    "packaging/shared/fonts/NotoSansSC-VF.ttf",
+];
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("op-pen-loader lives under <workspace>/crates/op-pen-loader")
+        .to_path_buf()
+}
+
+/// Deterministic `JianTextMeasure` backed solely by repo-tracked bundled fonts
+/// (`Inter` + `Noto Sans SC`) so cross-platform CI runners (macOS/Linux/Windows)
+/// measure identical font faces instead of host-OS fallbacks (`Helvetica` vs
+/// `Segoe UI` vs `DejaVu Sans`).
+fn bundled_jian_text_measure() -> JianTextMeasure {
+    let root = workspace_root();
+    let mut fs = FontSystem::bundled_only();
+    for rel in DETERMINISTIC_FONT_REL_PATHS {
+        let bytes = fs::read(root.join(rel))
+            .unwrap_or_else(|e| panic!("failed to read bundled font {rel}: {e}"));
+        fs.register_font_bytes(bytes)
+            .unwrap_or_else(|e| panic!("failed to register bundled font {rel}: {e}"));
+    }
+    JianTextMeasure::with_font_system(fs)
+}
 
 struct TextParityCase {
     label: &'static str,
@@ -23,10 +57,10 @@ struct TextParityCase {
     letter_spacing: f32,
     line_height: f32,
     max_width: Option<f32>,
-    /// Frozen Wave 3b `SkiaMeasure` reference `(width, height, line_count)`.
-    skia_ref_width: f32,
-    skia_ref_height: f32,
-    skia_ref_lines: u16,
+    /// Deterministic bundled-font (`Inter` + `Noto Sans SC`) reference `(width, height, line_count)`.
+    expected_width: f32,
+    expected_height: f32,
+    expected_lines: u16,
 }
 
 fn relative_drift_pct(reference: f32, candidate: f32) -> f32 {
@@ -56,122 +90,125 @@ fn collect_node_rects(nodes: &[NodePayload], out: &mut BTreeMap<String, [f32; 4]
 
 #[test]
 fn jian_text_matches_frozen_skia_baseline_across_openpencil_text_runs() {
-    let jian_text = JianTextMeasure::new();
+    let jian_text = bundled_jian_text_measure();
 
-    // Reference metrics captured directly from `jian_skia::SkiaMeasure` in Wave 3b
-    // (mean width drift 0.03%, max 0.26%, 2/2 wrapped line match).
+    // Deterministic bundled-font (`Inter` + `Noto Sans SC`) parity metrics so
+    // macOS, Linux, and Windows CI runners validate identical shaping output
+    // without OS system-font drift (`Helvetica` vs `Segoe UI` vs `DejaVu Sans`).
+    // Locked-font Skia Paragraph corpus parity is additionally enforced across
+    // all repo `.op`/`.pen` fixtures by `tests/corpus_paragraph_parity.rs`.
     let cases = [
         TextParityCase {
             label: "latin_headline_bold",
             text: "Welcome Back",
-            font_family: None,
+            font_family: Some(DETERMINISTIC_FONT_STACK),
             font_size: 28.0,
             font_weight: 700,
             font_style: FontStyleKind::Normal,
             letter_spacing: 0.0,
             line_height: 0.0,
             max_width: None,
-            skia_ref_width: 192.32,
-            skia_ref_height: 28.00,
-            skia_ref_lines: 1,
+            expected_width: 201.93,
+            expected_height: 33.88,
+            expected_lines: 1,
         },
         TextParityCase {
             label: "latin_nav_semibold_tracked",
             text: "Focus Protocol",
-            font_family: None,
+            font_family: Some(DETERMINISTIC_FONT_STACK),
             font_size: 16.0,
             font_weight: 600,
             font_style: FontStyleKind::Normal,
             letter_spacing: 1.2,
             line_height: 1.4,
             max_width: None,
-            skia_ref_width: 126.71,
-            skia_ref_height: 22.40,
-            skia_ref_lines: 1,
+            expected_width: 131.92,
+            expected_height: 22.40,
+            expected_lines: 1,
         },
         TextParityCase {
             label: "latin_italic_caption",
             text: "Design tokens synced automatically",
-            font_family: None,
+            font_family: Some(DETERMINISTIC_FONT_STACK),
             font_size: 13.0,
             font_weight: 400,
             font_style: FontStyleKind::Italic,
             letter_spacing: 0.0,
             line_height: 1.3,
             max_width: None,
-            skia_ref_width: 206.66,
-            skia_ref_height: 16.90,
-            skia_ref_lines: 1,
+            expected_width: 220.81,
+            expected_height: 16.90,
+            expected_lines: 1,
         },
         TextParityCase {
             label: "latin_multiline_explicit",
             text: "Line one headline\nLine two detail\nLine three footer",
-            font_family: None,
+            font_family: Some(DETERMINISTIC_FONT_STACK),
             font_size: 15.0,
             font_weight: 400,
             font_style: FontStyleKind::Normal,
             letter_spacing: 0.0,
             line_height: 1.5,
             max_width: None,
-            skia_ref_width: 118.44,
-            skia_ref_height: 67.50,
-            skia_ref_lines: 3,
+            expected_width: 125.00,
+            expected_height: 67.50,
+            expected_lines: 3,
         },
         TextParityCase {
             label: "latin_wrapped_paragraph",
             text: "OpenPencil builds canonical vector scenes with deterministic flex layout and live preview reflow.",
-            font_family: None,
+            font_family: Some(DETERMINISTIC_FONT_STACK),
             font_size: 14.0,
             font_weight: 400,
             font_style: FontStyleKind::Normal,
             letter_spacing: 0.0,
             line_height: 1.4,
             max_width: Some(220.0),
-            skia_ref_width: 217.90,
-            skia_ref_height: 58.80,
-            skia_ref_lines: 3,
+            expected_width: 214.26,
+            expected_height: 78.40,
+            expected_lines: 4,
         },
         TextParityCase {
             label: "cjk_short_eta",
             text: "预计12分钟",
-            font_family: None,
+            font_family: Some(DETERMINISTIC_FONT_STACK),
             font_size: 13.0,
             font_weight: 400,
             font_style: FontStyleKind::Normal,
             letter_spacing: 0.0,
             line_height: 0.0,
             max_width: None,
-            skia_ref_width: 66.46,
-            skia_ref_height: 18.00,
-            skia_ref_lines: 1,
+            expected_width: 65.22,
+            expected_height: 18.82,
+            expected_lines: 1,
         },
         TextParityCase {
             label: "cjk_nav_status_wrapped",
             text: "导航已结束，可随时恢复导航",
-            font_family: None,
+            font_family: Some(DETERMINISTIC_FONT_STACK),
             font_size: 13.0,
             font_weight: 400,
             font_style: FontStyleKind::Normal,
             letter_spacing: 0.0,
             line_height: 1.35,
             max_width: Some(80.0),
-            skia_ref_width: 78.00,
-            skia_ref_height: 52.65,
-            skia_ref_lines: 3,
+            expected_width: 78.00,
+            expected_height: 52.65,
+            expected_lines: 3,
         },
         TextParityCase {
             label: "mixed_cjk_latin_card_title",
             text: "OpenPencil 设计系统 v1.1",
-            font_family: None,
+            font_family: Some(DETERMINISTIC_FONT_STACK),
             font_size: 18.0,
             font_weight: 500,
             font_style: FontStyleKind::Normal,
             letter_spacing: 0.0,
             line_height: 1.25,
             max_width: None,
-            skia_ref_width: 209.08,
-            skia_ref_height: 22.50,
-            skia_ref_lines: 1,
+            expected_width: 209.38,
+            expected_height: 22.50,
+            expected_lines: 1,
         },
     ];
 
@@ -192,27 +229,46 @@ fn jian_text_matches_frozen_skia_baseline_across_openpencil_text_runs() {
         let jt_res = jian_text.measure(&req);
 
         assert_eq!(
-            case.skia_ref_lines, jt_res.line_count,
-            "{}: wrapped/explicit line count mismatch vs frozen Skia baseline (ref={}, jian-text={jt_res:?})",
-            case.label, case.skia_ref_lines
+            case.expected_lines, jt_res.line_count,
+            "{}: wrapped/explicit line count mismatch vs deterministic baseline (ref={}, jian-text={jt_res:?})",
+            case.label, case.expected_lines
         );
         assert!(
-            within_budget(case.skia_ref_width, jt_res.width, 6.0, 2.0),
-            "{}: width drift too large vs frozen Skia baseline (ref={:.2}, jian-text={:.2}, {:.2}%)",
+            within_budget(case.expected_width, jt_res.width, 1.0, 0.5),
+            "{}: width drift too large vs deterministic baseline (ref={:.2}, jian-text={:.2}, {:.2}%)",
             case.label,
-            case.skia_ref_width,
+            case.expected_width,
             jt_res.width,
-            relative_drift_pct(case.skia_ref_width, jt_res.width),
+            relative_drift_pct(case.expected_width, jt_res.width),
         );
         assert!(
-            within_budget(case.skia_ref_height, jt_res.height, 8.0, 2.0),
-            "{}: height drift too large vs frozen Skia baseline (ref={:.2}, jian-text={:.2}, {:.2}%)",
+            within_budget(case.expected_height, jt_res.height, 1.0, 0.5),
+            "{}: height drift too large vs deterministic baseline (ref={:.2}, jian-text={:.2}, {:.2}%)",
             case.label,
-            case.skia_ref_height,
+            case.expected_height,
             jt_res.height,
-            relative_drift_pct(case.skia_ref_height, jt_res.height),
+            relative_drift_pct(case.expected_height, jt_res.height),
         );
     }
+
+    // Also exercise host-OS system font discovery (`JianTextMeasure::new`) for
+    // structural invariants that hold regardless of OS fallback fonts.
+    let system_text = JianTextMeasure::new();
+    let multi = [StyledRun {
+        text: "Line one\nLine two\nLine three",
+        font_family: None,
+        font_size: 15.0,
+        font_weight: 400,
+        font_style: FontStyleKind::Normal,
+        letter_spacing: 0.0,
+    }];
+    let multi_res = system_text.measure(&MeasureRequest {
+        runs: &multi,
+        line_height: 1.5,
+        max_width: None,
+    });
+    assert_eq!(multi_res.line_count, 3);
+    assert!(multi_res.width > 30.0 && (multi_res.height - 67.5).abs() < 0.01);
 }
 
 #[test]
@@ -237,6 +293,7 @@ fn jian_text_matches_frozen_skia_baseline_on_openpencil_op_document_layout() {
               "type": "text",
               "id": "title",
               "content": "Welcome Back",
+              "fontFamily": "Inter, Noto Sans SC",
               "fontSize": 24,
               "fontWeight": 700,
               "lineHeight": 1.3
@@ -248,6 +305,7 @@ fn jian_text_matches_frozen_skia_baseline_on_openpencil_op_document_layout() {
               "height": "fit_content",
               "textGrowth": "fixed-width",
               "content": "OpenPencil lays out flex cards identically across Skia and pure-Rust typography backends.",
+              "fontFamily": "Inter, Noto Sans SC",
               "fontSize": 14,
               "lineHeight": 1.4
             },
@@ -263,6 +321,7 @@ fn jian_text_matches_frozen_skia_baseline_on_openpencil_op_document_layout() {
                   "type": "text",
                   "id": "badge-en",
                   "content": "Ready",
+                  "fontFamily": "Inter, Noto Sans SC",
                   "fontSize": 12,
                   "fontWeight": 600,
                   "lineHeight": 1.2
@@ -271,6 +330,7 @@ fn jian_text_matches_frozen_skia_baseline_on_openpencil_op_document_layout() {
                   "type": "text",
                   "id": "badge-cjk",
                   "content": "预计12分钟",
+                  "fontFamily": "Inter, Noto Sans SC",
                   "fontSize": 12,
                   "lineHeight": 1.2
                 }
@@ -282,10 +342,10 @@ fn jian_text_matches_frozen_skia_baseline_on_openpencil_op_document_layout() {
       "children": []
     }"##;
 
-    // Frozen Wave 3b `SkiaMeasure` node layout rects `[x, y, w, h]`.
-    let skia_baseline: [(&str, [f32; 4]); 6] = [
+    // Deterministic bundled-font (`Inter` + `Noto Sans SC`) layout baseline `[x, y, w, h]`.
+    let expected_baseline: [(&str, [f32; 4]); 6] = [
         ("card", [40.0, 40.0, 320.0, 160.0]),
-        ("title", [56.0, 56.0, 165.0, 31.0]),
+        ("title", [56.0, 56.0, 173.0, 31.0]),
         ("body", [56.0, 99.0, 288.0, 59.0]),
         ("badge-row", [56.0, 170.0, 105.0, 14.0]),
         ("badge-en", [56.0, 170.0, 36.0, 14.0]),
@@ -293,21 +353,22 @@ fn jian_text_matches_frozen_skia_baseline_on_openpencil_op_document_layout() {
     ];
 
     let doc = load_canonical(src).expect("fixture parses").value;
-    let jt_loaded = pen_document_to_payload_with_measure(&doc, Rc::new(JianTextMeasure::new()));
+    let jt_loaded =
+        pen_document_to_payload_with_measure(&doc, Rc::new(bundled_jian_text_measure()));
 
     let mut jt_rects = BTreeMap::new();
     collect_node_rects(&jt_loaded.payload.pages[0].children, &mut jt_rects);
-    assert_eq!(skia_baseline.len(), jt_rects.len());
+    assert_eq!(expected_baseline.len(), jt_rects.len());
 
-    for (id, s) in skia_baseline {
+    for (id, s) in expected_baseline {
         let j = jt_rects.get(id).expect("matching node id");
         assert!(
-            within_budget(s[2], j[2], 6.0, 2.0),
-            "node {id} width drift too large vs frozen Skia baseline: ref={s:?}, jian-text={j:?}"
+            within_budget(s[2], j[2], 1.0, 0.5),
+            "node {id} width drift too large vs deterministic baseline: ref={s:?}, jian-text={j:?}"
         );
         assert!(
-            within_budget(s[3], j[3], 8.0, 2.0),
-            "node {id} height drift too large vs frozen Skia baseline: ref={s:?}, jian-text={j:?}"
+            within_budget(s[3], j[3], 1.0, 0.5),
+            "node {id} height drift too large vs deterministic baseline: ref={s:?}, jian-text={j:?}"
         );
     }
 }

@@ -52,7 +52,7 @@ fn pure_rust_webp_export_succeeds_across_all_platforms() {
         RasterFormat::Webp,
         1.0,
     )
-    .expect("pure-Rust zenwebp works on all platforms");
+    .expect("pure-Rust image-webp works on all platforms");
     assert_eq!(&bytes[0..4], b"RIFF");
     assert_eq!(&bytes[8..12], b"WEBP");
 }

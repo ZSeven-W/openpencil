@@ -11,7 +11,7 @@ name = "op_render_export"
 path = "src/lib.rs"
 
 [features]
-# Pure-Rust export (`wgpu` + `jian-render` + `krilla` + `zenwebp` + `png` + `jpeg-encoder`)
+# Pure-Rust export (`wgpu` + `jian-render` + `krilla` + `image-webp` + `png` + `jpeg-encoder`)
 # is now the sole default backend with zero C++ Skia dependencies.
 default = ["pure-rust-export", "motion-export"]
 pure-rust-export = []
@@ -39,7 +39,7 @@ base64 = "0.22"
 usvg = { version = "0.48", default-features = false }
 skrifa = "0.49"
 krilla = "0.8.2"
-zenwebp = "0.4.6"
+image-webp = "0.2.4"
 jpeg-encoder = "0.7.1"
 thiserror = { workspace = true }
 

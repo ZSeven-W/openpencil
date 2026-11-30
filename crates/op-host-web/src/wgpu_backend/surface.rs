@@ -6,39 +6,46 @@ use jian_render::{GpuRenderer, RenderScene};
 
 use super::WgpuWebError;
 
-/// Attach a browser `<canvas>` element to `slot` using `raw-window-handle`'s
-/// `WebCanvasWindowHandle` + `WebDisplayHandle`.
+/// Initialize a [`GpuContext`] and configured [`SurfaceSlot`] for a browser
+/// `<canvas>` element using WebGPU primary with virgin-canvas WebGL2 fallback.
 ///
-/// The pointer to `&wasm_bindgen::JsValue` is only dereferenced synchronously
-/// inside `wgpu::Instance::create_surface_unsafe` (which clones the JS handle
-/// immediately), so borrowing the stack slot for the duration of the call is
-/// sound on `wasm32`.
+/// The cloned `JsValue` is heap-boxed (`Box<JsValue>`) so the raw pointer held
+/// inside `WebCanvasWindowHandle` stays at a stable address across `.await`
+/// points until `new_with_raw_surface_async` finishes creating and configuring
+/// the `wgpu::Surface` (which clones the JS handle internally).
 #[cfg(target_arch = "wasm32")]
-pub(super) fn attach_html_canvas(
-    slot: &mut SurfaceSlot,
-    ctx: &GpuContext,
+pub(super) async fn init_context_and_canvas(
     canvas: &web_sys::HtmlCanvasElement,
     physical_size: PhysicalSize,
     dpr: f32,
-) -> Result<(), WgpuWebError> {
+) -> Result<(GpuContext, SurfaceSlot), WgpuWebError> {
     use jian_gpu::raw_window_handle::{
         RawDisplayHandle, RawWindowHandle, WebCanvasWindowHandle, WebDisplayHandle,
     };
+    use jian_gpu::GpuConfig;
     use std::ffi::c_void;
     use std::ptr::NonNull;
     use wasm_bindgen::JsValue;
 
-    let js_val: &JsValue = canvas.as_ref();
-    let ptr = NonNull::from(js_val).cast::<c_void>();
+    let boxed_js: Box<JsValue> = Box::new(JsValue::from(canvas.clone()));
+    let ptr = NonNull::from(boxed_js.as_ref()).cast::<c_void>();
     let win_handle = RawWindowHandle::WebCanvas(WebCanvasWindowHandle::new(ptr));
     let disp_handle = RawDisplayHandle::Web(WebDisplayHandle::new());
 
-    // SAFETY: `js_val` points to a valid live `HtmlCanvasElement` JsValue for the
-    // synchronous duration of `create_surface_unsafe`, where `wgpu` clones it.
-    unsafe {
-        slot.attach_surface(ctx, win_handle, disp_handle, physical_size, dpr)?;
-    }
-    Ok(())
+    // SAFETY: `boxed_js` is heap-allocated and kept alive until after
+    // `new_with_raw_surface_async` completes surface creation & configuration.
+    let res = unsafe {
+        GpuContext::new_with_raw_surface_async(
+            GpuConfig::default(),
+            win_handle,
+            disp_handle,
+            physical_size,
+            dpr,
+        )
+        .await
+    };
+    drop(boxed_js);
+    Ok(res?)
 }
 
 /// Present `scene` onto an attached [`SurfaceSlot`], auto-reconfiguring once on

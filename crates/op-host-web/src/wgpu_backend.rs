@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use jian_a11y::{LiveAnnounceQueue, LiveAnnouncement, LivePoliteness};
-use jian_gpu::{AdapterCapabilities, GpuConfig, GpuContext, OffscreenTarget, SurfaceSlot};
+use jian_gpu::{AdapterCapabilities, GpuContext, OffscreenTarget, SurfaceSlot};
 use jian_render::{GpuRenderer, JianTextEngine, PainterSceneAdapter};
 use op_editor_ui::Color;
 use thiserror::Error;
@@ -81,9 +81,7 @@ impl WgpuWebBackend {
         let logical_h = logical_h.max(1);
         let physical = surface::compute_physical_size(logical_w, logical_h, dpr);
 
-        let ctx = GpuContext::new_headless_async(GpuConfig::default()).await?;
-        let mut surface_slot = SurfaceSlot::new();
-        surface::attach_html_canvas(&mut surface_slot, &ctx, canvas, physical, dpr)?;
+        let (ctx, surface_slot) = surface::init_context_and_canvas(canvas, physical, dpr).await?;
 
         let renderer = GpuRenderer::new(&ctx);
         let text_engine = Arc::new(JianTextEngine::bundled_only());
@@ -116,7 +114,7 @@ impl WgpuWebBackend {
         let logical_h = logical_h.max(1);
         let physical = surface::compute_physical_size(logical_w, logical_h, dpr);
 
-        let ctx = GpuContext::new_headless(GpuConfig::headless())?;
+        let ctx = GpuContext::new_headless(jian_gpu::GpuConfig::headless())?;
         let offscreen = OffscreenTarget::new(&ctx, physical.width, physical.height)?;
         let renderer = GpuRenderer::new(&ctx);
         let text_engine = Arc::new(JianTextEngine::new());

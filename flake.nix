@@ -285,14 +285,17 @@
               console.log(WebAssembly.Module.imports(mod).filter(i => i.module === "env").length);
             }).catch(e => { console.error(e); process.exit(1); });
           ' "$out/${rawName}")"
+          echo "wasmGate ${rawName}: env_count=$env_count"
           test "$env_count" = 0
-          gzip_bytes="$(${pkgs.gzip}/bin/gzip -c "$out/${rawName}" | ${pkgs.coreutils}/bin/wc -c)"
+          gzip_bytes="$(${pkgs.gzip}/bin/gzip -9 -c "$out/${rawName}" | ${pkgs.coreutils}/bin/wc -c)"
+          echo "wasmGate ${rawName}: gzip_bytes=$gzip_bytes (limit 6815744)"
           test "$gzip_bytes" -le 6815744
         '';
 
         webHostBundle = craneLib.buildPackage (commonArgs
           // {
             pname = "openpencil-web-bundle";
+            CARGO_PROFILE_RELEASE_OPT_LEVEL = "z";
             cargoBuildCommand = "cargo build --release --target wasm32-unknown-unknown --package op-host-web";
             nativeBuildInputs = commonArgs.nativeBuildInputs ++ [wasmBindgen.package pkgs.binaryen pkgs.nodejs pkgs.gzip];
             installPhase = ''
@@ -307,6 +310,7 @@
         webSdkWasm = craneLib.buildPackage (commonArgs
           // {
             pname = "openpencil-web-sdk-wasm";
+            CARGO_PROFILE_RELEASE_OPT_LEVEL = "z";
             cargoBuildCommand = "cargo build --release --target wasm32-unknown-unknown --package op-web-sdk";
             nativeBuildInputs = commonArgs.nativeBuildInputs ++ [wasmBindgen.package pkgs.binaryen pkgs.nodejs pkgs.gzip];
             installPhase = ''

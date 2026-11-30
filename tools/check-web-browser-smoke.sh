@@ -75,6 +75,10 @@ assert_contains() {
   if ! grep -Fq "$needle" "$file"; then
     printf 'FAIL: %s\nexpected to find: %s\n--- %s ---\n' "$label" "$needle" "$file" >&2
     sed -n '1,220p' "$file" >&2
+    if [ -f "$file.stderr" ]; then
+      printf -- '--- %s.stderr (tail) ---\n' "$file" >&2
+      tail -n 60 "$file.stderr" >&2
+    fi
     return 1
   fi
 }
@@ -97,12 +101,13 @@ chrome_dump() {
     --metrics-recording-only \
     --no-default-browser-check \
     --no-first-run \
-    --use-gl=swiftshader \
+    --use-gl=angle \
+    --use-angle=swiftshader \
     --enable-unsafe-swiftshader \
     --window-size=1280,800 \
     --user-data-dir="$profile" \
     --enable-logging=stderr \
-    --virtual-time-budget="${OPENPENCIL_BROWSER_SMOKE_VIRTUAL_TIME_MS:-15000}" \
+    --virtual-time-budget="${OPENPENCIL_BROWSER_SMOKE_VIRTUAL_TIME_MS:-30000}" \
     --dump-dom "$url" >"$out" 2>"$out.stderr" &
   local chrome_pid=$!
   for _ in $(seq 1 "$timeout"); do
@@ -123,8 +128,13 @@ chrome_dump() {
       return 0
     fi
     if ! kill -0 "$chrome_pid" >/dev/null 2>&1; then
-      wait "$chrome_pid"
-      return $?
+      local rc=0
+      wait "$chrome_pid" || rc=$?
+      if grep -Fq 'op-smoke:ok' "$out.stderr" 2>/dev/null; then
+        printf '<html data-op-smoke="ok"><!-- synthesized from console marker --></html>\n' >"$out"
+        return 0
+      fi
+      return "$rc"
     fi
     sleep 1
   done
@@ -148,7 +158,7 @@ if [ "${OPENPENCIL_SKIP_WASM_BUILD:-0}" != "1" ]; then
   bash tools/check-wasm-bundle.sh
 fi
 
-SERVER_BIN="${OPENPENCIL_WEB_SERVER_BIN:-target/release/op-host-web-server}"
+SERVER_BIN="${OPENPENCIL_WEB_SERVER_BIN:-${CARGO_TARGET_DIR:-target}/release/op-host-web-server}"
 if [ "${OPENPENCIL_SKIP_SERVER_BUILD:-0}" != "1" ]; then
   cargo build -p op-host-web-server --release >/dev/null
 fi

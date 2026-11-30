@@ -521,6 +521,7 @@ impl WgpuDesktopRenderer {
     #[tracing::instrument(skip(self))]
     pub fn teardown(&mut self) -> Result<(), DesktopSurfaceError> {
         tracing::info!(target: "op_host_native::wgpu", "teardown");
+        let _ = self.ctx.device().poll(jian_gpu::wgpu::PollType::Poll);
         Ok(())
     }
 
