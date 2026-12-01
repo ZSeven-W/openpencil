@@ -126,13 +126,14 @@ wgpu-backend = [
   "dep:jian-a11y",
   "dep:jian-widgets",
   "dep:wasm-bindgen-futures",
+  # Layout measurement that matches the browser text fallback.
+  "dep:op-pen-loader",
+  "op-pen-loader?/jian-text-measure",
 ]
 # Full OpenPencil browser editor shell (widgets, preview, chat, codegen, Figma IO,
 # live-sync, VS Code bridge, fonts, spatial ARIA mirror, mobile touch + 16px IME).
 web = [
   "wgpu-backend",
-  "dep:op-pen-loader",
-  "op-pen-loader?/jian-text-measure",
   "dep:jian-ops-schema",
   "dep:serde",
   "dep:serde_json",

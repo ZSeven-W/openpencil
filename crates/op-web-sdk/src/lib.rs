@@ -42,6 +42,10 @@ impl Viewer {
     /// Construct an empty viewer (no document loaded yet).
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
+        // Before any layout: text the browser paints (fonts the viewer never
+        // registered) must be sized by the browser too, or its box collapses.
+        #[cfg(all(target_arch = "wasm32", feature = "wgpu-backend"))]
+        op_host_web::wgpu_backend::install_browser_aware_layout_measure();
         Viewer {
             doc: None,
             active_page: 0,

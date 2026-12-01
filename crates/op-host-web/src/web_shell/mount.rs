@@ -22,6 +22,8 @@ pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
     use web_sys::{MouseEvent, WheelEvent};
 
     console_error_panic_hook::set_once();
+    // Before any layout: size text the browser paints with browser metrics.
+    crate::wgpu_backend::install_browser_aware_layout_measure();
 
     let window = web_sys::window().ok_or_else(|| JsValue::from_str("mount_web: no window"))?;
     crate::vscode_bridge::install_early();

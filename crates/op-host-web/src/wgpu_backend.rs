@@ -20,6 +20,8 @@ use thiserror::Error;
 // The canvas rasterizer and the loss listeners only run in the browser; on
 // native their pure helpers are reached by unit tests alone.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod browser_measure;
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod browser_text;
 mod mount;
 mod painter;
@@ -27,6 +29,7 @@ mod painter;
 mod recovery;
 mod surface;
 
+pub use browser_measure::install_browser_aware_layout_measure;
 pub use mount::{mount_wgpu, WgpuWebShell};
 
 /// Structured error returned by [`WgpuWebBackend`] initialization and frame present.
