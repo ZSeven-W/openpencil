@@ -8,7 +8,33 @@ use op_editor_ui::{
     TextBaselineRequest, TextLayout,
 };
 
+use super::browser_text::{first_baseline, BrowserMetrics, BrowserTextStyle};
 use super::WgpuWebBackend;
+
+impl WgpuWebBackend {
+    /// Browser metrics for `text` when the registered fonts cannot cover it,
+    /// `None` when `jian-text` can shape it. Paint (`draw_text`) and every
+    /// measurement below take the same branch for the same text.
+    fn browser_metrics(
+        &mut self,
+        text: &str,
+        family: &str,
+        font_size: f32,
+        weight: u16,
+        italic: bool,
+    ) -> Option<BrowserMetrics> {
+        if self.text_engine.covers_text(text) {
+            return None;
+        }
+        Some(self.browser_text.measure(&BrowserTextStyle {
+            text,
+            family,
+            font_size,
+            weight,
+            italic,
+        }))
+    }
+}
 
 impl RenderBackend for WgpuWebBackend {
     fn begin_frame(&mut self) {
@@ -35,7 +61,33 @@ impl RenderBackend for WgpuWebBackend {
     }
 
     fn draw_text(&mut self, layout: &TextLayout, origin: Point2D) {
-        self.painter.draw_text(layout, origin);
+        if layout
+            .runs()
+            .iter()
+            .all(|run| self.text_engine.covers_text(&run.content))
+        {
+            self.painter.draw_text(layout, origin);
+            return;
+        }
+        let baseline_origin = self.painter.text_origin_is_baseline();
+        for run in layout.runs() {
+            if self.text_engine.covers_text(&run.content) {
+                let single = TextLayout::from_runs(vec![run.clone()], layout.italic());
+                self.painter.draw_text(&single, origin);
+                continue;
+            }
+            let run_origin = [origin.x + run.origin.x, origin.y + run.origin.y];
+            let sprites = self.browser_text.sprites_for_layout_run(
+                run,
+                layout.italic(),
+                run_origin,
+                baseline_origin,
+                self.dpr,
+            );
+            for sprite in sprites {
+                self.painter.push_sprite(sprite);
+            }
+        }
     }
 
     fn text_origin_is_baseline(&self) -> bool {
@@ -540,6 +592,9 @@ impl RenderBackend for WgpuWebBackend {
     }
 
     fn measure_text_weighted(&mut self, text: &str, font_size: f32, weight: u16) -> f32 {
+        if let Some(m) = self.browser_metrics(text, "", font_size, weight, false) {
+            return m.width;
+        }
         self.painter.measure_text_weighted(text, font_size, weight)
     }
 
@@ -552,6 +607,15 @@ impl RenderBackend for WgpuWebBackend {
     }
 
     fn text_first_baseline(&mut self, request: &TextBaselineRequest<'_>) -> f32 {
+        if let Some(m) = self.browser_metrics(
+            request.text,
+            request.font_family,
+            request.font_size,
+            request.font_weight,
+            request.italic,
+        ) {
+            return first_baseline(&m, request.font_size, request.line_height);
+        }
         self.painter.text_first_baseline(request)
     }
 
@@ -562,11 +626,17 @@ impl RenderBackend for WgpuWebBackend {
         weight: u16,
         italic: bool,
     ) -> f32 {
+        if let Some(m) = self.browser_metrics(text, "", font_size, weight, italic) {
+            return m.width;
+        }
         self.painter
             .measure_text_styled(text, font_size, weight, italic)
     }
 
     fn measure_text_family(&mut self, text: &str, font_size: f32, family: &str) -> f32 {
+        if let Some(m) = self.browser_metrics(text, family, font_size, 400, false) {
+            return m.width;
+        }
         self.painter.measure_text_family(text, font_size, family)
     }
 
@@ -578,6 +648,9 @@ impl RenderBackend for WgpuWebBackend {
         weight: u16,
         italic: bool,
     ) -> f32 {
+        if let Some(m) = self.browser_metrics(text, family, font_size, weight, italic) {
+            return m.width;
+        }
         self.painter
             .measure_text_family_styled(text, font_size, family, weight, italic)
     }
@@ -590,6 +663,16 @@ impl RenderBackend for WgpuWebBackend {
         weight: u16,
         italic: bool,
     ) -> TextMetrics {
+        if let Some(m) = self.browser_metrics(text, family, font_size, weight, italic) {
+            // Line box = the font box; offsets are measured from its top.
+            return TextMetrics {
+                width: m.width,
+                line_height: m.font_height(),
+                baseline: m.ascent,
+                ink_top: m.ascent - m.ink_ascent,
+                ink_bottom: m.ascent + m.ink_descent,
+            };
+        }
         self.painter
             .measure_text_metrics_family_styled(text, font_size, family, weight, italic)
     }

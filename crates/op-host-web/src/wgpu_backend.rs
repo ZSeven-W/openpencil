@@ -17,6 +17,10 @@ use jian_render::{GpuRenderer, JianTextEngine, PainterSceneAdapter};
 use op_editor_ui::Color;
 use thiserror::Error;
 
+// The canvas rasterizer only runs in the browser; on native its pure helpers
+// are reached by unit tests alone.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod browser_text;
 mod mount;
 mod painter;
 mod surface;
@@ -56,6 +60,8 @@ pub struct WgpuWebBackend {
     renderer: GpuRenderer,
     pub(super) painter: PainterSceneAdapter,
     text_engine: Arc<JianTextEngine>,
+    /// Browser canvas text path for runs the registered fonts cannot cover.
+    browser_text: browser_text::BrowserText,
     a11y_announcements: LiveAnnounceQueue,
     imported_families: Vec<String>,
     pub(super) clear_color: Color,
@@ -100,6 +106,7 @@ impl WgpuWebBackend {
             renderer,
             painter,
             text_engine,
+            browser_text: browser_text::BrowserText::new(),
             a11y_announcements: LiveAnnounceQueue::default(),
             imported_families: Vec::new(),
             clear_color: Color::rgb_u8(24, 24, 27),
@@ -138,6 +145,7 @@ impl WgpuWebBackend {
             renderer,
             painter,
             text_engine,
+            browser_text: browser_text::BrowserText::new(),
             a11y_announcements: LiveAnnounceQueue::default(),
             imported_families: Vec::new(),
             clear_color: Color::rgb_u8(24, 24, 27),
