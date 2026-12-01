@@ -70,9 +70,11 @@ pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
     let initial_locale = host.editor_state().editor_ui.effective_locale();
     let initial_catalog = crate::web_asset_fetch::prefetch_initial_catalog(initial_locale);
 
-    let backend = crate::wgpu_backend::init_wgpu_backend(&canvas_id, dpr, logical_w, logical_h)
+    let mut backend = crate::wgpu_backend::init_wgpu_backend(&canvas_id, dpr, logical_w, logical_h)
         .await
         .map_err(|err| JsValue::from_str(&err.to_string()))?;
+    // A rebuilt GPU context (after device / context loss) paints on the next frame.
+    backend.set_repaint_hook(Rc::new(crate::repaint_coalescer::request));
 
     crate::studio_web::apply_entry_surface(host.editor_state_mut());
     if let Some(catalog) = initial_catalog {

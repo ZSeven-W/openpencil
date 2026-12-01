@@ -217,11 +217,13 @@ impl Viewer {
         if let Some(reason) = resolution.fallback_reason.as_ref() {
             js_console_warn(&reason.to_string());
         }
-        let backend = Box::new(
+        let mut backend = Box::new(
             init_wgpu_backend(&canvas_id, dpr, css_w, css_h)
                 .await
                 .map_err(|err| JsValue::from_str(&err.to_string()))?,
         );
+        // A rebuilt GPU context (after device / context loss) paints on the next frame.
+        backend.set_repaint_hook(Rc::new(request_repaint_after_recovery));
 
         // Snapshot the current scene and viewport into the shared state so
         // the pump can paint immediately. Subsequent `load_str` + `push_scene`
@@ -421,6 +423,15 @@ fn request_pump_frame() -> bool {
 ///
 /// Writes into `pending_viewport`, NOT `inner.viewport` directly — same F3
 /// fix and rationale as `Viewer::push_scene` above.
+/// Re-arm the pump so a GPU context rebuilt after device loss gets painted.
+fn request_repaint_after_recovery() {
+    RENDER.with(|slot| {
+        if let Some(shared) = slot.borrow().as_ref() {
+            mark_and_arm(shared);
+        }
+    });
+}
+
 pub(crate) fn push_viewport_to_render(vp: DocViewport) {
     RENDER.with(|slot| {
         if let Some(shared) = slot.borrow().as_ref() {

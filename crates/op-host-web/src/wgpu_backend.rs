@@ -17,12 +17,14 @@ use jian_render::{GpuRenderer, JianTextEngine, PainterSceneAdapter};
 use op_editor_ui::Color;
 use thiserror::Error;
 
-// The canvas rasterizer only runs in the browser; on native its pure helpers
-// are reached by unit tests alone.
+// The canvas rasterizer and the loss listeners only run in the browser; on
+// native their pure helpers are reached by unit tests alone.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod browser_text;
 mod mount;
 mod painter;
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod recovery;
 mod surface;
 
 pub use mount::{mount_wgpu, WgpuWebShell};
@@ -70,6 +72,9 @@ pub struct WgpuWebBackend {
     logical_h: u32,
     frames_presented: u64,
     last_error: Option<WgpuWebError>,
+    /// Canvas loss listeners + async context rebuild (browser only).
+    #[cfg(target_arch = "wasm32")]
+    recovery: recovery::WebRecovery,
 }
 
 impl WgpuWebBackend {
@@ -115,6 +120,7 @@ impl WgpuWebBackend {
             logical_h,
             frames_presented: 0,
             last_error: None,
+            recovery: recovery::WebRecovery::install(canvas),
         })
     }
 
@@ -306,8 +312,61 @@ impl WgpuWebBackend {
         Ok(target.readback_rgba8(&self.ctx)?)
     }
 
+    /// Callback that schedules a repaint on the host's frame loop. Recovery
+    /// uses it to draw the first frame on a rebuilt context; without it the
+    /// canvas stays blank until some other input triggers a frame.
+    pub fn set_repaint_hook(&mut self, hook: std::rc::Rc<dyn Fn()>) {
+        #[cfg(target_arch = "wasm32")]
+        self.recovery.set_repaint_hook(hook);
+        // Headless backends have no context to lose.
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = hook;
+    }
+
+    /// Install a rebuilt context and decide whether this frame may touch the
+    /// GPU. Returns `false` when the frame must be skipped.
+    #[cfg(target_arch = "wasm32")]
+    fn prepare_gpu_for_frame(&mut self) -> bool {
+        if let Some(rebuilt) = self.recovery.take_ready() {
+            match rebuilt {
+                Ok((ctx, slot)) => {
+                    self.ctx = ctx;
+                    self.surface = slot;
+                    // The canvas may have been resized while the rebuild ran.
+                    let physical =
+                        surface::compute_physical_size(self.logical_w, self.logical_h, self.dpr);
+                    if let Err(err) = self.surface.resize(&self.ctx, physical, self.dpr) {
+                        self.last_error = Some(WgpuWebError::Gpu(err));
+                    }
+                    // Every GPU cache belonged to the dead device.
+                    self.renderer = GpuRenderer::new(&self.ctx);
+                    self.recovery.finish(true);
+                }
+                Err(err) => {
+                    self.last_error = Some(err);
+                    self.recovery.finish(false);
+                }
+            }
+        }
+        match self.recovery.gate(self.ctx.is_device_lost()) {
+            recovery::FrameGate::Render => true,
+            recovery::FrameGate::Skip => false,
+            recovery::FrameGate::StartRecovery => {
+                self.surface.detach_surface();
+                let physical =
+                    surface::compute_physical_size(self.logical_w, self.logical_h, self.dpr);
+                self.recovery.start(physical, self.dpr);
+                false
+            }
+        }
+    }
+
     pub(super) fn present_frame(&mut self) {
         let scene = self.painter.take_scene();
+        #[cfg(target_arch = "wasm32")]
+        if !self.prepare_gpu_for_frame() {
+            return;
+        }
         let res = if self.surface.is_attached() {
             surface::render_scene_to_surface(
                 &self.ctx,
@@ -329,6 +388,10 @@ impl WgpuWebBackend {
                 self.last_error = None;
             }
             Err(err) => {
+                #[cfg(target_arch = "wasm32")]
+                if recovery::is_loss_error(&err) {
+                    self.recovery.on_frame_lost();
+                }
                 self.last_error = Some(err);
             }
         }
