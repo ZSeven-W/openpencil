@@ -40,8 +40,9 @@ fn wgpu_backend_uses_pure_rust_jian_text_without_canvaskit_bridge() {
     let backend_src =
         std::fs::read_to_string(manifest_dir.join("src/wgpu_backend.rs")).expect("wgpu_backend.rs");
     assert!(
-        backend_src.contains("JianTextEngine::bundled_only()"),
-        "wasm32 WgpuWebBackend must initialize JianTextEngine::bundled_only()"
+        backend_src.contains("JianTextEngine::bundled_with_registered_fallback()"),
+        "wasm32 WgpuWebBackend must use only registered fonts, with those fonts backing the \
+         generic fallbacks (the browser has no platform fallback for jian-text)"
     );
     assert!(
         backend_src.contains("pub fn register_bundled_font(")

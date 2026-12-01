@@ -95,7 +95,9 @@ impl WgpuWebBackend {
         let (ctx, surface_slot) = surface::init_context_and_canvas(canvas, physical, dpr).await?;
 
         let renderer = GpuRenderer::new(&ctx);
-        let text_engine = Arc::new(JianTextEngine::bundled_only());
+        // No platform font fallback in the browser: registered faces back the
+        // generic families so a missing authored family still shapes.
+        let text_engine = Arc::new(JianTextEngine::bundled_with_registered_fallback());
         let painter = PainterSceneAdapter::with_shared_text_engine(
             logical_w,
             logical_h,
