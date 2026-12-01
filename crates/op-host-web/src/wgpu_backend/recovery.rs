@@ -117,11 +117,11 @@ mod web {
     struct Shared {
         flags: RecoveryFlags,
         ready: Option<Rebuilt>,
-        repaint: Option<Rc<dyn Fn()>>,
+        repaint: Option<fn()>,
     }
 
     fn request_repaint(shared: &Rc<RefCell<Shared>>) {
-        let hook = shared.borrow().repaint.clone();
+        let hook = shared.borrow().repaint;
         if let Some(hook) = hook {
             hook();
         }
@@ -166,7 +166,7 @@ mod web {
             }
         }
 
-        pub fn set_repaint_hook(&self, hook: Rc<dyn Fn()>) {
+        pub fn set_repaint_hook(&self, hook: fn()) {
             self.shared.borrow_mut().repaint = Some(hook);
         }
 

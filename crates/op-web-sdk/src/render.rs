@@ -223,7 +223,7 @@ impl Viewer {
                 .map_err(|err| JsValue::from_str(&err.to_string()))?,
         );
         // A rebuilt GPU context (after device / context loss) paints on the next frame.
-        backend.set_repaint_hook(Rc::new(request_repaint_after_recovery));
+        backend.set_repaint_hook(request_repaint_after_recovery);
 
         // Snapshot the current scene and viewport into the shared state so
         // the pump can paint immediately. Subsequent `load_str` + `push_scene`

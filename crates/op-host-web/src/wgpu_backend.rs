@@ -75,6 +75,8 @@ pub struct WgpuWebBackend {
     /// Canvas loss listeners + async context rebuild (browser only).
     #[cfg(target_arch = "wasm32")]
     recovery: recovery::WebRecovery,
+    /// Host frame request, re-armed on every rebuilt context.
+    repaint_hook: Option<fn()>,
 }
 
 impl WgpuWebBackend {
@@ -123,6 +125,7 @@ impl WgpuWebBackend {
             frames_presented: 0,
             last_error: None,
             recovery: recovery::WebRecovery::install(canvas),
+            repaint_hook: None,
         })
     }
 
@@ -162,6 +165,7 @@ impl WgpuWebBackend {
             logical_h,
             frames_presented: 0,
             last_error: None,
+            repaint_hook: None,
         })
     }
 
@@ -314,15 +318,21 @@ impl WgpuWebBackend {
         Ok(target.readback_rgba8(&self.ctx)?)
     }
 
-    /// Callback that schedules a repaint on the host's frame loop. Recovery
-    /// uses it to draw the first frame on a rebuilt context; without it the
-    /// canvas stays blank until some other input triggers a frame.
-    pub fn set_repaint_hook(&mut self, hook: std::rc::Rc<dyn Fn()>) {
+    /// Callback that schedules a repaint on the host's frame loop. It runs
+    /// the moment the GPU reports the device lost, so the next frame starts
+    /// recovery without waiting for unrelated input, and again once the
+    /// rebuilt context is ready to draw.
+    pub fn set_repaint_hook(&mut self, hook: fn()) {
+        self.repaint_hook = Some(hook);
+        self.arm_device_lost_notifier();
         #[cfg(target_arch = "wasm32")]
         self.recovery.set_repaint_hook(hook);
-        // Headless backends have no context to lose.
-        #[cfg(not(target_arch = "wasm32"))]
-        let _ = hook;
+    }
+
+    fn arm_device_lost_notifier(&self) {
+        if let Some(hook) = self.repaint_hook {
+            self.ctx.set_device_lost_notifier(std::sync::Arc::new(hook));
+        }
     }
 
     /// Install a rebuilt context and decide whether this frame may touch the
@@ -333,6 +343,7 @@ impl WgpuWebBackend {
             match rebuilt {
                 Ok((ctx, slot)) => {
                     self.ctx = ctx;
+                    self.arm_device_lost_notifier();
                     self.surface = slot;
                     // The canvas may have been resized while the rebuild ran.
                     let physical =

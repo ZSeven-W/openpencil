@@ -74,7 +74,7 @@ pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
         .await
         .map_err(|err| JsValue::from_str(&err.to_string()))?;
     // A rebuilt GPU context (after device / context loss) paints on the next frame.
-    backend.set_repaint_hook(Rc::new(crate::repaint_coalescer::request));
+    backend.set_repaint_hook(crate::repaint_coalescer::request);
 
     crate::studio_web::apply_entry_surface(host.editor_state_mut());
     if let Some(catalog) = initial_catalog {
