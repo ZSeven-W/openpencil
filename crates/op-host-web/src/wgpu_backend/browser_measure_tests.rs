@@ -22,7 +22,11 @@ fn run(text: &str) -> StyledRun<'_> {
     }
 }
 
-fn layout(runs: &[StyledRun<'_>], max_width: Option<f32>, line_height: f32) -> MeasureResult {
+fn measure_layout(
+    runs: &[StyledRun<'_>],
+    max_width: Option<f32>,
+    line_height: f32,
+) -> MeasureResult {
     browser_layout(
         &MeasureRequest {
             runs,
@@ -42,7 +46,7 @@ fn break_units_keep_trailing_space_and_isolate_newlines() {
 
 #[test]
 fn natural_width_is_the_whole_line_and_never_zero_for_visible_text() {
-    let r = layout(&[run("नमस्ते दुनिया")], None, 0.0);
+    let r = measure_layout(&[run("नमस्ते दुनिया")], None, 0.0);
     assert_eq!(r.line_count, 1);
     assert_eq!(r.width, 130.0);
     assert_eq!(r.height, 20.0);
@@ -52,7 +56,7 @@ fn natural_width_is_the_whole_line_and_never_zero_for_visible_text() {
 #[test]
 fn a_budget_wraps_at_whitespace_and_drops_the_wrapped_space() {
     // "aaaa " (50) + "bbbb" (40) = 90 > 60, so "bbbb" wraps.
-    let r = layout(&[run("aaaa bbbb")], Some(60.0), 0.0);
+    let r = measure_layout(&[run("aaaa bbbb")], Some(60.0), 0.0);
     assert_eq!(r.line_count, 2);
     assert_eq!(r.width, 40.0);
     assert_eq!(r.height, 40.0);
@@ -60,17 +64,17 @@ fn a_budget_wraps_at_whitespace_and_drops_the_wrapped_space() {
 
 #[test]
 fn an_overlong_word_overflows_instead_of_looping() {
-    let r = layout(&[run("aaaaaaaaaa")], Some(30.0), 0.0);
+    let r = measure_layout(&[run("aaaaaaaaaa")], Some(30.0), 0.0);
     assert_eq!(r.line_count, 1);
     assert_eq!(r.width, 100.0);
 }
 
 #[test]
 fn newlines_and_authored_line_height_use_the_paint_line_box() {
-    let r = layout(&[run("ab\ncd")], None, 0.0);
+    let r = measure_layout(&[run("ab\ncd")], None, 0.0);
     assert_eq!(r.line_count, 2);
     assert_eq!(r.height, 2.0 * 20.0 * DEFAULT_PAINT_LINE_HEIGHT);
-    let r = layout(&[run("ab")], None, 1.5);
+    let r = measure_layout(&[run("ab")], None, 1.5);
     assert_eq!(r.height, 30.0);
 }
 
@@ -78,12 +82,12 @@ fn newlines_and_authored_line_height_use_the_paint_line_box() {
 fn runs_accumulate_on_one_line_with_letter_spacing() {
     let mut spaced = run("cd");
     spaced.letter_spacing = 2.0;
-    let r = layout(&[run("ab"), spaced], None, 0.0);
+    let r = measure_layout(&[run("ab"), spaced], None, 0.0);
     assert_eq!(r.width, 44.0);
 }
 
 #[test]
 fn no_runs_measure_empty() {
-    let r = layout(&[], None, 0.0);
+    let r = measure_layout(&[], None, 0.0);
     assert_eq!((r.width, r.height, r.line_count), (0.0, 0.0, 0));
 }
