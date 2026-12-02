@@ -92,6 +92,11 @@ ignore = [
   # rust-toolchain.toml and never builds with nightly. Recheck once a patched
   # curve25519-dalek 4.x release ships on crates.io.
   "RUSTSEC-2026-0620",
+  # rustybuzz 0.20.1 is unmaintained upstream in favor of `harfrust`. It enters
+  # only through `krilla` (pinned at 0.8.2, the latest crates.io release, which
+  # still depends on `rustybuzz ^0.20.1`); this is an informational advisory
+  # with no safe upgrade path until upstream `krilla` migrates to `harfrust`.
+  "RUSTSEC-2026-0206",
 ]
 
 [bans]
