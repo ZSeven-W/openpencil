@@ -11,9 +11,7 @@ use std::sync::Arc;
 
 use jian_a11y::DesktopBridge;
 use jian_gpu::{GpuConfig, GpuContext, GpuError, OffscreenTarget, PhysicalSize, SurfaceSlot};
-use jian_render::{
-    Affine2D, Color4, GpuRenderer, JianTextEngine, PainterSceneAdapter, RenderScene,
-};
+use jian_render::{Color4, GpuRenderer, JianTextEngine, PainterSceneAdapter, RenderScene};
 use op_editor_ui::RenderBackend;
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 
@@ -33,15 +31,7 @@ fn scaled_physical_dimensions(logical_w: u32, logical_h: u32, dpi: f32) -> (u32,
 
 /// Apply logical-to-physical DPI scaling to a recorded [`RenderScene`].
 fn apply_dpi_scale(scene: RenderScene, dpi: f32) -> RenderScene {
-    if !dpi.is_finite() || (dpi - 1.0).abs() <= 1e-4 {
-        return scene;
-    }
-    let mut scaled = RenderScene::new(scene.clear_color);
-    scaled.save();
-    scaled.concat_transform(Affine2D::scale(dpi, dpi));
-    scaled.ops.extend(scene.ops);
-    scaled.restore();
-    scaled
+    scene.into_dpi_scaled(dpi)
 }
 
 /// Refresh `text_engine` whenever the global `jian-text` font registry changes.
