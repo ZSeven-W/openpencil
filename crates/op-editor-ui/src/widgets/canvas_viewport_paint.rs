@@ -366,8 +366,10 @@ fn paint_node_inner<'a>(
     // whose silhouette a rounded rect / ellipse can represent
     // faithfully (Frame / Rect / Ellipse) cast one; Polygon / Line
     // / Path shadows are deferred until a shape-mask path exists.
+    // Shadows stay on during gestures: each is a single analytic
+    // instance that never breaks the render pass, and dropping them
+    // made every pan flash the design shadowless until it settled.
     if !node.effects.is_empty()
-        && !options.fast_interaction
         && world_rect.size.x > 0.0
         && world_rect.size.y > 0.0
         && matches!(

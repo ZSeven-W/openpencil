@@ -95,11 +95,13 @@ fn ops_fast(node: SceneNode) -> Vec<&'static str> {
 }
 
 #[test]
-fn fast_interaction_skips_every_effect_layer_at_any_zoom() {
+fn fast_interaction_skips_blur_layers_but_keeps_drop_shadows() {
     // During an active pan/zoom gesture the frame budget matters
-    // more than effect fidelity (Figma-style interactive degrade):
-    // shadows, layer blurs, and backdrop blurs all skip even at
-    // fully visible sizes. Quality returns on gesture end.
+    // more than blur fidelity: layer blurs and backdrop blurs each
+    // break the GPU render pass, so they skip even at fully visible
+    // sizes and return on gesture end. Drop shadows are single
+    // analytic instances, so they keep painting — skipping them made
+    // a shadow-heavy design flash flat for the whole gesture.
     let node = effect_node(vec![
         Effect::DropShadow(DropShadow {
             offset_x: 4.0,
@@ -112,7 +114,7 @@ fn fast_interaction_skips_every_effect_layer_at_any_zoom() {
         Effect::BackgroundBlur { radius: 12.0 },
     ]);
     let ops = ops_fast(node);
-    assert!(!ops.contains(&"shadow"));
+    assert!(ops.contains(&"shadow"));
     assert!(!ops.contains(&"blur"));
     assert!(!ops.contains(&"backdrop"));
 }

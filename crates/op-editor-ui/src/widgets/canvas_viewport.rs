@@ -143,8 +143,8 @@ pub struct CanvasViewport<'a> {
     /// visually authoritative.
     pub(super) collab_presence: Vec<crate::widgets::canvas_collab_presence::CollabPresencePaint>,
     /// True while a pan/zoom gesture is live — the scene paints in
-    /// interactive-degrade mode (effect layers + sub-pixel leaves
-    /// skip); the host schedules a full-quality repaint on gesture end.
+    /// interactive-degrade mode (blur layers + sub-pixel leaves
+    /// skip; drop shadows keep painting); the host schedules a full-quality repaint on gesture end.
     pub fast_interaction: bool,
     /// Restrict node culling (and thus the painted content) to this
     /// rect instead of the widget rect. The host's pan cache uses it
