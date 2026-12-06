@@ -405,10 +405,12 @@ impl EditorState {
             "blur" => PenEffect::Blur(BlurBody {
                 radius: 4.0,
                 visible: None,
+                ..Default::default()
             }),
             "background_blur" => PenEffect::BackgroundBlur(BlurBody {
                 radius: 10.0,
                 visible: None,
+                ..Default::default()
             }),
             _ => return false,
         };

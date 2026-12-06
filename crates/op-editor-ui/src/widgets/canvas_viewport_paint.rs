@@ -276,18 +276,27 @@ fn paint_node_inner<'a>(
     // node, clipped to the node silhouette. Keep the backdrop layer
     // open while the node paints so translucent fills and children
     // composite over the filtered copy.
-    let background_blur_sigma = node
+    // Liquid glass adds a refraction to the same backdrop layer: it may
+    // refract without frosting (radius 0). Each part that would move less
+    // than a device pixel is dropped; with neither left, no layer.
+    // Gestures skip all backdrop layers (interactive degrade).
+    let backdrop = node
         .effects
         .iter()
         .find_map(|effect| match effect {
-            Effect::BackgroundBlur { radius } if *radius > 0.0 => Some(*radius * 0.5 * zoom),
+            Effect::BackgroundBlur { radius, glass } => {
+                let sigma = (*radius > 0.0)
+                    .then_some(*radius * 0.5 * zoom)
+                    .filter(|sigma| sigma * dpi_scale >= MIN_VISIBLE_EFFECT_DEVICE_PX)
+                    .unwrap_or(0.0);
+                let glass = glass.filter(|g| {
+                    (g.refraction * zoom).abs() * dpi_scale >= MIN_VISIBLE_EFFECT_DEVICE_PX
+                });
+                (sigma > 0.0 || glass.is_some()).then_some((sigma, glass))
+            }
             _ => None,
         })
-        // Sub-pixel backdrop blur is invisible; skip its save-layer.
-        // Gestures skip all backdrop layers (interactive degrade).
-        .filter(|sigma| {
-            !options.fast_interaction && sigma * dpi_scale >= MIN_VISIBLE_EFFECT_DEVICE_PX
-        });
+        .filter(|_| !options.fast_interaction);
     // Drop shadows paint behind the node's own fill. Only kinds
     // whose silhouette a rounded rect / ellipse can represent
     // faithfully (Frame / Rect / Ellipse) cast one; Polygon / Line
@@ -302,29 +311,44 @@ fn paint_node_inner<'a>(
             node.kind,
             NodeKind::Frame | NodeKind::Rect | NodeKind::Ellipse
         );
-    let background_blur_sigma =
-        background_blur_sigma.filter(|_| world_rect.size.x > 0.0 && world_rect.size.y > 0.0);
+    let backdrop = backdrop.filter(|_| world_rect.size.x > 0.0 && world_rect.size.y > 0.0);
     // The backdrop layer is clipped to the node silhouette, so a shadow
     // painted inside it would be cut away. Cast it first, outside the
     // clip; it then also becomes part of the backdrop the glass frosts.
-    if casts_drop_shadow && background_blur_sigma.is_some() {
+    if casts_drop_shadow && backdrop.is_some() {
         paint_drop_shadows(cx, node, world_rect, zoom, dpi_scale);
     }
-    let background_blur_pushed = if let Some(sigma) = background_blur_sigma {
+    let background_blur_pushed = if let Some((sigma, glass)) = backdrop {
         cx.backend.save();
         let radius = if node.kind == NodeKind::Ellipse {
             world_rect.size.x.min(world_rect.size.y) / 2.0
         } else {
             node.corner_radius * zoom
         };
-        if let Some(radii) = scaled_non_uniform_corner_radii(node, zoom) {
+        let per_corner = scaled_non_uniform_corner_radii(node, zoom);
+        if let Some(radii) = per_corner {
             cx.backend.clip_round_rect_per_corner(world_rect, radii);
         } else if radius > 0.5 {
             cx.backend.clip_round_rect(world_rect, radius);
         } else {
             cx.backend.clip_rect(world_rect);
         }
-        cx.backend.push_backdrop_blur_layer(sigma);
+        match glass {
+            Some(g) => {
+                let short = world_rect.size.x.min(world_rect.size.y);
+                cx.backend.push_glass_layer(
+                    sigma,
+                    crate::GlassRefraction {
+                        rect: world_rect,
+                        radii: per_corner.unwrap_or([radius.min(short / 2.0); 4]),
+                        strength: g.refraction * zoom,
+                        width: g.width.map_or(short / 3.0, |w| w * zoom),
+                        dispersion: g.dispersion,
+                    },
+                );
+            }
+            None => cx.backend.push_backdrop_blur_layer(sigma),
+        }
         true
     } else {
         false

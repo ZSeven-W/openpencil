@@ -118,8 +118,8 @@ pub use editor_meta::{
 };
 pub use editor_meta_error::EditorMetaWriteError;
 pub use effects::{
-    effects_from_payload, effects_from_payload_ref, effects_to_payload, shadows_from_canonical,
-    ShadowPayload,
+    background_blur_effect, effects_from_payload, effects_from_payload_ref, effects_to_payload,
+    shadows_from_canonical, GlassPayload, ShadowPayload,
 };
 pub use library::{
     merge_library_into_state, merge_library_src_into_state, LibraryMergeError, LibraryMergeReport,

@@ -216,7 +216,7 @@ pub fn effects(list: &[Effect]) -> EffectCss {
                 }
                 let _ = write!(out.filter, "blur({}px)", num(b.radius * 0.5));
             }
-            Effect::BackgroundBlur { radius } if *radius > 0.0 => {
+            Effect::BackgroundBlur { radius, .. } if *radius > 0.0 => {
                 if !out.backdrop_filter.is_empty() {
                     out.backdrop_filter.push(' ');
                 }

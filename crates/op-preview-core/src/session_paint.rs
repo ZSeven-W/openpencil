@@ -593,11 +593,7 @@ fn state_effects(
                     radius: body.radius,
                 }))
             }
-            PenEffect::BackgroundBlur(body) if body.visible != Some(false) && body.radius > 0.0 => {
-                Some(Effect::BackgroundBlur {
-                    radius: body.radius,
-                })
-            }
+            PenEffect::BackgroundBlur(body) => op_pen_loader::background_blur_effect(body),
             PenEffect::Shadow(body) if body.visible != Some(false) => {
                 let color = parse_state_color(&body.color, state_variables)?;
                 Some(Effect::DropShadow(DropShadow {

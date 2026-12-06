@@ -55,7 +55,10 @@ fn background_blur_clips_and_filters_before_node_fill() {
     node.bounds = Rect::xywh(0.0, 0.0, 100.0, 60.0);
     node.corner_radius = 8.0;
     node.fill = Some(Color::BLACK);
-    node.effects = vec![Effect::BackgroundBlur { radius: 12.0 }];
+    node.effects = vec![Effect::BackgroundBlur {
+        radius: 12.0,
+        glass: None,
+    }];
     let mut backend = BackdropCaptureBackend::default();
     paint_node(
         &mut PaintCx {

@@ -323,6 +323,10 @@ impl RenderBackend for WgpuWebBackend {
         self.painter.push_backdrop_blur_layer(sigma);
     }
 
+    fn push_glass_layer(&mut self, sigma: f32, glass: op_editor_ui::GlassRefraction) {
+        self.painter.push_glass_layer(sigma, glass);
+    }
+
     fn fill_polygon(&mut self, points: &[Point2D], color: Color) {
         self.painter.fill_polygon(points, color);
     }

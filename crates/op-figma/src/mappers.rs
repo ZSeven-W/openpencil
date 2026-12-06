@@ -385,10 +385,12 @@ fn map_single_effect(effect: &FigValue) -> Option<PenEffect> {
         "FOREGROUND_BLUR" => Some(PenEffect::Blur(BlurBody {
             radius,
             visible: None,
+            ..Default::default()
         })),
         "BACKGROUND_BLUR" => Some(PenEffect::BackgroundBlur(BlurBody {
             radius,
             visible: None,
+            ..Default::default()
         })),
         _ => None,
     }

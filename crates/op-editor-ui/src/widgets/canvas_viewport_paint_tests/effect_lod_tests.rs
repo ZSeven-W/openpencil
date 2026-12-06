@@ -32,6 +32,9 @@ impl RenderBackend for EffectCaptureBackend {
     fn push_backdrop_blur_layer(&mut self, _: f32) {
         self.ops.push("backdrop");
     }
+    fn push_glass_layer(&mut self, _: f32, _: crate::GlassRefraction) {
+        self.ops.push("glass");
+    }
     fn fill_drop_shadow(&mut self, _: Rect, _: f32, _: f32, _: Color) {
         self.ops.push("shadow");
     }
@@ -111,7 +114,10 @@ fn fast_interaction_skips_blur_layers_but_keeps_drop_shadows() {
             inner: false,
         }),
         Effect::Blur(crate::layout_scene::BlurEffect { radius: 12.0 }),
-        Effect::BackgroundBlur { radius: 12.0 },
+        Effect::BackgroundBlur {
+            radius: 12.0,
+            glass: None,
+        },
     ]);
     let ops = ops_fast(node);
     assert!(ops.contains(&"shadow"));
@@ -158,7 +164,10 @@ fn subpixel_blur_skips_the_blur_save_layer() {
 
 #[test]
 fn subpixel_backdrop_blur_skips_the_backdrop_layer() {
-    let node = effect_node(vec![Effect::BackgroundBlur { radius: 4.0 }]);
+    let node = effect_node(vec![Effect::BackgroundBlur {
+        radius: 4.0,
+        glass: None,
+    }]);
     assert!(ops_at_zoom(&node, 1.0).contains(&"backdrop"));
     assert!(!ops_at_zoom(&node, 0.05).contains(&"backdrop"));
 }
@@ -203,7 +212,13 @@ fn backdrop_blur_node_casts_its_shadow_before_the_clipped_backdrop_layer() {
         color: Color::BLACK,
         inner: false,
     });
-    let glass = effect_node(vec![shadow, Effect::BackgroundBlur { radius: 12.0 }]);
+    let glass = effect_node(vec![
+        shadow,
+        Effect::BackgroundBlur {
+            radius: 12.0,
+            glass: None,
+        },
+    ]);
     let ops = ops_at_zoom(&glass, 1.0);
     let shadow_at = ops.iter().position(|op| *op == "shadow");
     let backdrop_at = ops.iter().position(|op| *op == "backdrop");
@@ -222,4 +237,27 @@ fn backdrop_blur_node_casts_its_shadow_before_the_clipped_backdrop_layer() {
             .count(),
         1
     );
+}
+
+#[test]
+fn liquid_glass_pushes_a_glass_layer_instead_of_a_plain_backdrop() {
+    let glass = |radius: f32, refraction: f32| {
+        effect_node(vec![Effect::BackgroundBlur {
+            radius,
+            glass: Some(crate::layout_scene::GlassRefractionEffect {
+                refraction,
+                width: None,
+                dispersion: 0.3,
+            }),
+        }])
+    };
+    // Frosted and refracting, or refracting alone: one glass layer.
+    for node in [glass(12.0, 10.0), glass(0.0, 10.0)] {
+        let ops = ops_at_zoom(&node, 1.0);
+        assert!(ops.contains(&"glass"), "ops={ops:?}");
+        assert!(!ops.contains(&"backdrop"), "ops={ops:?}");
+    }
+    // A sub-pixel refraction drops to the plain frosted backdrop.
+    let ops = ops_at_zoom(&glass(12.0, 10.0), 0.02);
+    assert!(!ops.contains(&"glass"), "ops={ops:?}");
 }

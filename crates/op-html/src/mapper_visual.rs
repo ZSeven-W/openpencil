@@ -547,6 +547,7 @@ fn map_filter(
                 let blur = BlurBody {
                     radius: radius.max(0.0) as f32,
                     visible: None,
+                    ..Default::default()
                 };
                 effects.push(if backdrop {
                     PenEffect::BackgroundBlur(blur)

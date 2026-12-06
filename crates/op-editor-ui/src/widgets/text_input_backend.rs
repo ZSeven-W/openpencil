@@ -459,6 +459,10 @@ impl RenderBackend for BaselineAdjustingBackend<'_> {
         self.inner.push_backdrop_blur_layer(sigma);
     }
 
+    fn push_glass_layer(&mut self, sigma: f32, glass: crate::GlassRefraction) {
+        self.inner.push_glass_layer(sigma, glass);
+    }
+
     fn restore(&mut self) {
         self.inner.restore();
     }

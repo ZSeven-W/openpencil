@@ -229,7 +229,10 @@ fn layer_order_is_background_blur_then_node_blend_then_layer_blur() {
     let mut node = rect("glass", 0.0);
     node.blend_mode = ImageBlendMode::ColorDodge;
     node.effects = vec![
-        Effect::BackgroundBlur { radius: 8.0 },
+        Effect::BackgroundBlur {
+            radius: 8.0,
+            glass: None,
+        },
         Effect::Blur(BlurEffect { radius: 4.0 }),
     ];
     assert_eq!(

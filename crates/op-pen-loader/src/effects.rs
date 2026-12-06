@@ -4,7 +4,7 @@
 
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::style::PenEffect;
-use jian_scene::layout_scene::{DropShadow, Effect};
+use jian_scene::layout_scene::{DropShadow, Effect, GlassRefractionEffect};
 use serde::{Deserialize, Serialize};
 
 /// Serializable mirror of `document::DropShadow`.
@@ -55,17 +55,59 @@ pub fn blur_from_canonical(node: &PenNode) -> Option<f32> {
         })
 }
 
-/// Extract a canonical node's Gaussian background-blur radius.
-pub fn background_blur_from_canonical(node: &PenNode) -> Option<f32> {
+/// Liquid-glass refraction carried by a backdrop blur (doc px), in the
+/// node payload's save format.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct GlassPayload {
+    pub refraction: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f32>,
+    #[serde(default)]
+    pub dispersion: f32,
+}
+
+fn glass_of(b: &jian_ops_schema::style::BlurBody) -> Option<GlassPayload> {
+    let refraction = b.refraction.filter(|r| r.is_finite() && *r != 0.0)?;
+    Some(GlassPayload {
+        refraction,
+        width: b.refraction_width.filter(|w| w.is_finite() && *w > 0.0),
+        dispersion: b.dispersion.unwrap_or(0.0).clamp(0.0, 1.0),
+    })
+}
+
+/// The last visible backdrop blur that frosts or refracts.
+fn canonical_background_blur(node: &PenNode) -> Option<&jian_ops_schema::style::BlurBody> {
     canonical_node_effects(node)?
         .iter()
         .rev()
         .find_map(|e| match e {
-            PenEffect::BackgroundBlur(b) if b.visible != Some(false) && b.radius > 0.0 => {
-                Some(b.radius)
+            PenEffect::BackgroundBlur(b)
+                if b.visible != Some(false) && (b.radius > 0.0 || glass_of(b).is_some()) =>
+            {
+                Some(b)
             }
             _ => None,
         })
+}
+
+/// The scene effect for one canonical backdrop blur: frosting, liquid-glass
+/// refraction, or both. `None` when it is hidden or does neither.
+pub fn background_blur_effect(b: &jian_ops_schema::style::BlurBody) -> Option<Effect> {
+    if b.visible == Some(false) {
+        return None;
+    }
+    background_blur_effect_from_payload(Some(b.radius), glass_of(b))
+}
+
+/// Extract a canonical node's Gaussian background-blur radius (`0.0` for
+/// liquid glass that refracts without frosting).
+pub fn background_blur_from_canonical(node: &PenNode) -> Option<f32> {
+    canonical_background_blur(node).map(|b| b.radius.max(0.0))
+}
+
+/// Extract the liquid-glass refraction of a canonical node's backdrop blur.
+pub fn background_glass_from_canonical(node: &PenNode) -> Option<GlassPayload> {
+    canonical_background_blur(node).and_then(glass_of)
 }
 
 /// Rebuild a node's `effects` from payload form.
@@ -89,10 +131,22 @@ pub fn blur_effect_from_payload(layer_blur: Option<f32>) -> Option<Effect> {
 }
 
 /// Append a backdrop blur scene effect for a positive payload radius.
-pub fn background_blur_effect_from_payload(radius: Option<f32>) -> Option<Effect> {
-    radius
-        .filter(|radius| *radius > 0.0)
-        .map(|radius| Effect::BackgroundBlur { radius })
+pub fn background_blur_effect_from_payload(
+    radius: Option<f32>,
+    glass: Option<GlassPayload>,
+) -> Option<Effect> {
+    let radius = radius.filter(|radius| *radius > 0.0);
+    if radius.is_none() && glass.is_none() {
+        return None;
+    }
+    Some(Effect::BackgroundBlur {
+        radius: radius.unwrap_or(0.0),
+        glass: glass.map(|g| GlassRefractionEffect {
+            refraction: g.refraction,
+            width: g.width,
+            dispersion: g.dispersion,
+        }),
+    })
 }
 
 fn shadow_payload_to_effect(s: &ShadowPayload) -> Effect {
@@ -277,16 +331,52 @@ mod tests {
     }
 
     #[test]
+    fn liquid_glass_backdrop_maps_to_a_refracting_scene_effect() {
+        let glass = jian_ops_schema::style::BlurBody {
+            radius: 0.0,
+            refraction: Some(10.0),
+            dispersion: Some(2.0),
+            ..Default::default()
+        };
+        // Refraction alone (no frost) still makes a backdrop effect; the
+        // dispersion clamps to 0..1 and the band width stays automatic.
+        assert_eq!(
+            background_blur_effect(&glass),
+            Some(Effect::BackgroundBlur {
+                radius: 0.0,
+                glass: Some(GlassRefractionEffect {
+                    refraction: 10.0,
+                    width: None,
+                    dispersion: 1.0,
+                }),
+            })
+        );
+        let hidden = jian_ops_schema::style::BlurBody {
+            visible: Some(false),
+            ..glass.clone()
+        };
+        assert_eq!(background_blur_effect(&hidden), None);
+        let flat = jian_ops_schema::style::BlurBody {
+            refraction: Some(0.0),
+            ..glass
+        };
+        assert_eq!(background_blur_effect(&flat), None);
+    }
+
+    #[test]
     fn canonical_background_blur_maps_to_scene_effect() {
         assert_eq!(
             background_blur_from_canonical(&rectangle_with_background_blur(12.0)),
             Some(12.0)
         );
         assert_eq!(
-            background_blur_effect_from_payload(Some(12.0)),
-            Some(Effect::BackgroundBlur { radius: 12.0 })
+            background_blur_effect_from_payload(Some(12.0), None),
+            Some(Effect::BackgroundBlur {
+                radius: 12.0,
+                glass: None
+            })
         );
-        assert!(background_blur_effect_from_payload(Some(0.0)).is_none());
+        assert!(background_blur_effect_from_payload(Some(0.0), None).is_none());
     }
 
     #[test]

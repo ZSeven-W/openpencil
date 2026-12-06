@@ -158,7 +158,7 @@ fn subtree_visual_bounds(
                         .transpose()?;
                 }
             }
-            Effect::BackgroundBlur { radius } => {
+            Effect::BackgroundBlur { radius, .. } => {
                 // Backdrop blur is clipped to the node silhouette and does
                 // not extend the node's output, but reject non-finite input.
                 if !radius.is_finite() {

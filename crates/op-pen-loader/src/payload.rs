@@ -224,6 +224,9 @@ pub struct NodePayload {
     /// Gaussian backdrop-blur radius (doc px).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_blur: Option<f32>,
+    /// Liquid-glass refraction of the backdrop blur.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_glass: Option<crate::effects::GlassPayload>,
     /// Source URL (`data:image/...;base64,...` or file path) when the
     /// node is an `Image` — the canvas painter decodes the inline
     /// bytes and draws them with `RenderBackend::draw_image`. `None`

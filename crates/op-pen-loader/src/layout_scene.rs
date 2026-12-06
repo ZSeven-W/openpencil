@@ -347,6 +347,7 @@ pub(crate) fn node_payload_to_scene(
             .chain(crate::effects::blur_effect_from_payload(node.layer_blur))
             .chain(crate::effects::background_blur_effect_from_payload(
                 node.background_blur,
+                node.background_glass,
             ))
             .map(|e| scale_effect_opacity(e, paint_opacity))
             .collect(),
@@ -406,7 +407,7 @@ fn scale_effect_opacity(e: Effect, k: f32) -> Effect {
         }),
         // Blur (layer or backdrop) has no colour to fold node opacity into.
         Effect::Blur(b) => Effect::Blur(b),
-        Effect::BackgroundBlur { radius } => Effect::BackgroundBlur { radius },
+        Effect::BackgroundBlur { radius, glass } => Effect::BackgroundBlur { radius, glass },
     }
 }
 

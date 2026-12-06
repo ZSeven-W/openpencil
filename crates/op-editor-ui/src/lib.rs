@@ -66,8 +66,8 @@ pub mod widgets;
 pub use density::{Density, DensityMetrics, UiPreferences};
 pub use layout_scene::{SceneTextAlign, SceneTextVerticalAlign};
 pub use op_editor_core::render_backend::{
-    Color, ImageAdjustments, ImageBlendMode, ImageDrawMode, Point2D, Rect, RenderBackend,
-    TextBaselineRequest, TextLayout,
+    Color, GlassRefraction, ImageAdjustments, ImageBlendMode, ImageDrawMode, Point2D, Rect,
+    RenderBackend, TextBaselineRequest, TextLayout,
 };
 pub use theme::{FocusRingTokens, Theme};
 // Brand-logo catalog registration, surfaced at the crate root so non-widget

@@ -192,6 +192,7 @@ pub fn push_layer_blur(node: &mut PenNode) -> bool {
     effects.push(PenEffect::Blur(jian_ops_schema::style::BlurBody {
         radius: 4.0,
         visible: None,
+        ..Default::default()
     }));
     true
 }
@@ -206,6 +207,7 @@ pub fn push_background_blur(node: &mut PenNode) -> bool {
         jian_ops_schema::style::BlurBody {
             radius: 10.0,
             visible: None,
+            ..Default::default()
         },
     ));
     true
