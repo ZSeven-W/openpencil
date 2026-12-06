@@ -4,6 +4,7 @@
 //! under the 800-line cap (same pattern as `menu_action.rs`); pure code
 //! motion.
 
+use crate::persistence_replace_guard::ExternalOpen;
 use crate::{
     collab_avatar_host, figma_import_session, git_session, html_import_session, image_decode_host,
     image_panel_host, image_search_session, ime_window, init_auth_runtime, kit_persistence,
@@ -457,6 +458,14 @@ impl DesktopApp {
                     );
                     continue;
                 }
+                match self.confirm_external_open(&path) {
+                    ExternalOpen::AlreadyOpen => {
+                        opened = true;
+                        continue;
+                    }
+                    ExternalOpen::Keep => continue,
+                    ExternalOpen::Replace => {}
+                }
                 if is_fig {
                     // `.fig` → background import. An accepted destination
                     // marks this batch handled; cancelling the dialog leaves
@@ -505,6 +514,16 @@ impl DesktopApp {
             if opened {
                 continue;
             }
+            // Same unsaved-changes guard as File ▸ Open: a second launch
+            // must never silently replace a dirty document.
+            match self.confirm_external_open(&path) {
+                ExternalOpen::AlreadyOpen => {
+                    opened = true;
+                    continue;
+                }
+                ExternalOpen::Keep => continue,
+                ExternalOpen::Replace => {}
+            }
             if is_fig {
                 opened = self.begin_figma_import(path);
             } else if is_html {
@@ -520,6 +539,17 @@ impl DesktopApp {
             }
         }
         opened
+    }
+
+    /// Unsaved-changes guard for documents handed in from outside the
+    /// window (second launch, Finder double-click).
+    fn confirm_external_open(&mut self, path: &std::path::Path) -> ExternalOpen {
+        crate::persistence_replace_guard::confirm_external_open(
+            &mut self.host,
+            &mut self.current_path,
+            self.window.as_ref(),
+            path,
+        )
     }
 
     /// Bring the editor window to the foreground — used when a second launch
