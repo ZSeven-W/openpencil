@@ -288,9 +288,29 @@ fn paint_node_inner<'a>(
         .filter(|sigma| {
             !options.fast_interaction && sigma * dpi_scale >= MIN_VISIBLE_EFFECT_DEVICE_PX
         });
-    let background_blur_pushed = if let Some(sigma) =
-        background_blur_sigma.filter(|_| world_rect.size.x > 0.0 && world_rect.size.y > 0.0)
-    {
+    // Drop shadows paint behind the node's own fill. Only kinds
+    // whose silhouette a rounded rect / ellipse can represent
+    // faithfully (Frame / Rect / Ellipse) cast one; Polygon / Line
+    // / Path shadows are deferred until a shape-mask path exists.
+    // Shadows stay on during gestures: each is a single analytic
+    // instance that never breaks the render pass, and dropping them
+    // made every pan flash the design shadowless until it settled.
+    let casts_drop_shadow = !node.effects.is_empty()
+        && world_rect.size.x > 0.0
+        && world_rect.size.y > 0.0
+        && matches!(
+            node.kind,
+            NodeKind::Frame | NodeKind::Rect | NodeKind::Ellipse
+        );
+    let background_blur_sigma =
+        background_blur_sigma.filter(|_| world_rect.size.x > 0.0 && world_rect.size.y > 0.0);
+    // The backdrop layer is clipped to the node silhouette, so a shadow
+    // painted inside it would be cut away. Cast it first, outside the
+    // clip; it then also becomes part of the backdrop the glass frosts.
+    if casts_drop_shadow && background_blur_sigma.is_some() {
+        paint_drop_shadows(cx, node, world_rect, zoom, dpi_scale);
+    }
+    let background_blur_pushed = if let Some(sigma) = background_blur_sigma {
         cx.backend.save();
         let radius = if node.kind == NodeKind::Ellipse {
             world_rect.size.x.min(world_rect.size.y) / 2.0
@@ -362,21 +382,7 @@ fn paint_node_inner<'a>(
         cx.backend.push_blur_layer(sigma);
     }
 
-    // Drop shadows paint behind the node's own fill. Only kinds
-    // whose silhouette a rounded rect / ellipse can represent
-    // faithfully (Frame / Rect / Ellipse) cast one; Polygon / Line
-    // / Path shadows are deferred until a shape-mask path exists.
-    // Shadows stay on during gestures: each is a single analytic
-    // instance that never breaks the render pass, and dropping them
-    // made every pan flash the design shadowless until it settled.
-    if !node.effects.is_empty()
-        && world_rect.size.x > 0.0
-        && world_rect.size.y > 0.0
-        && matches!(
-            node.kind,
-            NodeKind::Frame | NodeKind::Rect | NodeKind::Ellipse
-        )
-    {
+    if casts_drop_shadow && !background_blur_pushed {
         paint_drop_shadows(cx, node, world_rect, zoom, dpi_scale);
     }
 

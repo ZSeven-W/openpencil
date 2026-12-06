@@ -191,3 +191,35 @@ fn visible_offset_keeps_the_shadow_even_with_tiny_blur() {
     })]);
     assert!(ops_at_zoom(&node, 0.05).contains(&"shadow"));
 }
+
+#[test]
+fn backdrop_blur_node_casts_its_shadow_before_the_clipped_backdrop_layer() {
+    // The backdrop layer is clipped to the node silhouette, so a drop
+    // shadow painted inside it would be cut away: it must come first.
+    let shadow = Effect::DropShadow(DropShadow {
+        offset_x: 0.0,
+        offset_y: 8.0,
+        blur: 24.0,
+        color: Color::BLACK,
+        inner: false,
+    });
+    let glass = effect_node(vec![shadow, Effect::BackgroundBlur { radius: 12.0 }]);
+    let ops = ops_at_zoom(&glass, 1.0);
+    let shadow_at = ops.iter().position(|op| *op == "shadow");
+    let backdrop_at = ops.iter().position(|op| *op == "backdrop");
+    assert!(
+        matches!((shadow_at, backdrop_at), (Some(s), Some(b)) if s < b),
+        "ops={ops:?}"
+    );
+    assert_eq!(ops.iter().filter(|op| **op == "shadow").count(), 1);
+
+    // Without a backdrop blur the shadow still paints exactly once.
+    let plain = effect_node(vec![shadow]);
+    assert_eq!(
+        ops_at_zoom(&plain, 1.0)
+            .iter()
+            .filter(|op| **op == "shadow")
+            .count(),
+        1
+    );
+}
