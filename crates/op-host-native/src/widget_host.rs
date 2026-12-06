@@ -119,6 +119,8 @@ mod font_picker_keyboard_tests;
 mod geometry;
 mod geometry_settings_hover;
 #[cfg(test)]
+mod gesture_full_quality_tests;
+#[cfg(test)]
 mod git_panel_placement_tests;
 mod git_press;
 mod helpers;
@@ -494,15 +496,9 @@ pub struct WidgetHostNative {
     /// any other host (mobile / browser) installs its own clock.
     pub(in crate::widget_host) now_ms: u64,
     /// Millisecond deadline until which a pan/zoom gesture counts as
-    /// live. While `now_ms` is before it, the canvas paints in
-    /// interactive-degrade mode (effect layers + sub-pixel leaves
-    /// skip); the animation scheduler wakes at the deadline so the
-    /// gesture-end frame repaints at full quality.
+    /// live. The canvas still paints at full quality during it; the
+    /// window only feeds gesture observability (`interaction_degrade_active`).
     pub(in crate::widget_host) interaction_hot_until_ms: u64,
-    /// The last painted canvas still shows interactive-degrade output
-    /// (no layer blur): the scheduler keeps a wake pending until a
-    /// full-quality frame replaces it (issue #271).
-    pub(in crate::widget_host) degraded_canvas_on_screen: bool,
     /// Offscreen canvas layer serving pure-pan frames during a live
     /// gesture. See `widget_host/canvas_pan_cache.rs`.
     pub(in crate::widget_host) pan_cache: Option<canvas_pan_cache::CanvasPanCache>,

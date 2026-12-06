@@ -49,7 +49,9 @@ impl WidgetHostNative {
         )
     }
 
-    /// Observability: whether this frame paints in interactive-degrade mode.
+    /// Observability: whether a pan/zoom gesture is hot. The canvas paints
+    /// at full quality either way; the slow-frame log uses this to tag
+    /// gesture frames.
     pub fn interaction_degrade_active(&self) -> bool {
         self.fast_interaction_active()
     }

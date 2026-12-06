@@ -225,20 +225,17 @@ fn model_menu_wheel_recomputes_the_stationary_pointer_hover() {
 }
 
 #[test]
-fn canvas_pan_gesture_opens_and_closes_the_interactive_degrade_window() {
+fn canvas_pan_gesture_opens_and_closes_the_gesture_window() {
     let mut host = WidgetHostNative::new();
     host.set_now_ms(1_000);
     assert!(!host.fast_interaction_active());
 
-    // A trackpad pan over the canvas marks the gesture hot: the canvas
-    // paints interactive-degraded and the scheduler wakes exactly when
-    // the window closes so the release frame restores full quality.
+    // A trackpad pan over the canvas marks the gesture hot. The canvas
+    // paints at full quality throughout, so the gesture end needs no
+    // quality-restore wake.
     assert!(host.apply_pan_gesture(600.0, 400.0, 5.0, 0.0, 1200.0, 800.0));
     assert!(host.fast_interaction_active());
-    let deadline = host
-        .next_animation_deadline_ms()
-        .expect("hot gesture schedules a wake-up");
-    assert!(deadline <= 1_000 + super::host_requests::INTERACTION_HOT_MS);
+    assert_eq!(host.next_animation_deadline_ms(), None);
 
     host.set_now_ms(1_000 + super::host_requests::INTERACTION_HOT_MS);
     assert!(!host.fast_interaction_active());

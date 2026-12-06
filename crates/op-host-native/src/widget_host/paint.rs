@@ -25,7 +25,6 @@ impl WidgetHostNative {
         viewport_height: f32,
     ) {
         self.image_input_geometry = None;
-        self.degraded_canvas_on_screen = false;
         let _shader_frame = op_editor_ui::shader_clock::begin_frame(self.now_ms);
         self.publish_viewport_geometry(viewport_width, viewport_height);
         self.rotate_chat_owner_if_session_changed();
@@ -219,7 +218,6 @@ impl WidgetHostNative {
                     self.paint_screen_switcher(frame, canvas_rect);
                 }
             } else {
-                self.degraded_canvas_on_screen = self.fast_interaction_active();
                 let transition_scene =
                     op_editor_ui::widgets::canvas_paint_scene::canvas_paint_scene(
                         &self.editor_state,
@@ -230,7 +228,9 @@ impl WidgetHostNative {
                 let canvas_scene = transition_scene.as_ref().unwrap_or(&self.layout_scene);
                 let mut canvas = CanvasViewport::from_editor(&self.editor_state, canvas_scene);
                 canvas.now_ms = self.now_ms;
-                canvas.fast_interaction = self.canvas_fast_interaction_active();
+                // Gestures paint at full quality (shadows and blurs stay on),
+                // so no frame ever swaps from degraded to sharp when a pan,
+                // zoom or drag ends; `canvas.fast_interaction` stays off.
                 canvas.set_node_drag_active(self.node_drag.as_ref().is_some_and(|drag| drag.moved));
                 canvas.set_node_drag_overlay(self.node_drag_overlay_for_paint());
                 let mut cx = PaintCx { backend: frame };

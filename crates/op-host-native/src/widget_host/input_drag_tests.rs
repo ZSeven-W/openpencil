@@ -179,10 +179,9 @@ fn consecutive_create_frames_keep_layout_scene_in_sync() {
 }
 
 #[test]
-fn geometry_drags_enable_canvas_fast_paint_without_enabling_pan_cache() {
+fn geometry_drags_do_not_enable_the_pan_cache() {
     let mut host = WidgetHostNative::new();
     assert!(!host.fast_interaction_active());
-    assert!(!host.canvas_fast_interaction_active());
     host.handle_drag = Some(HandleDragState {
         handle: SelectionHandle::Right,
         start_screen_x: 0.0,
@@ -192,7 +191,6 @@ fn geometry_drags_enable_canvas_fast_paint_without_enabling_pan_cache() {
         start_authored_y: Some(0.0),
     });
 
-    assert!(host.canvas_fast_interaction_active());
     assert!(!host.fast_interaction_active());
 }
 

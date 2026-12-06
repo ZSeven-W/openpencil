@@ -116,38 +116,26 @@ impl WidgetHostNative {
         self.editor_state.chat.focused
     }
 
-    /// Record a live canvas pan gesture tick: the canvas paints
-    /// interactive-degraded until `INTERACTION_HOT_MS` after the
-    /// last tick, then the scheduler-driven repaint restores quality.
+    /// Record a live canvas pan gesture tick: the gesture counts as hot
+    /// until `INTERACTION_HOT_MS` after the last tick. The canvas keeps
+    /// painting at full quality throughout.
     pub(in crate::widget_host) fn note_viewport_gesture(&mut self) {
         self.interaction_hot_until_ms = self.now_ms.saturating_add(INTERACTION_HOT_MS);
         self.last_gesture_was_zoom = false;
     }
 
-    /// Record a live canvas ZOOM gesture tick. Same degrade window as
-    /// a pan, but the pan bitmap cache must NOT rebuild per tick — the
+    /// Record a live canvas ZOOM gesture tick. Same hot window as a
+    /// pan, but the pan bitmap cache must NOT rebuild per tick — the
     /// zoom invalidates it every frame, so building (2× a plain frame)
-    /// would be pure loss; zoom frames paint direct in degrade mode.
+    /// would be pure loss; zoom frames paint direct.
     pub(in crate::widget_host) fn note_viewport_zoom_gesture(&mut self) {
         self.interaction_hot_until_ms = self.now_ms.saturating_add(INTERACTION_HOT_MS);
         self.last_gesture_was_zoom = true;
     }
 
-    /// Whether the current frame should paint in interactive-degrade
-    /// mode (a pan/zoom gesture ticked within the hot window).
+    /// Whether a pan/zoom gesture ticked within the hot window.
     pub(in crate::widget_host) fn fast_interaction_active(&self) -> bool {
         self.now_ms < self.interaction_hot_until_ms
-    }
-
-    /// Low-cost canvas paint mode for direct manipulation. Unlike
-    /// [`Self::fast_interaction_active`], this does not make the pan bitmap
-    /// cache eligible because edited geometry changes on every frame.
-    pub(in crate::widget_host) fn canvas_fast_interaction_active(&self) -> bool {
-        self.fast_interaction_active()
-            || self.node_drag.as_ref().is_some_and(|drag| drag.moved)
-            || self.handle_drag.is_some()
-            || self.rotate_drag.is_some()
-            || self.create_drag.is_some()
     }
 
     /// Whether a top-bar hover tooltip is currently due to be on screen.
@@ -189,22 +177,10 @@ impl WidgetHostNative {
         if self.preview_mode_transition.is_some() {
             next = bookkeeping::earliest(next, self.now_ms.saturating_add(16));
         }
-        // Gesture-end full-quality repaint: wake once the
-        // interactive-degrade window closes. Quantized UP to a 50 ms
-        // grid so consecutive gesture ticks report the SAME deadline —
-        // the desktop runner's waker dedups identical instants, and a
-        // per-tick sliding deadline re-armed the OS timer every frame.
-        if self.fast_interaction_active() {
-            next = bookkeeping::earliest(next, self.interaction_hot_until_ms.div_ceil(50) * 50);
-        }
         // Progressive quality restore: one tile per frame until the
-        // visible region is sharp again. A degraded frame left on screen
-        // once the hot window has closed needs the same wake: the
-        // gesture-end deadline above retires the instant it elapses, so
-        // without this the restore never starts until the next input.
-        if self.pan_cache_restore.is_some()
-            || (self.degraded_canvas_on_screen && !self.fast_interaction_active())
-        {
+        // visible region is sharp again. Gestures paint at full quality,
+        // so a pan or drag ending needs no restore wake of its own.
+        if self.pan_cache_restore.is_some() {
             next = bookkeeping::earliest(next, self.now_ms.saturating_add(16));
         }
         // Home's 加链接 hint erases itself: wake once when it expires.
