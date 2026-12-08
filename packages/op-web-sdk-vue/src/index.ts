@@ -1,4 +1,4 @@
-export const VERSION = '0.8.6';
+export const VERSION = '0.9.0';
 export { viewerKey } from './injection.js';
 export { provideViewer, provideViewerRef, useViewer } from './use-viewer.js';
 export { useDocument, useViewport, useActivePage } from './composables.js';
