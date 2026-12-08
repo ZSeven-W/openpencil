@@ -273,7 +273,7 @@ fn rejects_a_same_key_signed_release_matrix_not_adopted_by_source_policy() {
     let path = fixture.prebuilt_root.join("RELEASE-MANIFEST");
     let changed = fs::read_to_string(&path)
         .unwrap()
-        .replacen("version=1.0.0", "version=0.9.0", 1);
+        .replacen("version=1.0.0", "version=1.0.1", 1);
     fs::write(&path, changed.as_bytes()).unwrap();
     let signing_key = SigningKey::from_bytes(&[7_u8; 32]);
     fs::write(
