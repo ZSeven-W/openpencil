@@ -9,9 +9,9 @@ use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::host_surface_bridge::SlideshowHostExt;
 use op_editor_ui::widgets::{
-    motion_timeline, variables_panel::VariablesPanel, AIChatPlaceholder, AlignToolbar,
-    CanvasViewport, GitPanel, HomeSurface, LayoutCx, PaintCx, PropertyPanel, ShapePicker,
-    StatusBar, Toolbar, TopBar, Widget, TOOLBAR_WIDTH, TOP_BAR_HEIGHT,
+    motion_timeline, variables_panel::VariablesPanel, AIChatPlaceholder, AlignToolbar, GitPanel,
+    HomeSurface, LayoutCx, PaintCx, PropertyPanel, ShapePicker, StatusBar, Toolbar, TopBar, Widget,
+    TOOLBAR_WIDTH, TOP_BAR_HEIGHT,
 };
 use op_editor_ui::{Point2D, Rect, RenderBackend};
 
@@ -218,23 +218,16 @@ impl WidgetHostNative {
                     self.paint_screen_switcher(frame, canvas_rect);
                 }
             } else {
-                let transition_scene =
-                    op_editor_ui::widgets::canvas_paint_scene::canvas_paint_scene(
-                        &self.editor_state,
-                        &self.layout_scene,
-                        self.layout_transition.as_ref(),
-                        self.now_ms,
-                    );
-                let canvas_scene = transition_scene.as_ref().unwrap_or(&self.layout_scene);
-                let mut canvas = CanvasViewport::from_editor(&self.editor_state, canvas_scene);
-                canvas.now_ms = self.now_ms;
-                // Gestures paint at full quality (shadows and blurs stay on),
-                // so no frame ever swaps from degraded to sharp when a pan,
-                // zoom or drag ends; `canvas.fast_interaction` stays off.
-                canvas.set_node_drag_active(self.node_drag.as_ref().is_some_and(|drag| drag.moved));
-                canvas.set_node_drag_overlay(self.node_drag_overlay_for_paint());
-                let mut cx = PaintCx { backend: frame };
-                canvas.paint(&mut cx, canvas_rect);
+                op_editor_ui::widgets::canvas_paint_scene::paint_editor_canvas(
+                    &self.editor_state,
+                    &self.layout_scene,
+                    self.layout_transition.as_ref(),
+                    self.now_ms,
+                    self.node_drag.as_ref().is_some_and(|drag| drag.moved),
+                    self.node_drag_overlay_for_paint(),
+                    frame,
+                    canvas_rect,
+                );
             }
         }
 

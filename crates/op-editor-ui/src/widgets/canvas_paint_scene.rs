@@ -11,6 +11,8 @@
 use crate::layout_scene::{LayoutScene, SceneFillLayer, SceneNode, SceneShader};
 use crate::widgets::canvas_layout_transition::CanvasLayoutTransition;
 use crate::widgets::host_canvas_geometry::motion_timeline_shown;
+use crate::widgets::{CanvasNodeDragOverlay, CanvasViewport, PaintCx, Widget};
+use crate::{Rect, RenderBackend};
 use jian_core::motion::{Clip, MotionOverrides};
 use jian_scene::layout_scene_motion::apply_motion_overrides;
 use op_editor_core::EditorState;
@@ -52,6 +54,34 @@ pub fn canvas_paint_scene(
         }
     }
     scene
+}
+
+/// Paints the editing canvas into `canvas_rect`: the frame's scene from
+/// [`canvas_paint_scene`] (or `layout_scene` as it is) through a
+/// [`CanvasViewport`]. Both hosts' normal paint path calls this.
+///
+/// Gestures paint at full quality (shadows and blurs stay on), so no frame
+/// ever swaps from degraded to sharp when a pan, zoom or drag ends;
+/// `CanvasViewport::fast_interaction` stays off.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_editor_canvas(
+    state: &EditorState,
+    layout_scene: &LayoutScene,
+    transition: Option<&CanvasLayoutTransition>,
+    now_ms: u64,
+    node_drag_active: bool,
+    node_drag_overlay: Option<CanvasNodeDragOverlay>,
+    backend: &mut dyn RenderBackend,
+    canvas_rect: Rect,
+) {
+    let transition_scene = canvas_paint_scene(state, layout_scene, transition, now_ms);
+    let canvas_scene = transition_scene.as_ref().unwrap_or(layout_scene);
+    let mut canvas = CanvasViewport::from_editor(state, canvas_scene);
+    canvas.now_ms = now_ms;
+    canvas.set_node_drag_active(node_drag_active);
+    canvas.set_node_drag_overlay(node_drag_overlay);
+    let mut cx = PaintCx { backend };
+    canvas.paint(&mut cx, canvas_rect);
 }
 
 fn has_animated_shader(node: &SceneNode) -> bool {

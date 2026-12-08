@@ -9,7 +9,7 @@ fn canvas_paints_before_property_panel_overlays() {
     .expect("paint source is readable");
 
     let canvas = source
-        .find("CanvasViewport::from_editor")
+        .find("canvas_paint_scene::paint_editor_canvas(")
         .expect("canvas paint block marker exists");
     let property = source
         .find("PropertyPanel::for_selection")
