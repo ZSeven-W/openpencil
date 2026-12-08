@@ -240,7 +240,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          snapshot_url=https://snapshot.ubuntu.com/ubuntu/20261027T000000Z/ # Matches the 20261012 runner libraries.
+          snapshot_url=https://snapshot.ubuntu.com/ubuntu/20261129T000000Z/ # Matches the 20261129 runner libraries (mesa 25.2.8-0ubuntu0.24.04.5).
           sources_file=$RUNNER_TEMP/openpencil-release.sources
           apt_lists=$RUNNER_TEMP/openpencil-apt-lists
           cat > "$sources_file" <<EOF
