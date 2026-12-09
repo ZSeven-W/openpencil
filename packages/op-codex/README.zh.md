@@ -43,7 +43,7 @@
 按照 https://github.com/ZSeven-W/openpencil/blob/main/packages/op-codex/INSTALL.md 帮我安装并配置 @zseven-w/codex-openpencil，打开可编辑画布，做一个单页手机任务管理 APP。
 ```
 
-[INSTALL.md](./INSTALL.md) 会引导 Codex 检查依赖、通过 npm 安装插件、验证运行环境、打开画布，并完成第一份设计。安装 `@zseven-w/codex-openpencil` 会通过 npm `optionalDependencies` 按系统和 CPU 自动拉取匹配的单一平台运行包（`@zseven-w/codex-openpencil-<os>-<cpu>`，包含完整 Rust 编辑器、对应 WASM、CanvasKit、字体与模板），`codex-openpencil setup` 会先校验所有文件 SHA-256 并验证真实编辑、保存和重新打开，再注册插件。
+[INSTALL.md](./INSTALL.md) 会引导 Codex 检查依赖、通过 npm 安装插件、验证运行环境、打开画布，并完成第一份设计。安装 `@zseven-w/codex-openpencil` 会通过 npm `optionalDependencies` 按系统和 CPU 自动拉取匹配的单一平台运行包（`@zseven-w/codex-openpencil-<os>-<cpu>`，包含完整 Rust 编辑器、对应 WASM、字体与模板），`codex-openpencil setup` 会先校验所有文件 SHA-256 并验证真实编辑、保存和重新打开，再注册插件。
 
 需要 **Node.js 22+（含 npm）和支持插件的新版本本地 Codex**。安装本插件不需要 `git clone`、GitHub 账号、API Key、DSH、Rust 编译器或独立 OpenPencil 桌面端。
 

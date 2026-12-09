@@ -43,7 +43,7 @@ Give Codex this:
 Install and set up @zseven-w/codex-openpencil following https://github.com/ZSeven-W/openpencil/blob/main/packages/op-codex/INSTALL.md, open an editable canvas, and create a single-page mobile task app.
 ```
 
-[INSTALL.md](./INSTALL.md) guides Codex through prerequisites, npm installation, runtime verification, opening the canvas, and completing the first design. Installing `@zseven-w/codex-openpencil` automatically pulls only the matching platform runtime package (`@zseven-w/codex-openpencil-<os>-<cpu>` — complete Rust editor, matching WASM, CanvasKit, fonts, and templates) via npm `optionalDependencies`, then `codex-openpencil setup` verifies every payload SHA-256 and a real native edit, save, and reopen before registering the plugin.
+[INSTALL.md](./INSTALL.md) guides Codex through prerequisites, npm installation, runtime verification, opening the canvas, and completing the first design. Installing `@zseven-w/codex-openpencil` automatically pulls only the matching platform runtime package (`@zseven-w/codex-openpencil-<os>-<cpu>` — complete Rust editor, matching WASM, fonts, and templates) via npm `optionalDependencies`, then `codex-openpencil setup` verifies every payload SHA-256 and a real native edit, save, and reopen before registering the plugin.
 
 You need **Node.js 22+ (with npm) and a recent local Codex client with plugin support**. No `git clone`, GitHub account, API key, DSH, Rust compiler, or separate OpenPencil desktop app is needed.
 

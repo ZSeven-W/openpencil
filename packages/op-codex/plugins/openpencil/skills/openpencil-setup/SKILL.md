@@ -6,7 +6,7 @@ description: Connect and diagnose the local Rust OpenPencil editor for the Codex
 # Connect OpenPencil
 
 The plugin opens a managed interactive Rust canvas or connects to an existing
-desktop editor. The matching complete native editor, editable WASM, and CanvasKit
+desktop editor. The matching complete native editor and editable WASM
 runtime is distributed via the platform-selective `@zseven-w/codex-openpencil-<os>-<cpu>`
 npm optional dependency and verified (SHA-256 of every payload file, manifest,
 version, revision and platform) before launch.
@@ -40,7 +40,7 @@ version, revision and platform) before launch.
    npm platform package. A complete custom package can be selected with
    `codex-openpencil configure-runtime /absolute/runtime/root` or
    `OPENPENCIL_EDITOR_RUNTIME_DIR`; it needs a matching native server, editable
-   WASM, CanvasKit and integrity manifest. A desktop binary alone is insufficient.
+   WASM and integrity manifest. A desktop binary alone is insufficient.
 3. Use the UI resource/thread entrypoint, or show the returned local `panelUrl`
    in hosts without MCP Apps. Verify `canvas_status` and `get_editor_state`:
    they must describe the same managed document before editing.
