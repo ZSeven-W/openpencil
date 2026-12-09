@@ -42,6 +42,8 @@ pub mod style_guide;
 #[cfg(test)]
 mod table_interaction_corpus_tests;
 pub mod types;
+#[cfg(test)]
+mod workflow_skill_tests;
 
 pub use compose::compose_system_prompt;
 pub use loader::{get_skill_by_name, get_skill_registry, get_skills_by_phase, SkillEntry};

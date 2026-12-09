@@ -50,7 +50,7 @@ test('packDoubaoSkill packages folder-wrapped and flat uploadable Skill ZIPs cle
   assert.equal(wrapped.ok, true);
   assert.equal(wrapped.skillName, 'openpencil-design');
   assert.equal(wrapped.flat, false);
-  assert.equal(wrapped.fileCount, 4);
+  assert.equal(wrapped.fileCount, 5);
 
   const wrappedEntries = readZipCentralDirectory(await readFile(wrappedPath));
   const wrappedNames = wrappedEntries.map(entry => entry.name);
@@ -58,6 +58,7 @@ test('packDoubaoSkill packages folder-wrapped and flat uploadable Skill ZIPs cle
   assert.ok(wrappedNames.includes('openpencil-design/references/node-schema.md'));
   assert.ok(wrappedNames.includes('openpencil-design/references/images.md'));
   assert.ok(wrappedNames.includes('openpencil-design/references/codegen.md'));
+  assert.ok(wrappedNames.includes('openpencil-design/references/workflow.md'));
 
   const flatPath = join(temp, 'openpencil-design-flat.zip');
   const flat = await packDoubaoSkill({ flat: true, outputPath: flatPath });

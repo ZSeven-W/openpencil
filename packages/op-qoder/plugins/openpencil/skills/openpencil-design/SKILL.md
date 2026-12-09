@@ -27,6 +27,13 @@ use `canvas_open_browser` and present the returned `panelUrl`. Verify
 edit that managed canvas. Do not open a new managed document just to inspect an
 existing desktop editor selection.
 
+## Follow the workflow
+
+Every design task follows the
+[OpenPencil design workflow](references/workflow.md): stages 0–8 with their
+gates, the never-list, and the self-check before handoff. The sections below
+add only what is specific to Qoder; they do not replace a stage or a gate.
+
 ## Establish the output
 
 For a new design, resolve **one page or multiple pages** explicitly if the brief

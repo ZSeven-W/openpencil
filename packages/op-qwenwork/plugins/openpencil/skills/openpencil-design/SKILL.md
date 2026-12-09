@@ -27,6 +27,13 @@ browser while keeping the exact URL and fragment. Verify `canvas_status` and
 canvas. Do not open a new managed document just to inspect an existing desktop
 editor selection.
 
+## Follow the workflow
+
+Every design task follows the
+[OpenPencil design workflow](references/workflow.md): stages 0–8 with their
+gates, the never-list, and the self-check before handoff. The sections below
+add only what is specific to QwenWork; they do not replace a stage or a gate.
+
 ## Establish the output
 
 For a new design, resolve **one page or multiple pages** explicitly if the brief

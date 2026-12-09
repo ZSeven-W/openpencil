@@ -23,6 +23,13 @@ and `get_editor_state`. All native tools then edit that managed canvas. Show the
 UI resource or local panel URL. Do not open a new managed document just to inspect
 the user's existing desktop selection.
 
+## Follow the workflow
+
+Every design task follows the
+[OpenPencil design workflow](references/workflow.md): stages 0–8 with their
+gates, the never-list, and the self-check before handoff. The sections below
+add only what is specific to Codex; they do not replace a stage or a gate.
+
 ## Establish the output
 
 For a new design, resolve **one page or multiple pages** explicitly if the brief
