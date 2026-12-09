@@ -12,16 +12,14 @@ import {
 } from '../plugins/openpencil/scripts/editor-runtime.mjs';
 import { configureRuntime, ensureRuntime } from '../plugins/openpencil/scripts/runtime-install.mjs';
 
-async function createFakeRuntime(root, { tamper = false, omitCanvasKit = false } = {}) {
+async function createFakeRuntime(root, { tamper = false, omitWasm = false } = {}) {
   const binaryName = process.platform === 'win32' ? 'op-host-web-server.exe' : 'op-host-web-server';
   const files = {
     [`bin/${binaryName}`]: Buffer.from('#!/bin/sh\necho fake\n'),
     'bin/web-bundle/op_host_web.js': Buffer.from('export default {};\n'),
     'bin/web-bundle/op_host_web_bg.wasm': Buffer.from([0, 0x61, 0x73, 0x6d]),
-    'bin/web-bundle/canvaskit/canvaskit.js': Buffer.from('export default {};\n'),
-    'bin/web-bundle/canvaskit/canvaskit.wasm': Buffer.from([0, 0x61, 0x73, 0x6d]),
   };
-  if (omitCanvasKit) delete files['bin/web-bundle/canvaskit/canvaskit.wasm'];
+  if (omitWasm) delete files['bin/web-bundle/op_host_web_bg.wasm'];
   const digests = {};
   for (const [rel, content] of Object.entries(files)) {
     const abs = join(root, ...rel.split('/'));
@@ -79,7 +77,7 @@ test('configureRuntime and ensureRuntime verify SHA-256 integrity and reject tam
   const state = join(dir, 'state');
   await createFakeRuntime(goodRoot);
   await createFakeRuntime(badRoot, { tamper: true });
-  await createFakeRuntime(incompleteRoot, { omitCanvasKit: true });
+  await createFakeRuntime(incompleteRoot, { omitWasm: true });
 
   const configured = await configureRuntime(goodRoot, state, { source: 'custom' });
   assert.equal(configured.version, '0.8.6');
