@@ -232,9 +232,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # macos-15-intel is retired: darwin-x64 cross-compiles on Apple Silicon
+      # and runs its runtime smoke under an x64 Node through Rosetta 2.
+      - name: Ensure Rosetta 2 for the x64 Node smoke
+        if: runner.os == 'macOS' && matrix.nodeArch == 'x64'
+        shell: bash
+        run: /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
+
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
+          architecture: ${{ matrix.nodeArch }}
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:

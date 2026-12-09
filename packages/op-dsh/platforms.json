@@ -19,7 +19,8 @@
       "os": "darwin",
       "cpu": "x64",
       "rustTarget": "x86_64-apple-darwin",
-      "runner": "macos-15-intel",
+      "runner": "macos-15",
+      "nodeArch": "x64",
       "packageName": "@zseven-w/dsh-openpencil-darwin-x64",
       "binaryName": "op-host-web-server"
     },
