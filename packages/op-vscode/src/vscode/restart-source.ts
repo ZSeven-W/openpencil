@@ -61,18 +61,16 @@ export function bundledDaemonPath(extensionRoot: string | undefined): string | n
   return candidate;
 }
 
-/** Env overrides pointing the bundled daemon at the vsix-bundled web assets
- *  (wasm bundle + CanvasKit). Undefined when this install has no bundled web
+/** Env override pointing the bundled daemon at the vsix-bundled web bundle.
+ *  The vsix ships `bin/` and `web/pkg` side by side, which the daemon's own
+ *  probing (`web-bundle/` next to the executable) does not find, so the path
+ *  must be passed explicitly. Undefined when this install bundles no web
  *  directory — the daemon then falls back to its own probing. */
 export function bundledDaemonEnv(
   extensionRoot: string | undefined,
 ): Record<string, string> | undefined {
   if (!extensionRoot) return undefined;
   const pkg = `${extensionRoot}/web/pkg`;
-  const canvaskit = `${extensionRoot}/web/canvaskit`;
-  if (!existsSync(pkg) || !existsSync(canvaskit)) return undefined;
-  return {
-    OPENPENCIL_WEB_BUNDLE_DIR: pkg,
-    OPENPENCIL_CANVASKIT_DIR: canvaskit,
-  };
+  if (!existsSync(pkg)) return undefined;
+  return { OPENPENCIL_WEB_BUNDLE_DIR: pkg };
 }

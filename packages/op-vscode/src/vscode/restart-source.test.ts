@@ -62,16 +62,13 @@ describe("bundled runtime resolution", () => {
     );
   });
 
-  test("bundledDaemonEnv requires BOTH web asset dirs", () => {
+  test("bundledDaemonEnv points the daemon at the bundled web/pkg", () => {
     const root = mkdtempSync(join(tmpdir(), "op-ext-"));
     try {
       expect(bundledDaemonEnv(root)).toBeUndefined();
       mkdirSync(join(root, "web/pkg"), { recursive: true });
-      expect(bundledDaemonEnv(root)).toBeUndefined();
-      mkdirSync(join(root, "web/canvaskit"), { recursive: true });
       expect(bundledDaemonEnv(root)).toEqual({
         OPENPENCIL_WEB_BUNDLE_DIR: `${root}/web/pkg`,
-        OPENPENCIL_CANVASKIT_DIR: `${root}/web/canvaskit`,
       });
       expect(bundledDaemonEnv(undefined)).toBeUndefined();
     } finally {
