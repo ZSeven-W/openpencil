@@ -242,7 +242,9 @@ fn nodes_have_refs(nodes: &[PenNode]) -> bool {
 
 fn collect_text_font_families(nodes: &[PenNode], out: &mut Vec<String>) {
     for node in nodes {
-        if let PenNode::Text(text) = node {
+        if let PenNode::IconFont(icon) = node {
+            out.extend(icon.icon_font_family_needing_font().map(str::to_string));
+        } else if let PenNode::Text(text) = node {
             if let Some(family) = text.font_family.as_ref().filter(|s| !s.trim().is_empty()) {
                 out.push(family.clone());
             }
