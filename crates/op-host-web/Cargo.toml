@@ -45,7 +45,7 @@ jian-render = { path = "../../vendor/jian/crates/jian-render", optional = true }
 jian-text = { path = "../../vendor/jian/crates/jian-text", optional = true }
 jian-a11y = { path = "../../vendor/jian/crates/jian-a11y", optional = true }
 jian-widgets = { path = "../../vendor/jian/crates/jian-widgets", optional = true }
-jian-core = { path = "../../vendor/jian/crates/jian-core", version = "0.0.1" }
+jian-core = { path = "../../vendor/jian/crates/jian-core", version = "0.1.0" }
 # Canvas Preview (Play) mode runtime — uses pure-Rust JianTextMeasure.
 op-preview-core = { path = "../op-preview-core" }
 op-i18n = { path = "../op-i18n", features = ["runtime-locale-catalog"] }

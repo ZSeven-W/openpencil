@@ -19,16 +19,16 @@ bitflags = "2"
 accesskit = "0.24"
 
 # Canonical jian render/gesture types + the .op document schema.
-jian-core = { path = "../../vendor/jian/crates/jian-core", version = "0.0.1" }
+jian-core = { path = "../../vendor/jian/crates/jian-core", version = "0.1.0" }
 jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema" }
-jian-widgets = { path = "../../vendor/jian/crates/jian-widgets", version = "0.0.1" }
+jian-widgets = { path = "../../vendor/jian/crates/jian-widgets", version = "0.1.0" }
 # Canonical render scene (LayoutScene / hit-test / path geometry).
-jian-scene = { path = "../../vendor/jian/crates/jian-scene", version = "0.0.1" }
+jian-scene = { path = "../../vendor/jian/crates/jian-scene", version = "0.1.0" }
 # Icon-font glyph resolution (ligatures / code points) for `icon_font` nodes.
-jian-text = { path = "../../vendor/jian/crates/jian-text", version = "0.0.1" }
+jian-text = { path = "../../vendor/jian/crates/jian-text", version = "0.1.0" }
 # Program II pure-Rust GPUI-style UI framework and 25-component kit.
-jian-ui = { path = "../../vendor/jian/crates/jian-ui", version = "0.0.1" }
-jian-kit = { path = "../../vendor/jian/crates/jian-kit", version = "0.0.1" }
+jian-ui = { path = "../../vendor/jian/crates/jian-ui", version = "0.1.0" }
+jian-kit = { path = "../../vendor/jian/crates/jian-kit", version = "0.1.0" }
 thiserror = { workspace = true }
 
 # i18n string tables + the canonical editor state model.
