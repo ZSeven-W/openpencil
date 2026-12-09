@@ -6,7 +6,7 @@
 
 ## Features
 
-- **Managed Interactive Rust Canvas**: Runs a dedicated `op-host-web-server` with WASM/CanvasKit per conversation, exposing both MCP Apps (`open_canvas`, `mimeType: "text/html;profile=mcp-app"`) and browser-preview handoff (`canvas_open_browser`).
+- **Managed Interactive Rust Canvas**: Runs a dedicated `op-host-web-server` with its WASM bundle per conversation, exposing both MCP Apps (`open_canvas`, `mimeType: "text/html;profile=mcp-app"`) and browser-preview handoff (`canvas_open_browser`).
 - **All Three QwenWork Registration Modes**:
   1. `qwenwork-openpencil setup` — configures `~/.qwenworkcn/mcp.json` (auto-detecting `.qwenworkcn`/`.qwenwork`/`.qoderworkcn`/`.qoderwork`), installs managed skills, and verifies startup via `host-check`.
   2. `qwenwork-openpencil print-config` — outputs copy-pasteable `mcpServers` JSON for **扩展 → 连接器 → 添加 → 粘贴 JSON 配置** (works in account-isolated mode).

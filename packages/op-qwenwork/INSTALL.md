@@ -4,7 +4,7 @@
 
 - **Node.js 22+**
 - **QwenWork Desktop / 千问办公** (`QwenWorkCN.app` on macOS, or QwenWork / QoderWork desktop builds)
-- No Rust toolchain or standalone OpenPencil desktop app is required when installing `@zseven-w/qwenwork-openpencil` from npm (its matching platform optional package carries `op-host-web-server`, WASM, and CanvasKit).
+- No Rust toolchain or standalone OpenPencil desktop app is required when installing `@zseven-w/qwenwork-openpencil` from npm (its matching platform optional package carries `op-host-web-server` and WASM).
 
 ## Install from npm
 
@@ -35,7 +35,7 @@ qwenwork-openpencil setup
 ```
 
 `setup` performs all of the following safely:
-1. Resolves and SHA-256 verifies the atomic Rust OpenPencil editor runtime (`op-host-web-server` + `web-bundle` + `canvaskit`).
+1. Resolves and SHA-256 verifies the atomic Rust OpenPencil editor runtime (`op-host-web-server` + `web-bundle`).
 2. Runs an isolated live verification: loads the local panel, performs a native `update_node` edit, saves to `.op`, and reopens the file.
 3. Privately records your Node 22+ executable path in `~/.qwenwork-openpencil/node-path` so QwenWork's GUI process works even when its `PATH` omits nvm/fnm/volta/Homebrew.
 4. Atomically merges `mcpServers.openpencil` into `~/.qwenworkcn/mcp.json` (or auto-detected `~/.qwenwork`, `~/.qoderworkcn`, `~/.qoderwork`, or `--config-dir` / `QWENWORK_CONFIG_DIR`) while preserving existing servers and `cliConnectors`.

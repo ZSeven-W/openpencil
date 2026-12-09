@@ -6,7 +6,7 @@
 
 - **协议**：MCP (Stdio JSON-RPC 2.0)
 - **启动器**：`scripts/launch-mcp`（Windows 为 `scripts/launch-mcp.cmd`）
-- **运行环境**：Node.js 22+ 与对应的 OpenPencil Rust 编辑运行包（`op-host-web-server` + WASM + CanvasKit）
+- **运行环境**：Node.js 22+ 与对应的 OpenPencil Rust 编辑运行包（`op-host-web-server` + WASM）
 - **核心能力**：
   - `open_canvas` / `canvas_open_browser`：为当前会话拉起隔离的托管 Rust 编辑器与本地可交互画布 `panelUrl`
   - `canvas_status` / `canvas_selection`：读取文档版本、恢复草稿路径与当前选区节点

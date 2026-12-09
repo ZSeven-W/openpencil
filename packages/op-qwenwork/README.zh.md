@@ -6,7 +6,7 @@
 
 ## 核心特性
 
-- **托管交互式 Rust 画布**：每个对话独占一个受控 `op-host-web-server`（Rust WASM + CanvasKit），同时暴露标准 MCP Apps（`open_canvas`、`text/html;profile=mcp-app`）与浏览器/预览打开入口（`canvas_open_browser`）。
+- **托管交互式 Rust 画布**：每个对话独占一个受控 `op-host-web-server`（Rust WASM），同时暴露标准 MCP Apps（`open_canvas`、`text/html;profile=mcp-app`）与浏览器/预览打开入口（`canvas_open_browser`）。
 - **全面覆盖千问办公三种接入方式**：
   1. `qwenwork-openpencil setup` — 自动识别 `~/.qwenworkcn` / `~/.qwenwork` / `~/.qoderworkcn` / `~/.qoderwork`，原子合并 `mcp.json`、安装受管 Skill 并完成 `host-check`。
   2. `qwenwork-openpencil print-config` — 输出可直接粘贴到 **扩展 → 连接器 → 添加 → 粘贴 JSON 配置** 的 `mcpServers` 配置（兼容账号隔离模式）。
