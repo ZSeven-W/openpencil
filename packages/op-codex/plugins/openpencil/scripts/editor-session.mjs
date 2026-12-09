@@ -86,7 +86,7 @@ export class EditorSession {
     const child = spawn(runtime.binary, ['--serve-web', '--managed', '--port', '0', '--file', draft,
       '--allow-origin', allowOrigin, '--config-root', config], {
       stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env,
-        OPENPENCIL_WEB_BUNDLE_DIR: runtime.webBundle, OPENPENCIL_CANVASKIT_DIR: runtime.canvasKit },
+        OPENPENCIL_WEB_BUNDLE_DIR: runtime.webBundle },
     });
     child.stderr.on('data', () => {}); // Never relay runtime credentials or private document diagnostics.
     try {

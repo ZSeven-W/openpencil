@@ -313,7 +313,6 @@ function withoutEditorDiscoveryEnv(source) {
   const env = { ...source };
   for (const name of [
     'OPENPENCIL_WEB_BUNDLE_DIR',
-    'OPENPENCIL_CANVASKIT_DIR',
     'OPENPENCIL_SOURCE_ROOT',
     'OPENPENCIL_EDITOR_RUNTIME_DIR',
   ]) delete env[name];

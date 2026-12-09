@@ -50,8 +50,6 @@ export function editorRuntimeRequiredFiles(binaryName) {
     `bin/${binaryName}`,
     'bin/web-bundle/op_host_web.js',
     'bin/web-bundle/op_host_web_bg.wasm',
-    'bin/web-bundle/canvaskit/canvaskit.js',
-    'bin/web-bundle/canvaskit/canvaskit.wasm',
   ]);
 }
 
@@ -255,11 +253,10 @@ function validateCatalogRuntimeRoot(rawRoot, source, expected, io) {
     throw error;
   }
   const webBundleDir = join(root, 'bin', 'web-bundle');
-  const canvasKitDir = join(webBundleDir, 'canvaskit');
-  if (!isDirectorySync(webBundleDir, io) || !isDirectorySync(canvasKitDir, io)) {
+  if (!isDirectorySync(webBundleDir, io)) {
     throw new EditorRuntimeUnavailableError(
       'invalid-runtime',
-      `OpenPencil runtime under ${root} must contain bin/web-bundle with its canvaskit subdirectory`,
+      `OpenPencil runtime under ${root} must contain bin/web-bundle`,
     );
   }
   for (const relativePath of editorRuntimeRequiredFiles(expected.platform.binaryName)) {
@@ -299,7 +296,6 @@ function validateCatalogRuntimeRoot(rawRoot, source, expected, io) {
   return Object.freeze({
     binary,
     webBundleDir,
-    canvasKitDir,
     openPencilVersion: expected.version,
     revision: expected.revision,
     source,
@@ -448,6 +444,5 @@ export async function resolveRuntime(root, expected = {}) {
     packageName: manifest.packageName,
     binary,
     webBundle: join(root, 'bin/web-bundle'),
-    canvasKit: join(root, 'bin/web-bundle/canvaskit'),
   };
 }

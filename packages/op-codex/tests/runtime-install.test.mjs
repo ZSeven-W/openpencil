@@ -50,8 +50,6 @@ async function writeRuntimeFixture(root, { revision = 'a'.repeat(40), version = 
     [`bin/${binaryName}`, Buffer.from('native-test-fixture')],
     ['bin/web-bundle/op_host_web.js', Buffer.from('editor-js')],
     ['bin/web-bundle/op_host_web_bg.wasm', Buffer.from('wasm')],
-    ['bin/web-bundle/canvaskit/canvaskit.js', Buffer.from('canvaskit-js')],
-    ['bin/web-bundle/canvaskit/canvaskit.wasm', Buffer.from('canvaskit-wasm')],
     ['bin/web-bundle/assets/iconify-catalog-core.json', Buffer.from('{}')],
   ]);
   const manifest = {
