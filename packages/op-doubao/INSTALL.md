@@ -4,7 +4,7 @@
 
 - **Node.js 22+**
 - **Doubao Desktop (豆包电脑版)** with Work Mode (**工作任务 / 技能·连接器·伙伴**)
-- No Rust toolchain or standalone OpenPencil desktop app is required when installing `@zseven-w/doubao-openpencil` from npm (its matching platform optional package carries `op-host-web-server`, WASM, and CanvasKit).
+- No Rust toolchain or standalone OpenPencil desktop app is required when installing `@zseven-w/doubao-openpencil` from npm (its matching platform optional package carries `op-host-web-server` and WASM).
 
 ## Install from npm
 
@@ -26,7 +26,7 @@ npm run setup
 
 ## What `setup` does
 
-1. Resolves and SHA-256 verifies the atomic Rust OpenPencil editor runtime (`op-host-web-server` + `web-bundle` + `canvaskit`).
+1. Resolves and SHA-256 verifies the atomic Rust OpenPencil editor runtime (`op-host-web-server` + `web-bundle`).
 2. Runs an isolated live verification: loads the local panel, performs a native `update_node` edit, saves to `.op`, and reopens the file.
 3. Privately records your Node 22+ executable path in `~/.doubao-openpencil/node-path` so Doubao's GUI process works even when its `PATH` omits nvm/fnm/volta/Homebrew.
 4. Runs `host-check` under a stripped GUI `PATH` to verify MCP `initialize`, `tools/list`, and `resources/list`.

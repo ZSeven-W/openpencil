@@ -6,7 +6,7 @@
 
 ## Features
 
-- **Managed Interactive Rust Canvas**: Runs a dedicated `op-host-web-server` (Rust WASM + CanvasKit) per task, returning a capability-protected local `panelUrl` (`canvas_open_browser` / `open_canvas`) plus standard MCP Apps metadata (`text/html;profile=mcp-app`) for hosts with inline preview.
+- **Managed Interactive Rust Canvas**: Runs a dedicated `op-host-web-server` (Rust WASM) per task, returning a capability-protected local `panelUrl` (`canvas_open_browser` / `open_canvas`) plus standard MCP Apps metadata (`text/html;profile=mcp-app`) for hosts with inline preview.
 - **Built for Doubao Desktop 「技能·连接器·伙伴」**:
   - `doubao-openpencil print-config` — copy-pasteable `mcpServers` JSON for JSON connector import.
   - `doubao-openpencil print-form` — exact field-by-field values for Doubao Desktop's manual `本地命令 / stdio` connector dialog.

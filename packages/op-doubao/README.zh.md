@@ -6,7 +6,7 @@
 
 ## 核心特性
 
-- **托管交互式 Rust 画布**：每个工作任务独占一个受控 `op-host-web-server`（Rust WASM + CanvasKit），提供 `canvas_open_browser` 与 `open_canvas` 返回受令牌保护的本地 `panelUrl`（同时暴露标准 MCP Apps 资源，兼容未来内嵌预览）。
+- **托管交互式 Rust 画布**：每个工作任务独占一个受控 `op-host-web-server`（Rust WASM），提供 `canvas_open_browser` 与 `open_canvas` 返回受令牌保护的本地 `panelUrl`（同时暴露标准 MCP Apps 资源，兼容未来内嵌预览）。
 - **完整适配豆包电脑版「技能·连接器·伙伴」**：
   - `doubao-openpencil print-config`：输出标准 `mcpServers` JSON 配置，可直接粘贴导入。
   - `doubao-openpencil print-form`：输出「手动添加自定义连接器（本地命令 / stdio）」逐项表单内容，无需手工拼命令。
