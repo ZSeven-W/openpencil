@@ -362,6 +362,20 @@ validate_chrome_extension_manifest_version() {
     fi
 }
 
+validate_plugin_platform_catalogs() {
+    # Each agent plugin pins the OpenPencil it bundles in platforms.json, and
+    # its check/release scripts refuse a pin that differs from Cargo.toml.
+    # scripts/sync-version.sh does not rewrite these catalogs.
+    for catalog in packages/op-*/platforms.json; do
+        [[ -f "$catalog" ]] || continue
+        pinned_version=$(jq -r '.openPencil.version // empty' "$catalog")
+        if [[ "$pinned_version" != "$current_version" ]]; then
+            report_missing "$catalog" \
+                "plugin catalog pins OpenPencil ${pinned_version:-nothing} but Cargo workspace version is ${current_version}; set openPencil.version (and openPencil.revision to the release commit) in this file"
+        fi
+    done
+}
+
 validate_android_version_metadata() {
     android_script=scripts/android-version.sh
     android_gradle=packaging/android/app/build.gradle.kts
@@ -505,6 +519,7 @@ validate_rust_product_version_producers() {
 validate_workspace_package_versions
 validate_package_versions
 validate_chrome_extension_manifest_version
+validate_plugin_platform_catalogs
 validate_android_version_metadata
 validate_release_tag
 validate_cli_bundle_version_template
