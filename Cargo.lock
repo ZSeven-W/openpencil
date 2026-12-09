@@ -3147,6 +3147,7 @@ dependencies = [
  "image",
  "jian-core",
  "jian-gpu",
+ "jian-ops-schema",
  "jian-text",
  "jian-widgets",
  "kurbo",
@@ -3170,6 +3171,7 @@ name = "jian-text"
 version = "0.0.1"
 dependencies = [
  "fontique",
+ "harfrust",
  "jian-core",
  "js-sys",
  "parley",
