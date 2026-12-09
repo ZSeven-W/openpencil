@@ -138,6 +138,76 @@ pub fn component_override_font_family_stacks(state: &EditorState) -> Vec<String>
     stacks
 }
 
+/// Families of `icon_font` nodes painted from an icon *font* (Material
+/// Symbols, Font Awesome, ...) rather than a built-in SVG catalog, with how
+/// many nodes use each. Component-instance overrides of `iconFontFamily`
+/// count too. These need the font installed or imported exactly like a
+/// text font, so they join missing-font detection and the native
+/// resolvable-family check; without the font each node paints the
+/// "missing icon" box.
+pub fn icon_font_families(state: &EditorState) -> Vec<(String, u32)> {
+    fn add(families: &mut Vec<(String, u32)>, family: &str) {
+        let family = family.trim();
+        if jian_ops_schema::node::icon_font::is_svg_catalog_icon_family(Some(family)) {
+            return;
+        }
+        match families
+            .iter_mut()
+            .find(|(known, _)| known.eq_ignore_ascii_case(family))
+        {
+            Some((_, count)) => *count += 1,
+            None => families.push((family.to_string(), 1)),
+        }
+    }
+
+    fn scan_json(value: &serde_json::Value, families: &mut Vec<(String, u32)>) {
+        match value {
+            serde_json::Value::Object(object) => {
+                for (key, value) in object {
+                    match value.as_str() {
+                        Some(family) if key == "iconFontFamily" => add(families, family),
+                        _ => scan_json(value, families),
+                    }
+                }
+            }
+            serde_json::Value::Array(values) => {
+                for value in values {
+                    scan_json(value, families);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn scan_nodes(nodes: &[PenNode], families: &mut Vec<(String, u32)>) {
+        for node in nodes {
+            match node {
+                PenNode::IconFont(icon) => {
+                    if let Some(family) = icon.icon_font_family_needing_font() {
+                        add(families, family);
+                    }
+                }
+                PenNode::Ref(reference) => {
+                    for value in reference.descendants.iter().flat_map(|d| d.values()) {
+                        scan_json(value, families);
+                    }
+                }
+                _ => {}
+            }
+            if let Some(children) = crate::pen_node_ext::PenNodeExt::children(node) {
+                scan_nodes(children, families);
+            }
+        }
+    }
+
+    let mut families = Vec::new();
+    scan_nodes(&state.doc.children, &mut families);
+    for page in state.doc.pages.iter().flatten() {
+        scan_nodes(&page.children, &mut families);
+    }
+    families
+}
+
 /// Every concrete family name authored by the document, including fallback
 /// candidates and component-instance overrides.
 ///
@@ -170,6 +240,9 @@ pub fn document_concrete_font_families(state: &EditorState) -> Vec<String> {
             add_stack(&mut families, &stack);
         }
     }
+    for (family, _) in icon_font_families(state) {
+        add_stack(&mut families, &family);
+    }
     families
 }
 
@@ -194,6 +267,9 @@ pub fn detect_missing_fonts(state: &EditorState) -> Option<MissingFontsPrompt> {
         if let Some(stack) = resolved_stack(state, &stack) {
             add_missing_stack(&mut missing, &stack, 1, &state.editor_ui);
         }
+    }
+    for (family, count) in icon_font_families(state) {
+        add_missing_stack(&mut missing, &family, count, &state.editor_ui);
     }
     let entries = missing.into_values().collect::<Vec<_>>();
 
@@ -234,6 +310,67 @@ mod tests {
         }))
         .expect("document");
         EditorState::from_document(doc)
+    }
+
+    fn state_with_icons(icons: serde_json::Value) -> EditorState {
+        let doc: jian_ops_schema::PenDocument = serde_json::from_value(serde_json::json!({
+            "version": "0.8.0",
+            "children": icons
+        }))
+        .expect("document");
+        let mut state = EditorState::from_document(doc);
+        state.editor_ui.system_fonts_loaded = true;
+        state.editor_ui.system_font_families = std::sync::Arc::new(vec!["Arial".into()]);
+        state
+    }
+
+    fn icon(id: &str, name: &str, family: &str) -> serde_json::Value {
+        serde_json::json!({
+            "type": "icon_font", "id": id, "iconFontName": name,
+            "iconFontFamily": family, "width": 24, "height": 24,
+            "fill": [{ "type": "solid", "color": "#0066FF" }]
+        })
+    }
+
+    #[test]
+    fn icon_font_families_are_detected_but_svg_catalogs_are_not() {
+        let state = state_with_icons(serde_json::json!([
+            icon("a", "home", "Material Symbols Rounded"),
+            icon("b", "add_circle", "material symbols rounded"),
+            icon("c", "house", "lucide"),
+            icon("d", "sun", "feather"),
+        ]));
+        assert_eq!(
+            icon_font_families(&state),
+            vec![("Material Symbols Rounded".to_string(), 2)]
+        );
+        let prompt = detect_missing_fonts(&state).expect("icon font is missing");
+        assert_eq!(prompt.entries.len(), 1);
+        assert_eq!(prompt.entries[0].family, "Material Symbols Rounded");
+        assert_eq!(prompt.entries[0].run_count, 2);
+        assert_eq!(
+            document_concrete_font_families(&state),
+            vec!["Material Symbols Rounded".to_string()]
+        );
+    }
+
+    #[test]
+    fn imported_icon_font_satisfies_detection() {
+        let mut state = state_with_icons(serde_json::json!([icon(
+            "a",
+            "home",
+            "Material Symbols Rounded"
+        )]));
+        state.editor_ui.imported_font_families =
+            std::sync::Arc::new(vec!["Material Symbols Rounded".into()]);
+        assert!(detect_missing_fonts(&state).is_none());
+    }
+
+    #[test]
+    fn lucide_only_documents_need_no_icon_font() {
+        let state = state_with_icons(serde_json::json!([icon("a", "house", "lucide")]));
+        assert!(icon_font_families(&state).is_empty());
+        assert!(detect_missing_fonts(&state).is_none());
     }
 
     #[test]
