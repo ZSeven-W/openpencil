@@ -160,7 +160,6 @@ server.listen(0, '127.0.0.1', () => {
     port,
     sourcePath,
     webBundleDir: process.env.OPENPENCIL_WEB_BUNDLE_DIR,
-    canvasKitDir: process.env.OPENPENCIL_CANVASKIT_DIR,
     configRoot: process.argv[process.argv.indexOf('--config-root') + 1],
   }) + '\\n')
   setTimeout(() => {
@@ -302,7 +301,6 @@ async function createHarness(delayMs, runtimeVersion = 'test') {
   const controller = new EditorHostController(masterKey, {
     binary,
     webBundleDir: root,
-    canvasKitDir: root,
     openPencilVersion: runtimeVersion,
     revision: '0'.repeat(40),
     source: 'override',
@@ -544,11 +542,9 @@ test('managed editor rejects a daemon from a different OpenPencil release and re
   }
 })
 
-test('managed editor always injects both asset directories from its verified atomic runtime', async () => {
+test('managed editor always injects the web bundle directory from its verified atomic runtime', async () => {
   const previousBundle = process.env.OPENPENCIL_WEB_BUNDLE_DIR
-  const previousCanvasKit = process.env.OPENPENCIL_CANVASKIT_DIR
   process.env.OPENPENCIL_WEB_BUNDLE_DIR = '/tmp/unrelated-openpencil-web-bundle'
-  process.env.OPENPENCIL_CANVASKIT_DIR = '/tmp/unrelated-openpencil-canvaskit'
   const harness = await createHarness(0)
   try {
     const response = await harness.request(harness.grant.launchUrl, {
@@ -559,14 +555,11 @@ test('managed editor always injects both asset directories from its verified ato
     assert.equal(response.status, 200, await response.clone().text())
     const [host] = await waitForHosts(harness.logPath, 1)
     assert.equal(host.webBundleDir, harness.root)
-    assert.equal(host.canvasKitDir, harness.root)
     assert.ok(host.configRoot.startsWith(join(harness.root, 'dsh-home', 'cache', 'dsh-openpencil', 'managed-settings')))
     assert.equal((await stat(host.configRoot)).isDirectory(), true)
   } finally {
     if (previousBundle === undefined) delete process.env.OPENPENCIL_WEB_BUNDLE_DIR
     else process.env.OPENPENCIL_WEB_BUNDLE_DIR = previousBundle
-    if (previousCanvasKit === undefined) delete process.env.OPENPENCIL_CANVASKIT_DIR
-    else process.env.OPENPENCIL_CANVASKIT_DIR = previousCanvasKit
     await harness.cleanup()
   }
 })

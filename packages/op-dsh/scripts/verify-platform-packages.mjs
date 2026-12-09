@@ -281,7 +281,6 @@ function withoutEditorDiscoveryEnv(source) {
   // no plugin-provided source or asset override may mask a broken deploy layout.
   for (const name of [
     'OPENPENCIL_WEB_BUNDLE_DIR',
-    'OPENPENCIL_CANVASKIT_DIR',
     'OPENPENCIL_SOURCE_ROOT',
     'DSH_OPENPENCIL_SOURCE_ROOT',
   ]) delete env[name]

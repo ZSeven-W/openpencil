@@ -396,7 +396,6 @@ async function createHarness({
       viewerGrant: {
         sdkUrl: '/_dsh/dsh-openpencil/viewer-assets/revision/sdk.js',
         wasmUrl: '/_dsh/dsh-openpencil/viewer-assets/revision/op_web_sdk_bg.wasm',
-        canvasKitBaseUrl: '/_dsh/dsh-openpencil/viewer-assets/revision/canvaskit/',
       },
     },
     editor: {

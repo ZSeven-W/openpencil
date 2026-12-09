@@ -27,7 +27,7 @@ try {
   if (!controller.available || controller.viewerGrant !== undefined) throw new Error('controller availability lifecycle failed')
   const detach = controller.attachRoute()
   const grant = controller.viewerGrant
-  if (!grant || !grant.canvasKitBaseUrl.endsWith('/canvaskit/')) throw new Error('viewer grant is invalid')
+  if (!grant || !grant.wasmUrl.endsWith('/op_web_sdk_bg.wasm') || 'canvasKitBaseUrl' in grant) throw new Error('viewer grant is invalid')
 
   const server = createServer((req, res) => void controller.handle(req, res))
   await new Promise((resolveListen, reject) => {

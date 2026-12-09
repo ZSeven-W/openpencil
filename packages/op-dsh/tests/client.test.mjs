@@ -166,7 +166,6 @@ test('accepts the additive document and viewer grants', () => {
       viewer: {
         sdkUrl: '/viewer/rev/sdk.js',
         wasmUrl: '/viewer/rev/sdk.wasm',
-        canvasKitBaseUrl: '/viewer/rev/canvaskit/',
       },
       editor: {
         enabled: true,
@@ -182,7 +181,7 @@ test('accepts the additive document and viewer grants', () => {
   assert.equal(grant.document.url, '/document-token')
   assert.equal(grant.document.path, '/designs/home.op')
   assert.equal(grant.viewer.sdkUrl, '/viewer/rev/sdk.js')
-  assert.equal(grant.viewer.canvasKitBaseUrl, '/viewer/rev/canvaskit/')
+  assert.deepEqual(grant.viewer, { sdkUrl: '/viewer/rev/sdk.js', wasmUrl: '/viewer/rev/sdk.wasm' })
   assert.deepEqual(grant.editor, {
     enabled: true,
     launchUrl: '/editor/launch-token',

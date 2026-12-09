@@ -13,6 +13,6 @@ export async function managedEditorProcessOptions(runtime: EditorRuntime, source
   await mkdir(configRoot, { recursive: true, mode: 0o700 })
   return {
     args: ['--serve-web', '--managed', '--port', '0', '--file', sourcePath, '--allow-origin', allowOrigin, '--config-root', configRoot],
-    env: { ...process.env, OPENPENCIL_WEB_BUNDLE_DIR: runtime.webBundleDir, OPENPENCIL_CANVASKIT_DIR: runtime.canvasKitDir },
+    env: { ...process.env, OPENPENCIL_WEB_BUNDLE_DIR: runtime.webBundleDir },
   }
 }

@@ -2,8 +2,8 @@
  * Staged OpenPencil Web SDK assets + same-origin HTTP delivery.
  *
  * DSH only publishes the plugin's `client.js` automatically. The OpenPencil
- * viewer additionally needs its browser ESM bundle, the renderer WASM, and
- * CanvasKit's JS/WASM pair. `scripts/sync-viewer-assets.mjs` copies/builds
+ * viewer additionally needs its browser ESM bundle and the self-contained
+ * wgpu renderer WASM. `scripts/sync-viewer-assets.mjs` copies/builds
  * those files into `lib/viewer-assets`; this module validates that immutable
  * staging manifest and exposes a fixed, traversal-proof route.
  *
@@ -41,8 +41,6 @@ const SHA256_PATTERN = /^[a-f0-9]{64}$/
 export const VIEWER_ASSET_FILES = [
   'sdk.js',
   'op_web_sdk_bg.wasm',
-  'canvaskit/canvaskit.js',
-  'canvaskit/canvaskit.wasm',
 ] as const
 
 export type ViewerAssetName = typeof VIEWER_ASSET_FILES[number]
@@ -51,7 +49,6 @@ export type ViewerAssetName = typeof VIEWER_ASSET_FILES[number]
 export interface ViewerGrant {
   sdkUrl: string
   wasmUrl: string
-  canvasKitBaseUrl: string
 }
 
 interface ManifestFile {
@@ -246,7 +243,6 @@ export class ViewerAssetController {
     return {
       sdkUrl: `${base}/sdk.js`,
       wasmUrl: `${base}/op_web_sdk_bg.wasm`,
-      canvasKitBaseUrl: `${base}/canvaskit/`,
     }
   }
 

@@ -50,13 +50,10 @@ async function stageRuntime(root, options = {}) {
   const binaryName = options.binaryName ?? PLATFORM.binaryName
   const layout = options.layout ?? 'canonical'
   const webRoot = layout === 'canonical' ? 'bin/web-bundle' : 'web/pkg'
-  const canvasKitRoot = layout === 'canonical' ? `${webRoot}/canvaskit` : 'web/canvaskit'
   const contents = {
     [`bin/${binaryName}`]: Buffer.from('fake OpenPencil daemon'),
     [`${webRoot}/op_host_web.js`]: Buffer.from('export default "OpenPencil"'),
     [`${webRoot}/op_host_web_bg.wasm`]: Buffer.from([0, 97, 115, 109, 1]),
-    [`${canvasKitRoot}/canvaskit.js`]: Buffer.from('globalThis.CanvasKitInit = () => {}'),
-    [`${canvasKitRoot}/canvaskit.wasm`]: Buffer.from([0, 97, 115, 109, 2]),
     ...(options.contents ?? {}),
   }
   await Promise.all(Object.entries(contents).map(async ([relativePath, bytes]) => {
@@ -143,8 +140,6 @@ test('staging manifests every native and web payload file, including executable 
       'bin/web-bundle/op_host_web.js',
       'bin/web-bundle/snippets/bindings/bridge.js',
       'bin/web-bundle/assets/templates/example.op',
-      'bin/web-bundle/canvaskit/canvaskit.js',
-      'bin/web-bundle/canvaskit/canvaskit.wasm',
     ].map(async relativePath => {
       const path = join(root, ...relativePath.split('/'))
       await mkdir(dirname(path), { recursive: true })
@@ -153,8 +148,6 @@ test('staging manifests every native and web payload file, including executable 
     assert.deepEqual(await collectRuntimePayloadPaths(root), [
       'bin/op-host-web-server',
       'bin/web-bundle/assets/templates/example.op',
-      'bin/web-bundle/canvaskit/canvaskit.js',
-      'bin/web-bundle/canvaskit/canvaskit.wasm',
       'bin/web-bundle/op_host_web_bg.wasm',
       'bin/web-bundle/op_host_web.js',
       'bin/web-bundle/snippets/bindings/bridge.js',
@@ -216,7 +209,6 @@ test('resolves and verifies the canonical optional platform package before devel
     assert.deepEqual(runtime, {
       binary: join(packageRoot, 'bin', PLATFORM.binaryName),
       webBundleDir: join(packageRoot, 'bin', 'web-bundle'),
-      canvasKitDir: join(packageRoot, 'bin', 'web-bundle', 'canvaskit'),
       openPencilVersion: OPENPENCIL_VERSION,
       revision: OPENPENCIL_REVISION,
       source: 'optional-package',
@@ -236,7 +228,6 @@ test('continues to resolve and fully verify the published legacy platform layout
       resolvePackageJson: () => join(packageRoot, 'package.json'),
     }))
     assert.equal(runtime.webBundleDir, join(packageRoot, 'web', 'pkg'))
-    assert.equal(runtime.canvasKitDir, join(packageRoot, 'web', 'canvaskit'))
     assert.equal(runtime.source, 'optional-package')
 
     await writeFile(join(packageRoot, 'web', 'pkg', 'op_host_web.js'), 'tampered legacy bundle')
@@ -259,8 +250,6 @@ test('fails closed when canonical and legacy web payloads coexist', async () => 
       contents: {
         'web/pkg/op_host_web.js': Buffer.from('legacy JavaScript'),
         'web/pkg/op_host_web_bg.wasm': Buffer.from('legacy Wasm'),
-        'web/canvaskit/canvaskit.js': Buffer.from('legacy CanvasKit JavaScript'),
-        'web/canvaskit/canvaskit.wasm': Buffer.from('legacy CanvasKit Wasm'),
       },
     })
     assert.throws(
@@ -289,7 +278,6 @@ test('falls back only to the atomic npm/<platform> development package', async (
     assert.equal(runtime.source, 'development-package')
     assert.equal(runtime.binary, join(developmentRoot, 'bin', PLATFORM.binaryName))
     assert.equal(runtime.webBundleDir, join(developmentRoot, 'bin', 'web-bundle'))
-    assert.equal(runtime.canvasKitDir, join(developmentRoot, 'bin', 'web-bundle', 'canvaskit'))
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -303,7 +291,6 @@ test('accepts complete canonical and legacy overrides, but rejects mixed layouts
     const env = {
       DSHPLUGIN_OPENPENCIL_EDITOR_BINARY: join(runtimeRoot, 'bin', PLATFORM.binaryName),
       DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR: join(runtimeRoot, 'bin', 'web-bundle'),
-      DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR: join(runtimeRoot, 'bin', 'web-bundle', 'canvaskit'),
     }
     const runtime = resolveEditorRuntime(resolutionOptions(root, {
       env,
@@ -324,20 +311,18 @@ test('accepts complete canonical and legacy overrides, but rejects mixed layouts
     const legacyEnv = {
       DSHPLUGIN_OPENPENCIL_EDITOR_BINARY: join(legacyRoot, 'bin', PLATFORM.binaryName),
       DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR: join(legacyRoot, 'web', 'pkg'),
-      DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR: join(legacyRoot, 'web', 'canvaskit'),
     }
     const legacyRuntime = resolveEditorRuntime(resolutionOptions(root, {
       env: legacyEnv,
       resolvePackageJson() { throw new Error('override must win') },
     }))
     assert.equal(legacyRuntime.webBundleDir, legacyEnv.DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR)
-    assert.equal(legacyRuntime.canvasKitDir, legacyEnv.DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR)
 
     assert.throws(
       () => resolveEditorRuntime(resolutionOptions(root, {
         env: {
           ...env,
-          DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR: join(runtimeRoot, 'web', 'canvaskit'),
+          DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR: join(root, 'elsewhere', 'web-bundle'),
         },
       })),
       error => error instanceof EditorRuntimeUnavailableError && error.code === 'invalid-override',
@@ -400,13 +385,13 @@ test('rejects manifest platform, version, revision, and required-file drift', as
     const packageRoot = join(root, 'optional-runtime')
     try {
       const { manifest } = await stageRuntime(packageRoot)
-      delete manifest.files['bin/web-bundle/canvaskit/canvaskit.wasm']
+      delete manifest.files['bin/web-bundle/op_host_web_bg.wasm']
       await writeFile(join(packageRoot, 'openpencil-runtime.json'), JSON.stringify(manifest))
       assert.throws(
         () => resolveEditorRuntime(resolutionOptions(root, {
           resolvePackageJson: () => join(packageRoot, 'package.json'),
         })),
-        /missing SHA-256 for bin\/web-bundle\/canvaskit\/canvaskit\.wasm/,
+        /missing SHA-256 for bin\/web-bundle\/op_host_web_bg\.wasm/,
       )
     } finally {
       await rm(root, { recursive: true, force: true })

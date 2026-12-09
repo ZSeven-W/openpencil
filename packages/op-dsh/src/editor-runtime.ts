@@ -13,18 +13,16 @@ import { pluginEnv, pluginEnvName } from './plugin-env.js'
 
 export const EDITOR_RUNTIME_SCHEMA_VERSION = 1
 
-/** Suffixes of the three editor-runtime overrides — see plugin-env.ts. */
+/** Suffixes of the two editor-runtime overrides — see plugin-env.ts. */
 export const EDITOR_RUNTIME_ENV_SUFFIX = Object.freeze({
   binary: 'OPENPENCIL_EDITOR_BINARY',
   webBundleDir: 'OPENPENCIL_EDITOR_WEB_BUNDLE_DIR',
-  canvasKitDir: 'OPENPENCIL_EDITOR_CANVASKIT_DIR',
 })
 
 /** Current names of those overrides; the legacy DSH_ names are still read. */
 export const EDITOR_RUNTIME_ENV = Object.freeze({
   binary: pluginEnvName(EDITOR_RUNTIME_ENV_SUFFIX.binary),
   webBundleDir: pluginEnvName(EDITOR_RUNTIME_ENV_SUFFIX.webBundleDir),
-  canvasKitDir: pluginEnvName(EDITOR_RUNTIME_ENV_SUFFIX.canvasKitDir),
 })
 
 export type EditorRuntimeSource = 'override' | 'optional-package' | 'development-package'
@@ -32,7 +30,6 @@ export type EditorRuntimeSource = 'override' | 'optional-package' | 'development
 export interface EditorRuntime {
   binary: string
   webBundleDir: string
-  canvasKitDir: string
   openPencilVersion: string
   revision: string
   source: EditorRuntimeSource
@@ -271,19 +268,16 @@ export function editorRuntimePlatformKey(
   return `${platform}-${arch}`
 }
 
-/** The five files that make one atomic staged runtime minimally bootable. */
+/** The three files that make one atomic staged runtime minimally bootable. */
 export function editorRuntimeRequiredFiles(
   binaryName: string,
   layout: EditorRuntimeLayout = 'canonical',
 ): readonly string[] {
   const webRoot = layout === 'canonical' ? 'bin/web-bundle' : 'web/pkg'
-  const canvasKitRoot = layout === 'canonical' ? `${webRoot}/canvaskit` : 'web/canvaskit'
   return Object.freeze([
     `bin/${binaryName}`,
     `${webRoot}/op_host_web.js`,
     `${webRoot}/op_host_web_bg.wasm`,
-    `${canvasKitRoot}/canvaskit.js`,
-    `${canvasKitRoot}/canvaskit.wasm`,
   ])
 }
 
@@ -347,7 +341,6 @@ function sha256(path: string, io: RuntimeIo): string {
 interface RuntimeLayoutPaths {
   kind: EditorRuntimeLayout
   webBundleDir: string
-  canvasKitDir: string
   requiredFiles: readonly string[]
 }
 
@@ -362,9 +355,6 @@ function runtimeLayoutPaths(
   return {
     kind,
     webBundleDir,
-    canvasKitDir: kind === 'canonical'
-      ? join(webBundleDir, 'canvaskit')
-      : join(root, 'web', 'canvaskit'),
     requiredFiles: editorRuntimeRequiredFiles(binaryName, kind),
   }
 }
@@ -374,7 +364,7 @@ function layoutHasEvidence(
   manifest: EditorRuntimeManifest,
   io: RuntimeIo,
 ): boolean {
-  if (isDirectory(layout.webBundleDir, io) || isDirectory(layout.canvasKitDir, io)) return true
+  if (isDirectory(layout.webBundleDir, io)) return true
   const assetPaths = new Set(layout.requiredFiles.slice(1))
   return Object.keys(manifest.files).some(path => assetPaths.has(path))
 }
@@ -382,7 +372,6 @@ function layoutHasEvidence(
 function layoutPayloadIsComplete(root: string, layout: RuntimeLayoutPaths, io: RuntimeIo): boolean {
   return (
     isDirectory(layout.webBundleDir, io)
-    && isDirectory(layout.canvasKitDir, io)
     && layout.requiredFiles.slice(1).every(relativePath => (
       isFile(join(root, ...relativePath.split('/')), io)
     ))
@@ -416,13 +405,11 @@ function selectRuntimeLayout(
   if (layout === undefined) {
     throw new EditorRuntimeUnavailableError(
       'invalid-runtime',
-      `OpenPencil runtime under ${root} has neither the canonical bin/web-bundle layout nor the legacy web/{pkg,canvaskit} layout`,
+      `OpenPencil runtime under ${root} has neither the canonical bin/web-bundle layout nor the legacy web/pkg layout`,
     )
   }
-  if (!isDirectory(layout.webBundleDir, io) || !isDirectory(layout.canvasKitDir, io)) {
-    const description = layout.kind === 'canonical'
-      ? 'bin/web-bundle with its canvaskit subdirectory'
-      : 'web/pkg and web/canvaskit directories'
+  if (!isDirectory(layout.webBundleDir, io)) {
+    const description = layout.kind === 'canonical' ? 'bin/web-bundle directory' : 'web/pkg directory'
     throw new EditorRuntimeUnavailableError(
       'invalid-runtime',
       `OpenPencil runtime under ${root} must contain the complete ${description}`,
@@ -510,7 +497,6 @@ function validateRuntimeRoot(
   return Object.freeze({
     binary,
     webBundleDir: layout.webBundleDir,
-    canvasKitDir: layout.canvasKitDir,
     openPencilVersion: expected.version,
     revision: expected.revision,
     source,
@@ -519,32 +505,30 @@ function validateRuntimeRoot(
 
 function overridePaths(
   env: Readonly<Record<string, string | undefined>>,
-): { binary: string; webBundleDir: string; canvasKitDir: string } | undefined {
+): { binary: string; webBundleDir: string } | undefined {
   const values = {
     binary: pluginEnv(EDITOR_RUNTIME_ENV_SUFFIX.binary, { env })?.trim(),
     webBundleDir: pluginEnv(EDITOR_RUNTIME_ENV_SUFFIX.webBundleDir, { env })?.trim(),
-    canvasKitDir: pluginEnv(EDITOR_RUNTIME_ENV_SUFFIX.canvasKitDir, { env })?.trim(),
   }
   const present = Object.entries(values).filter(([, value]) => value !== undefined && value.length > 0)
   if (present.length === 0) return undefined
-  if (present.length !== 3) {
+  if (present.length !== 2) {
     const missing = Object.entries(values)
       .filter(([, value]) => value === undefined || value.length === 0)
       .map(([key]) => EDITOR_RUNTIME_ENV[key as keyof typeof EDITOR_RUNTIME_ENV])
     throw new EditorRuntimeUnavailableError(
       'partial-override',
-      `OpenPencil editor runtime override is partial; set all three variables together. Missing: ${missing.join(', ')}`,
+      `OpenPencil editor runtime override is partial; set both variables together. Missing: ${missing.join(', ')}`,
     )
   }
   return {
     binary: resolve(values.binary as string),
     webBundleDir: resolve(values.webBundleDir as string),
-    canvasKitDir: resolve(values.canvasKitDir as string),
   }
 }
 
 function overrideRoot(
-  paths: { binary: string; webBundleDir: string; canvasKitDir: string },
+  paths: { binary: string; webBundleDir: string },
   platform: EditorRuntimePlatform,
 ): { root: string; layout: EditorRuntimeLayout } {
   const root = dirname(dirname(paths.binary))
@@ -552,19 +536,15 @@ function overrideRoot(
   if (paths.binary === expectedBinary) {
     for (const layout of ['canonical', 'legacy'] as const) {
       const expected = runtimeLayoutPaths(root, platform.binaryName, layout)
-      if (
-        paths.webBundleDir === expected.webBundleDir
-        && paths.canvasKitDir === expected.canvasKitDir
-      ) return { root, layout }
+      if (paths.webBundleDir === expected.webBundleDir) return { root, layout }
     }
   }
   throw new EditorRuntimeUnavailableError(
     'invalid-override',
-    'OpenPencil editor runtime overrides must identify one atomic runtime root using either bin/web-bundle/{canvaskit} or legacy web/{pkg,canvaskit}',
+    'OpenPencil editor runtime overrides must identify one atomic runtime root using either bin/web-bundle or legacy web/pkg',
     [
       `binary: ${paths.binary}`,
       `web bundle: ${paths.webBundleDir}`,
-      `CanvasKit: ${paths.canvasKitDir}`,
     ],
   )
 }

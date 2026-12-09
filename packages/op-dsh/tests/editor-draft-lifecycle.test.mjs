@@ -227,7 +227,6 @@ async function createHarness(options = {}) {
   const controller = new DesignDraftController({
     binary,
     webBundleDir: root,
-    canvasKitDir: root,
     openPencilVersion: 'test',
     revision: '0'.repeat(40),
     source: 'override',

@@ -385,7 +385,6 @@ export interface DocumentGrant {
 export interface ViewerGrant {
   sdkUrl: string
   wasmUrl: string
-  canvasKitBaseUrl: string
 }
 
 export interface EditorGrant {
@@ -481,10 +480,8 @@ function viewerGrantOf(value: unknown): ViewerGrant | undefined {
   if (!isRecord(value)) return undefined
   const sdkUrl = optionalString(value, 'sdkUrl')
   const wasmUrl = optionalString(value, 'wasmUrl')
-  const canvasKitBaseUrl = optionalString(value, 'canvasKitBaseUrl')
-    ?? optionalString(value, 'assetBaseUrl')
-  if (sdkUrl === undefined || wasmUrl === undefined || canvasKitBaseUrl === undefined) return undefined
-  return { sdkUrl, wasmUrl, canvasKitBaseUrl }
+  if (sdkUrl === undefined || wasmUrl === undefined) return undefined
+  return { sdkUrl, wasmUrl }
 }
 
 function editorGrantOf(value: unknown): EditorGrant | undefined {
@@ -594,7 +591,6 @@ interface OpenPencilSdk {
     canvas: HTMLCanvasElement
     doc: string | Uint8Array
     wasmUrl?: string
-    canvasKitBaseUrl?: string
   }): Promise<OpViewer>
 }
 
@@ -717,7 +713,7 @@ function baseName(path: string): string {
   return normalized.slice(normalized.lastIndexOf('/') + 1) || path
 }
 
-/** Size the canvas backing store to its CSS box before CanvasKit attaches. */
+/** Size the canvas backing store to its CSS box before the renderer attaches. */
 export function sizeCanvasForDisplay(
   canvas: Pick<HTMLCanvasElement, 'clientWidth' | 'clientHeight' | 'width' | 'height'>,
   devicePixelRatio = window.devicePixelRatio,
@@ -791,7 +787,6 @@ function CanvasModal({ grant, onClose, locale }: {
           canvas,
           doc: source,
           wasmUrl: viewerGrant.wasmUrl,
-          canvasKitBaseUrl: viewerGrant.canvasKitBaseUrl,
         })
         if (cancelled) {
           created.destroy()
@@ -815,7 +810,7 @@ function CanvasModal({ grant, onClose, locale }: {
       viewerRef.current = undefined
       created?.destroy()
     }
-  }, [documentGrant?.url, fit, viewerGrant?.canvasKitBaseUrl, viewerGrant?.sdkUrl, viewerGrant?.wasmUrl])
+  }, [documentGrant?.url, fit, viewerGrant?.sdkUrl, viewerGrant?.wasmUrl])
 
   const pointerDown = (event: ReactPointerEvent<HTMLCanvasElement>): void => {
     const viewer = viewerRef.current
