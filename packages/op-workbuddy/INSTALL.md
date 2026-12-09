@@ -4,7 +4,7 @@
 
 - **Node.js 22+**
 - **Tencent WorkBuddy Desktop** (`WorkBuddy.app` on macOS, or Windows/Linux desktop build)
-- No Rust toolchain or standalone OpenPencil desktop app is required when installing `@zseven-w/workbuddy-openpencil` from npm (its matching platform optional package carries `op-host-web-server`, WASM, and CanvasKit).
+- No Rust toolchain or standalone OpenPencil desktop app is required when installing `@zseven-w/workbuddy-openpencil` from npm (its matching platform optional package carries `op-host-web-server` and WASM).
 
 ## Install from npm
 
@@ -26,7 +26,7 @@ npm run setup
 
 ## What `setup` does
 
-1. Resolves and SHA-256 verifies the atomic Rust OpenPencil editor runtime (`op-host-web-server` + `web-bundle` + `canvaskit`).
+1. Resolves and SHA-256 verifies the atomic Rust OpenPencil editor runtime (`op-host-web-server` + `web-bundle`).
 2. Runs an isolated live verification: loads the local panel, performs a native `update_node` edit, saves to `.op`, and reopens the file.
 3. Privately records your Node 22+ executable path in `~/.workbuddy-openpencil/node-path` so WorkBuddy's GUI process works even when its `PATH` omits nvm/fnm/volta/Homebrew.
 4. Atomically merges the `openpencil` stdio MCP connector into `~/.workbuddy/mcp.json` (respects `WORKBUDDY_CONFIG_DIR` or `--config-dir`) without touching any other MCP servers.
