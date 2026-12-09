@@ -37,10 +37,10 @@ elif str(mode) == "mutable-package-assets":
     old = "tools/package-manager-handoff.sh download"
     new = 'gh release download "$GITHUB_REF_NAME"'
 elif str(mode) == "mutable-apt-source":
-    old = "https://snapshot.ubuntu.com/ubuntu/20261129T000000Z/"
+    old = "https://snapshot.ubuntu.com/ubuntu/20261209T000000Z/"
     new = "http://ports.ubuntu.com/ubuntu-ports/"
 elif str(mode) == "stale-apt-snapshot":
-    old = "https://snapshot.ubuntu.com/ubuntu/20261129T000000Z/"
+    old = "https://snapshot.ubuntu.com/ubuntu/20261209T000000Z/"
     new = "https://snapshot.ubuntu.com/ubuntu/20261027T000000Z/"
 elif str(mode) == "apt-removal-allowed":
     old = 'install --yes --no-remove "${packages[@]}"'
