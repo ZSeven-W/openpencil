@@ -273,6 +273,7 @@ mod unix {
             let result = spawn_opencode_server(
                 &tx,
                 script.to_string_lossy().as_ref(),
+                "test-password",
                 &mut spawned,
                 direct_test_command,
             )
@@ -328,8 +329,14 @@ mod unix {
         let binary = script.to_string_lossy().to_string();
         let (result, retained) = crate::chat_runtime::block_on_anywhere(async move {
             let mut spawned = None;
-            let result =
-                spawn_opencode_server(&tx, &binary, &mut spawned, direct_test_command).await;
+            let result = spawn_opencode_server(
+                &tx,
+                &binary,
+                "test-password",
+                &mut spawned,
+                direct_test_command,
+            )
+            .await;
             let retained = spawned.is_some();
             if let Some(mut child) = spawned {
                 let _ = child.wait().await;
@@ -436,5 +443,64 @@ mod unix {
         let _ = fs::remove_file(port_file);
         let _ = fs::remove_file(gate);
         let _ = fs::remove_file(pid_file);
+    }
+
+    #[test]
+    fn spawned_server_gets_the_password_and_v2_banner_is_accepted() {
+        let env_log = temp_path("password-env");
+        // Announce like OpenCode 2.x, then stay alive until cleaned up.
+        let script = write_script(
+            "v2-banner.sh",
+            &format!(
+                "port=\nfor argument in \"$@\"; do\n  case \"$argument\" in\n    --port=*) port=${{argument#--port=}} ;;\n  esac\ndone\nprintf '%s %s' \"$OPENCODE_PASSWORD\" \"$OPENCODE_SERVER_PASSWORD\" > {}\nprintf 'server listening on http://127.0.0.1:%s\\n' \"$port\"\nexec sleep 30",
+                shell_quote(&env_log),
+            ),
+        );
+        let (tx, _rx) = mpsc::channel::<()>(1);
+        let binary = script.to_string_lossy().to_string();
+        let (result, terminate) = crate::chat_runtime::block_on_anywhere(async move {
+            let mut spawned = None;
+            let result =
+                spawn_opencode_server(&tx, &binary, "s3cret", &mut spawned, direct_test_command)
+                    .await;
+            let terminate = match spawned {
+                Some(mut child) => {
+                    op_process_io::terminate_tokio_process_tree(
+                        &mut child,
+                        Duration::from_millis(100),
+                    )
+                    .await
+                }
+                None => Err(std::io::Error::other("no retained child to clean")),
+            };
+            (result, terminate)
+        });
+        let url = result
+            .expect("2.x banner must be accepted")
+            .expect("not cancelled");
+        assert!(url.starts_with("http://127.0.0.1:"), "{url}");
+        let _ = terminate;
+        assert_eq!(
+            fs::read_to_string(&env_log).expect("read password env"),
+            "s3cret s3cret",
+            "both OpenCode password variables must carry the generated password"
+        );
+        let _ = fs::remove_file(script);
+        let _ = fs::remove_file(env_log);
+    }
+
+    #[test]
+    fn generated_server_passwords_are_long_and_distinct() {
+        let first = generate_server_password().expect("password");
+        let second = generate_server_password().expect("password");
+        assert_eq!(
+            first.len(),
+            43,
+            "32 random bytes, base64url without padding"
+        );
+        assert_ne!(first, second);
+        assert!(first
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
     }
 }

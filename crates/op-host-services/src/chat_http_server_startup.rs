@@ -8,8 +8,8 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::mpsc;
 
-use super::probe::probe_server_while_open;
-use super::{parse_server_url, OpenCodeError};
+use super::probe::{parse_listen_line, probe_server_while_open, OpenCodeApi, OpenCodeServer};
+use super::OpenCodeError;
 use crate::chat_spawn::build_command;
 
 const MAX_DIAGNOSTIC_BYTES: usize = 16 * 1024;
@@ -44,7 +44,7 @@ pub(super) fn opencode_server_args(port: u16) -> Vec<String> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum ServerResolution {
-    Ready(String),
+    Ready(OpenCodeServer),
     Cancelled,
     IdentityFailed,
 }
@@ -71,24 +71,74 @@ async fn resolve_opencode_server_with<T>(
     spawned: &mut Option<tokio::process::Child>,
     command_builder: fn(&str, &[String]) -> tokio::process::Command,
 ) -> Result<ServerResolution, OpenCodeError> {
-    let Some(default_healthy) = probe_server_while_open(tx, client, default_url).await else {
+    // A server the user started themselves may be password-protected with
+    // the same environment variables OpenCode reads.
+    let env_password = environment_password();
+    let Some(default_api) =
+        probe_server_while_open(tx, client, default_url, env_password.as_deref()).await
+    else {
         return Ok(ServerResolution::Cancelled);
     };
-    if default_healthy {
-        return Ok(ServerResolution::Ready(default_url.to_string()));
+    match default_api {
+        Some(OpenCodeApi::V1) => {
+            return Ok(ServerResolution::Ready(OpenCodeServer {
+                base: default_url.to_string(),
+                api: OpenCodeApi::V1,
+                password: env_password,
+            }));
+        }
+        // OpenCode 2.x always requires its server password; without one
+        // in the environment the running server is unusable, so start an
+        // integration-owned server instead.
+        Some(OpenCodeApi::V2) if env_password.is_some() => {
+            return Ok(ServerResolution::Ready(OpenCodeServer {
+                base: default_url.to_string(),
+                api: OpenCodeApi::V2,
+                password: env_password,
+            }));
+        }
+        Some(OpenCodeApi::V2) | None => {}
     }
 
-    let Some(url) = spawn_opencode_server(tx, binary, spawned, command_builder).await? else {
+    let password = generate_server_password().map_err(|error| OpenCodeError::Spawn {
+        binary: binary.to_string(),
+        message: format!("generate server password: {error}"),
+    })?;
+    let Some(url) = spawn_opencode_server(tx, binary, &password, spawned, command_builder).await?
+    else {
         return Ok(ServerResolution::Cancelled);
     };
-    let Some(spawned_healthy) = probe_server_while_open(tx, client, &url).await else {
+    let Some(spawned_api) = probe_server_while_open(tx, client, &url, Some(&password)).await else {
         return Ok(ServerResolution::Cancelled);
     };
-    if spawned_healthy {
-        Ok(ServerResolution::Ready(url))
-    } else {
-        Ok(ServerResolution::IdentityFailed)
-    }
+    Ok(match spawned_api {
+        Some(api) => ServerResolution::Ready(OpenCodeServer {
+            base: url,
+            api,
+            password: Some(password),
+        }),
+        None => ServerResolution::IdentityFailed,
+    })
+}
+
+/// The server password OpenCode itself reads (`OPENCODE_PASSWORD` first,
+/// then `OPENCODE_SERVER_PASSWORD`), ignoring empty values.
+fn environment_password() -> Option<String> {
+    ["OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .find(|value| !value.is_empty())
+}
+
+/// A fresh random password for an integration-owned server. Both OpenCode
+/// generations then require HTTP Basic auth, so no other local process can
+/// drive the server OpenPencil started, and 2.x does not print a generated
+/// password OpenPencil would otherwise have to scrape from stdout.
+pub(super) fn generate_server_password() -> Result<String, getrandom::Error> {
+    use base64::Engine as _;
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes)?;
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
 }
 
 /// Spawn an OpenCode server on an explicitly reserved port. A small retry
@@ -102,6 +152,7 @@ async fn resolve_opencode_server_with<T>(
 async fn spawn_opencode_server<T>(
     tx: &mpsc::Sender<T>,
     binary: &str,
+    password: &str,
     spawned: &mut Option<tokio::process::Child>,
     command_builder: fn(&str, &[String]) -> tokio::process::Command,
 ) -> Result<Option<String>, OpenCodeError> {
@@ -113,7 +164,8 @@ async fn spawn_opencode_server<T>(
             binary: binary.to_string(),
             message: format!("reserve loopback port: {error}"),
         })?;
-        match spawn_opencode_server_once(tx, binary, port, spawned, command_builder).await {
+        match spawn_opencode_server_once(tx, binary, port, password, spawned, command_builder).await
+        {
             AttemptOutcome::Ready(url) => return Ok(Some(url)),
             AttemptOutcome::Cancelled => return Ok(None),
             AttemptOutcome::Failed {
@@ -147,6 +199,7 @@ async fn spawn_opencode_server_once<T>(
     tx: &mpsc::Sender<T>,
     binary: &str,
     port: u16,
+    password: &str,
     spawned: &mut Option<tokio::process::Child>,
     command_builder: fn(&str, &[String]) -> tokio::process::Command,
 ) -> AttemptOutcome {
@@ -155,6 +208,10 @@ async fn spawn_opencode_server_once<T>(
     // Last-resort guard when task/runtime abort bypasses tree-aware shutdown.
     cmd.kill_on_drop(true);
     cmd.env("OPENCODE_CONFIG_CONTENT", "{}");
+    // OpenCode 2.x reads OPENCODE_PASSWORD before OPENCODE_SERVER_PASSWORD,
+    // so both are set to keep an inherited value from winning.
+    cmd.env("OPENCODE_PASSWORD", password);
+    cmd.env("OPENCODE_SERVER_PASSWORD", password);
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
@@ -194,7 +251,7 @@ async fn spawn_opencode_server_once<T>(
     let scan = async move {
         let mut lines = BufReader::new(stdout).lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            if let Some(url) = parse_server_url(&line) {
+            if let Some((url, _api)) = parse_listen_line(&line) {
                 if announced_port(&url) != Some(port) {
                     return ListenScan::UnexpectedUrl(url);
                 }

@@ -49,7 +49,7 @@ pub(super) async fn cleanup_session(
     .await;
 }
 
-async fn run_cleanup_request(operation: &str, request: reqwest::RequestBuilder) {
+pub(super) async fn run_cleanup_request(operation: &str, request: reqwest::RequestBuilder) {
     match tokio::time::timeout(SESSION_CLEANUP_TIMEOUT, request.send()).await {
         Ok(Ok(response)) if response.status().is_success() => {}
         Ok(Ok(response)) => eprintln!(

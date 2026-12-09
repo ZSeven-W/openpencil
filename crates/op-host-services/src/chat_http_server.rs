@@ -15,7 +15,12 @@
 //!   `OPENCODE_CONFIG_CONTENT` env, and the
 //!   `opencode server listening on <url>` stdout handshake.
 //!
-//! Wire shapes were verified against a live `opencode` 1.15.0 server
+//! OpenCode 2.x rewrote the server API (new listen banner, mandatory
+//! server password, `/api/*` routes, `session.*` events). The resolved
+//! server's generation picks the turn implementation: 1.x runs here,
+//! 2.x runs in `chat_http_server_v2.rs`.
+//!
+//! 1.x wire shapes were verified against a live `opencode` 1.15.0 server
 //! (2026-06-11): listening line, `POST /session`,
 //! `POST /session/{id}/message` (noReply), `GET /event` SSE envelope
 //! (`data: {"type":…,"properties":…}`), `session.idle` /
@@ -52,11 +57,13 @@ mod completion;
 use completion::{cleanup_session, latest_assistant_text};
 #[path = "chat_http_server_probe.rs"]
 mod probe;
-pub use probe::parse_server_url;
 #[cfg(test)]
 use probe::probe_server;
+pub use probe::{parse_listen_line, parse_server_url, OpenCodeApi, OpenCodeServer};
 #[path = "chat_http_server_startup.rs"]
 mod startup;
+#[path = "chat_http_server_v2.rs"]
+mod v2;
 use startup::{resolve_opencode_server, ServerResolution};
 
 /// TS `opencode-client.ts` reuses an existing server on the default
@@ -73,10 +80,10 @@ const SERVER_EXIT_GRACE: Duration = Duration::from_secs(2);
 /// `ChatProvider` impl backed by the OpenCode CLI's HTTP server.
 pub struct OpenCodeProvider {
     binary: String,
-    /// Pre-resolved server base URL — skips both the port-4096 probe
-    /// and the spawn path. Used by tests (scripted mock server) and
-    /// available for a future settings override.
-    base_url_override: Option<String>,
+    /// Pre-resolved server — skips both the port-4096 probe and the
+    /// spawn path. Used by tests (scripted mock server) and available
+    /// for a future settings override.
+    server_override: Option<OpenCodeServer>,
     label: String,
 }
 
@@ -86,18 +93,29 @@ impl OpenCodeProvider {
     pub fn new() -> Self {
         Self {
             binary: find_binary("opencode"),
-            base_url_override: None,
+            server_override: None,
             label: "OpenCode".into(),
         }
     }
 
-    /// Bind the provider to an explicit server base URL (no probe, no
-    /// spawn). Tests drive a scripted mock server through this.
+    /// Bind the provider to an explicit unauthenticated OpenCode 1.x
+    /// server (no probe, no spawn). Tests drive a scripted mock server
+    /// through this.
     #[allow(dead_code)]
     pub fn with_base_url(url: impl Into<String>) -> Self {
+        Self::with_server(OpenCodeServer {
+            base: url.into(),
+            api: OpenCodeApi::V1,
+            password: None,
+        })
+    }
+
+    /// Bind the provider to an explicit, already identified server.
+    #[allow(dead_code)]
+    pub fn with_server(server: OpenCodeServer) -> Self {
         Self {
             binary: "opencode".into(),
-            base_url_override: Some(url.into()),
+            server_override: Some(server),
             label: "OpenCode".into(),
         }
     }
@@ -138,7 +156,7 @@ impl OpenCodeProvider {
         cancel: Option<Arc<AtomicBool>>,
     ) -> Box<dyn Iterator<Item = ChatDelta> + Send> {
         let binary = self.binary.clone();
-        let base_override = self.base_url_override.clone();
+        let base_override = self.server_override.clone();
         // Prompt text = directive + history digest + user message.
         // The system prompt rides the dedicated `noReply` injection
         // (TS parity), so it is NOT folded into the prompt string.
@@ -246,46 +264,33 @@ async fn fail(tx: &mpsc::Sender<ChatDelta>, msg: String) {
 async fn run_opencode_turn(
     tx: &mpsc::Sender<ChatDelta>,
     binary: &str,
-    base_override: Option<String>,
+    base_override: Option<OpenCodeServer>,
     system_prompt: &str,
     parts: Vec<serde_json::Value>,
     parsed_model: Option<(String, String)>,
     spawned: &mut Option<tokio::process::Child>,
 ) {
-    // Control-plane client. TS disables fetch timeouts; the 120s cap
-    // is a documented divergence so a wedged server can't hang the
-    // turn forever.
-    let ops = match reqwest::Client::builder()
-        .use_rustls_tls()
-        .timeout(Duration::from_secs(120))
-        .build()
-    {
-        Ok(c) => c,
-        Err(e) => return fail(tx, format!("http client: {e}")).await,
-    };
-    // SSE client: no total timeout (the event stream outlives any
-    // fixed request budget); connect failures still surface fast.
-    let sse = match reqwest::Client::builder()
-        .use_rustls_tls()
-        .connect_timeout(Duration::from_secs(10))
-        .build()
-    {
-        Ok(c) => c,
+    // Identity probes send their own credentials, so this client has none.
+    let (probe_client, _) = match build_clients(None) {
+        Ok(clients) => clients,
         Err(e) => return fail(tx, format!("http client: {e}")).await,
     };
 
     // 1. Resolve a server: explicit override → as-is; else probe the
     // default port; else spawn `opencode serve` (TS getOpencodeClient).
-    let base = if let Some(base) = base_override {
-        base
+    let server = if let Some(server) = base_override {
+        server
     } else {
-        match resolve_opencode_server(tx, &ops, binary, DEFAULT_SERVER_URL, spawned).await {
-            Ok(ServerResolution::Ready(url)) => url,
+        match resolve_opencode_server(tx, &probe_client, binary, DEFAULT_SERVER_URL, spawned).await
+        {
+            Ok(ServerResolution::Ready(server)) => server,
             Ok(ServerResolution::Cancelled) => return,
             Ok(ServerResolution::IdentityFailed) => {
                 return fail(
                     tx,
-                    "OpenCode server started but failed its /global/health identity check.".into(),
+                    "OpenCode server started but failed its identity check \
+                     (neither /global/health nor /api/info answered as OpenCode)."
+                        .into(),
                 )
                 .await;
             }
@@ -294,6 +299,21 @@ async fn run_opencode_turn(
             Err(error) => return fail(tx, error.to_string()).await,
         }
     };
+    // Every request after resolution carries the server password.
+    let (ops, sse) = match build_clients(server.password.as_deref()) {
+        Ok(clients) => clients,
+        Err(e) => return fail(tx, format!("http client: {e}")).await,
+    };
+    if server.api == OpenCodeApi::V2 {
+        let turn = v2::TurnInput {
+            system_prompt,
+            parts,
+            model: parsed_model,
+            owns_server: spawned.is_some(),
+        };
+        return v2::run_turn(tx, &ops, sse, &server.base, turn).await;
+    }
+    let base = server.base;
 
     // 2. Create a session for this conversation (TS chat.ts:616-624).
     // Keep the request independently owned so receiver cancellation can stop
@@ -609,6 +629,37 @@ async fn run_opencode_turn(
         .await
         .is_ok();
     cleanup_session(&ops, &base, &session_id, !delivered).await;
+}
+
+/// Build the control-plane client (120s cap — TS disables fetch timeouts;
+/// the cap is a documented divergence so a wedged server can't hang the
+/// turn forever) and the SSE client (no total timeout: the event stream
+/// outlives any fixed request budget; connect failures still surface
+/// fast). With a password, both send OpenCode's HTTP Basic credentials.
+fn build_clients(password: Option<&str>) -> Result<(reqwest::Client, reqwest::Client), String> {
+    let mut headers = reqwest::header::HeaderMap::new();
+    if let Some(password) = password {
+        use base64::Engine as _;
+        let credentials = base64::engine::general_purpose::STANDARD
+            .encode(format!("{}:{password}", probe::AUTH_USERNAME));
+        let mut value = reqwest::header::HeaderValue::from_str(&format!("Basic {credentials}"))
+            .map_err(|e| e.to_string())?;
+        value.set_sensitive(true);
+        headers.insert(reqwest::header::AUTHORIZATION, value);
+    }
+    let ops = reqwest::Client::builder()
+        .use_rustls_tls()
+        .default_headers(headers.clone())
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let sse = reqwest::Client::builder()
+        .use_rustls_tls()
+        .default_headers(headers)
+        .connect_timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok((ops, sse))
 }
 
 /// Parse an OpenCode model slug "providerID/modelID" into its parts

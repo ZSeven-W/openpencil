@@ -133,7 +133,7 @@ fn write_json(stream: &mut TcpStream, status: u16, body: &str) {
     let _ = stream.flush();
 }
 
-fn probe_health_document(body: &'static str) -> bool {
+fn probe_health_document(body: &'static str) -> Option<OpenCodeApi> {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind health probe");
     let base = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -150,7 +150,7 @@ fn probe_health_document(body: &'static str) -> bool {
             .use_rustls_tls()
             .build()
             .expect("health client");
-        probe_server(&client, &base).await
+        probe_server(&client, &base, None).await
     })
 }
 
@@ -483,7 +483,11 @@ fn receiver_drop_cancels_pending_session_create_and_cleans_reused_server() {
         run_opencode_turn(
             &tx,
             "opencode",
-            Some(base),
+            Some(OpenCodeServer {
+                base,
+                api: OpenCodeApi::V1,
+                password: None,
+            }),
             "",
             vec![serde_json::json!({ "type": "text", "text": "hi" })],
             None,
@@ -563,8 +567,18 @@ fn parse_server_url_matches_ts_handshake() {
         parse_server_url("opencode server listening on http://127.0.0.1:4096").as_deref(),
         Some("http://127.0.0.1:4096")
     );
-    // Prefix is mandatory (TS startsWith check).
-    assert!(parse_server_url("server listening on http://127.0.0.1:1").is_none());
+    // OpenCode 2.x drops the `opencode` prefix; the banner names the API.
+    assert_eq!(
+        parse_listen_line("server listening on http://127.0.0.1:41999"),
+        Some(("http://127.0.0.1:41999".into(), OpenCodeApi::V2))
+    );
+    assert_eq!(
+        parse_listen_line("opencode server listening on http://127.0.0.1:4096"),
+        Some(("http://127.0.0.1:4096".into(), OpenCodeApi::V1))
+    );
+    // A banner prefix is mandatory (TS startsWith check).
+    assert!(parse_server_url("server password abc").is_none());
+    assert!(parse_server_url("listening on http://127.0.0.1:1").is_none());
     assert!(parse_server_url("Warning: OPENCODE_SERVER_PASSWORD is not set").is_none());
     assert!(parse_server_url("opencode server listening on https://127.0.0.1:4096").is_none());
     assert!(parse_server_url("opencode server listening on http://example.com:4096").is_none());
@@ -573,14 +587,16 @@ fn parse_server_url_matches_ts_handshake() {
 
 #[test]
 fn existing_server_probe_requires_documented_health_identity() {
-    assert!(probe_health_document(
-        r#"{"healthy":true,"version":"1.15.0"}"#
-    ));
-    assert!(!probe_health_document(r#"{"healthy":true}"#));
-    assert!(!probe_health_document(
-        r#"{"healthy":false,"version":"1.15.0"}"#
-    ));
-    assert!(!probe_health_document(r#"{"providers":[]}"#));
+    assert_eq!(
+        probe_health_document(r#"{"healthy":true,"version":"1.15.0"}"#),
+        Some(OpenCodeApi::V1)
+    );
+    assert_eq!(probe_health_document(r#"{"healthy":true}"#), None);
+    assert_eq!(
+        probe_health_document(r#"{"healthy":false,"version":"1.15.0"}"#),
+        None
+    );
+    assert_eq!(probe_health_document(r#"{"providers":[]}"#), None);
 }
 
 #[test]
