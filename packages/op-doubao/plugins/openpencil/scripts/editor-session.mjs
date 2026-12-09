@@ -122,7 +122,6 @@ export class EditorSession {
       env: {
         ...process.env,
         OPENPENCIL_WEB_BUNDLE_DIR: runtime.webBundle,
-        OPENPENCIL_CANVASKIT_DIR: runtime.canvasKit,
       },
     });
     child.stderr.on('data', () => {}); // Never relay runtime credentials or private document diagnostics.
