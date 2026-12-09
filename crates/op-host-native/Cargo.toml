@@ -69,7 +69,7 @@ tracing = { workspace = true }
 thiserror = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-jian-core = { path = "../../vendor/jian/crates/jian-core", version = "0.1.2" }
+jian-core = { path = "../../vendor/jian/crates/jian-core", version = "0.1.3" }
 jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema" }
 jian-gpu = { path = "../../vendor/jian/crates/jian-gpu" }
 jian-render = { path = "../../vendor/jian/crates/jian-render" }
