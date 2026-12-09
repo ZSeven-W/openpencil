@@ -368,12 +368,12 @@ exit 0
 #[test]
 fn cli_version_accepts_a_healthy_cli_and_bounds_a_hung_one() {
     let version = cli_version_fixture(
-        "printf 'codex-cli 0.9.1\n'
+        "printf 'codex-cli 1.0.0\n'
 ",
         Duration::from_secs(5),
     )
     .expect("healthy CLI must yield a version");
-    assert_eq!(version, "codex-cli 0.9.1");
+    assert_eq!(version, "codex-cli 1.0.0");
 
     // Mid first-run OAuth: prints a prompt, then hangs past the budget.
     let budget = Duration::from_secs(4);
