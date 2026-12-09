@@ -171,7 +171,7 @@ Paketle gelen `openpencil-design` skill'i isteğe bağlı, ince bir başvuru ola
 
 ## Web Görüntüleyici Varlıkları
 
-DSH bir istemci eklentisi için yalnızca `client.js` sunar; bu nedenle OpenPencil ESM SDK'sı, WASM'ı ve CanvasKit, açıkça aynı kaynaklı varlıklar olarak hazırlanır:
+DSH bir istemci eklentisi için yalnızca `client.js` sunar; bu nedenle OpenPencil ESM SDK'sı ve WASM'ı, açıkça aynı kaynaklı varlıklar olarak hazırlanır:
 
 ```sh
 pnpm run sync:viewer-assets
@@ -187,7 +187,7 @@ Düzenlenebilir oturumlar, `op-vscode` tarafından kullanılan mimariyle aynı o
 
 Başlatma, yavaş bağlamalarda güvenli bir listening handshake kullanır: hazır olma denetimleri yalnızca paketlenmiş ana bilgisayar bağlı adresini bildirdikten sonra başlar. Masaüstü OpenPencil kurulumu gerekmez.
 
-Yayımlanan kurulumlar altı yerel hedefi destekler: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` ve `win32-x64`; Linux paketleri glibc gerektirir. Kök paket, işletim sistemi ve CPU'ya göre tam sürümlü `optionalDependencies` aracılığıyla uygun platform paketini seçer (örneğin `@zseven-w/dsh-openpencil-darwin-arm64`). Bu paket, birbiriyle eşleşen `op-host-web-server`, düzenleyici web paketi ve CanvasKit'i tek bir çalışma zamanı olarak sunar. Bu nedenle yönetilen düzenleyici `/Applications/OpenPencil.app` uygulamasına, `PATH` üzerindeki `openpencil-desktop` dosyasına veya bir OpenPencil kaynak checkout'una bağlı değildir.
+Yayımlanan kurulumlar altı yerel hedefi destekler: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` ve `win32-x64`; Linux paketleri glibc gerektirir. Kök paket, işletim sistemi ve CPU'ya göre tam sürümlü `optionalDependencies` aracılığıyla uygun platform paketini seçer (örneğin `@zseven-w/dsh-openpencil-darwin-arm64`). Bu paket, birbiriyle eşleşen `op-host-web-server` ve düzenleyici web paketini tek bir çalışma zamanı olarak sunar. Bu nedenle yönetilen düzenleyici `/Applications/OpenPencil.app` uygulamasına, `PATH` üzerindeki `openpencil-desktop` dosyasına veya bir OpenPencil kaynak checkout'una bağlı değildir.
 
 Tuval kirliyken DSH eklentiyi yeniden yükler veya kaldırırsa, ana bilgisayar en fazla yedi gün boyunca opak bir yerel kurtarma taslağı tutar. Aynı kaynağı yeniden açmak, onu canlı tuvale geri yüklemeden önce sorar; kurtarma, kullanıcı açıkça kaydedene kadar `.op` dosyasını asla üzerine yazmaz.
 
@@ -197,7 +197,7 @@ Cihazlar arası tuval eşitlemesi için hem PC/DSH yerel çalışma zamanı hem 
 
 Bu depodan geliştirme yaparken DSH'yi başlatmadan önce sırasıyla düzenleyici Web bundle'ını ve yerel ana bilgisayarı derleyin, ardından birbiriyle eşleşen çalışma zamanını hazırlayın.
 
-`pnpm run build:editor-web`, OpenPencil'ın resmi olarak desteklediği WASM bundle gate'ini çalıştırır. Bash, `wasm32-unknown-unknown` target'ı bulunan Cargo/Rust, `wasm-bindgen` CLI, Binaryen `wasm-opt`, Node.js ve `gzip` gerekir; CanvasKit için EMSDK gerekmez. Web derlemesi iş birliği bootstrap derleme değişkenlerini kullanmaz. `pnpm run build:editor-runtime` öncesinde hem `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` hem de `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL` ayarlanmalıdır. Bunlar yalnızca yerel Cargo derlemesinde kullanılır ve değişkenlerden biri eksikse derleme fail closed biçiminde durur. Her iki derleme de başarıyla tamamlandıktan sonra son komutla çalışma zamanını hazırlayın.
+`pnpm run build:editor-web`, OpenPencil'ın resmi olarak desteklediği WASM bundle gate'ini çalıştırır. Bash, `wasm32-unknown-unknown` target'ı bulunan Cargo/Rust, `wasm-bindgen` CLI, Binaryen `wasm-opt`, Node.js ve `gzip` gerekir; saf Rust derlemesi için EMSDK gerekmez. Web derlemesi iş birliği bootstrap derleme değişkenlerini kullanmaz. `pnpm run build:editor-runtime` öncesinde hem `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` hem de `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL` ayarlanmalıdır. Bunlar yalnızca yerel Cargo derlemesinde kullanılır ve değişkenlerden biri eksikse derleme fail closed biçiminde durur. Her iki derleme de başarıyla tamamlandıktan sonra son komutla çalışma zamanını hazırlayın.
 
 ```sh
 pnpm run build:editor-web
@@ -208,8 +208,7 @@ pnpm run stage:editor-runtime
 Açık çalışma zamanı geçersiz kılmaları yalnızca eksiksiz ve birbiriyle eşleşen bir küme olarak kabul edilir:
 
 - `op-host-web-server` için `DSHPLUGIN_OPENPENCIL_EDITOR_BINARY`;
-- derlenmiş düzenleyici web paketi için `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR`;
-- CanvasKit varlıkları için `DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR`.
+- derlenmiş düzenleyici web paketi için `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR`.
 
 Kümenin yalnızca bir bölümünü sağlamak geçersiz bir yapılandırmadır; eklenti özel yolları paketlenmiş çalışma zamanı varlıklarıyla birleştirmez.
 
@@ -222,7 +221,7 @@ Model tarafından görülebilen sonuç, düz JSON olarak kalır. Yalnızca taray
 - `image`: PNG yolu, önizleme/indirme URL'leri ve gerçek genişlik/yükseklik;
 - `frames`: etkin sayfa sırasına göre birebir işlenmiş her üst düzey kare; düğüm kimliği/adı/dizini ve imzalı PNG URL'leri dahil;
 - `document`: kaynak eylem yolu artı değişmez anlık görüntü URL'si, bayt sayısı ve SHA-256;
-- `viewer`: varlık yolu bağlandığında sürümlenmiş SDK/WASM/CanvasKit URL'leri;
+- `viewer`: varlık yolu bağlandığında sürümlenmiş SDK/WASM URL'leri;
 - `editor`: `editable: true` yetkilendirildiğinde kapsamlı başlatma/yenileme yetenekleri.
 
 Sonuç ayrıca `renderer`, `rendererBinary`, `fidelity` ve varsa uyarıları kaydeder. Yalnızca PNG içeren mevcut schema-v1 iletileri işlenebilir kalır.
@@ -247,7 +246,7 @@ packages/op-dsh/
 │   ├── tool.ts / design-tools.ts / new-tool.ts   Host-side design tools
 │   ├── renderer.ts            Exact OpenPencil renderer + Jian fallback
 │   ├── editor-host.ts / editor-recovery.ts       Managed editor lifecycle + drafts
-│   ├── viewer-assets.ts       Web SDK / WASM / CanvasKit asset staging
+│   ├── viewer-assets.ts       Web SDK / WASM asset staging
 │   ├── mcp-client.ts          OpenPencil MCP connection
 │   └── client/                Browser client — React workbench, gallery, selection dock
 ├── lib/                       Compiled output (published to npm)

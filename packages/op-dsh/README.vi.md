@@ -171,7 +171,7 @@ Chỉ dùng `openpencil_create` và `openpencil_edit` cho một canvas trực ti
 
 ## Tài nguyên Web Viewer
 
-DSH chỉ phục vụ `client.js` cho một client plugin, vì vậy SDK ESM của OpenPencil, WASM của nó và CanvasKit được đưa vào làm các tài nguyên cùng nguồn gốc tường minh:
+DSH chỉ phục vụ `client.js` cho một client plugin, vì vậy SDK ESM của OpenPencil và WASM của nó được đưa vào làm các tài nguyên cùng nguồn gốc tường minh:
 
 ```sh
 pnpm run sync:viewer-assets
@@ -187,7 +187,7 @@ Các phiên có thể chỉnh sửa sử dụng web host được quản lý c�
 
 Quá trình khởi động dùng listening handshake an toàn với mount chậm: các probe sẵn sàng chỉ bắt đầu sau khi host đi kèm công bố địa chỉ đã bind. Không cần cài OpenPencil bản desktop.
 
-Các bản cài đặt đã phát hành chọn gói phù hợp với OS/CPU hiện tại trong sáu gói nền tảng native: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` và `win32-x64`; cả hai gói Linux đều nhắm tới glibc. Gói gốc khai báo chúng là `optionalDependencies` với phiên bản chính xác để trình quản lý gói chọn đúng biến thể (ví dụ `@zseven-w/dsh-openpencil-darwin-arm64`). Gói đó phân phối `op-host-web-server`, web bundle của trình biên tập và CanvasKit tương thích với nhau như một runtime duy nhất. Vì vậy, trình biên tập được quản lý không phụ thuộc vào `/Applications/OpenPencil.app`, `openpencil-desktop` trong `PATH` hay một checkout mã nguồn OpenPencil.
+Các bản cài đặt đã phát hành chọn gói phù hợp với OS/CPU hiện tại trong sáu gói nền tảng native: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` và `win32-x64`; cả hai gói Linux đều nhắm tới glibc. Gói gốc khai báo chúng là `optionalDependencies` với phiên bản chính xác để trình quản lý gói chọn đúng biến thể (ví dụ `@zseven-w/dsh-openpencil-darwin-arm64`). Gói đó phân phối `op-host-web-server` và web bundle của trình biên tập tương thích với nhau như một runtime duy nhất. Vì vậy, trình biên tập được quản lý không phụ thuộc vào `/Applications/OpenPencil.app`, `openpencil-desktop` trong `PATH` hay một checkout mã nguồn OpenPencil.
 
 Nếu DSH tải lại hoặc gỡ plugin trong khi canvas đang có thay đổi chưa lưu, host giữ một bản nháp phục hồi cục bộ không thể đọc được trong tối đa bảy ngày. Việc mở lại cùng nguồn đó sẽ hỏi trước khi khôi phục nó vào canvas trực tiếp; phục hồi không bao giờ ghi đè tệp `.op` cho đến khi người dùng lưu một cách tường minh.
 
@@ -197,7 +197,7 @@ Các gói chính thức cho sáu nền tảng được chèn endpoint bootstrap 
 
 Khi phát triển từ kho lưu trữ này, trước khi khởi động DSH hãy build Web bundle của trình biên tập, tiếp theo build host native, rồi stage runtime tương thích đó.
 
-`pnpm run build:editor-web` chạy WASM bundle gate được OpenPencil hỗ trợ chính thức. Bước này cần Bash, Cargo/Rust với target `wasm32-unknown-unknown`, CLI `wasm-bindgen`, `wasm-opt` của Binaryen, Node.js và `gzip`; CanvasKit không cần EMSDK. Web build không sử dụng các biến build bootstrap cộng tác. Trước `pnpm run build:editor-runtime`, phải đặt đồng thời `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` và `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL`. Chúng chỉ được dùng cho native Cargo build, bước này sẽ fail closed nếu thiếu một biến. Sau khi cả hai build thành công, hãy stage runtime bằng lệnh cuối cùng.
+`pnpm run build:editor-web` chạy WASM bundle gate được OpenPencil hỗ trợ chính thức. Bước này cần Bash, Cargo/Rust với target `wasm32-unknown-unknown`, CLI `wasm-bindgen`, `wasm-opt` của Binaryen, Node.js và `gzip`; bản build Rust thuần không cần EMSDK. Web build không sử dụng các biến build bootstrap cộng tác. Trước `pnpm run build:editor-runtime`, phải đặt đồng thời `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` và `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL`. Chúng chỉ được dùng cho native Cargo build, bước này sẽ fail closed nếu thiếu một biến. Sau khi cả hai build thành công, hãy stage runtime bằng lệnh cuối cùng.
 
 ```sh
 pnpm run build:editor-web
@@ -208,8 +208,7 @@ pnpm run stage:editor-runtime
 Các ghi đè runtime tường minh chỉ được chấp nhận dưới dạng một bộ đầy đủ và tương thích:
 
 - `DSHPLUGIN_OPENPENCIL_EDITOR_BINARY` cho `op-host-web-server`;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` cho web bundle trình biên tập đã được build;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR` cho các tài nguyên CanvasKit.
+- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` cho web bundle trình biên tập đã được build.
 
 Chỉ cung cấp một phần của bộ này là cấu hình không hợp lệ; plugin không kết hợp các đường dẫn tùy chỉnh với tài nguyên runtime được đóng gói.
 
@@ -222,7 +221,7 @@ Kết quả hiển thị cho mô hình vẫn là JSON thuần. `presentationMeta
 - `image`: đường dẫn PNG, URL xem trước/tải xuống và width/height thực;
 - `frames`: mọi khung cấp cao nhất được kết xuất chính xác theo thứ tự trang đang hoạt động, bao gồm id/tên/chỉ mục nút và các URL PNG đã ký;
 - `document`: đường dẫn hành động nguồn cùng URL ảnh chụp bất biến, số byte và SHA-256;
-- `viewer`: các URL SDK/WASM/CanvasKit theo phiên bản khi route tài nguyên được gắn;
+- `viewer`: các URL SDK/WASM theo phiên bản khi route tài nguyên được gắn;
 - `editor`: các capability khởi chạy/làm mới có phạm vi khi `editable: true` được ủy quyền.
 
 Kết quả cũng ghi lại `renderer`, `rendererBinary`, `fidelity` và mọi cảnh báo. Các thông điệp schema-v1 chỉ có PNG hiện có vẫn có thể được kết xuất.
@@ -247,7 +246,7 @@ packages/op-dsh/
 │   ├── tool.ts / design-tools.ts / new-tool.ts   Host-side design tools
 │   ├── renderer.ts            Exact OpenPencil renderer + Jian fallback
 │   ├── editor-host.ts / editor-recovery.ts       Managed editor lifecycle + drafts
-│   ├── viewer-assets.ts       Web SDK / WASM / CanvasKit asset staging
+│   ├── viewer-assets.ts       Web SDK / WASM asset staging
 │   ├── mcp-client.ts          OpenPencil MCP connection
 │   └── client/                Browser client — React workbench, gallery, selection dock
 ├── lib/                       Compiled output (published to npm)

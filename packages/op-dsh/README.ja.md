@@ -171,7 +171,7 @@ Finish は OpenPencil ネイティブの最終化、lint、コントラスト、
 
 ## Web ビューアーアセット
 
-DSH はクライアントプラグインに `client.js` のみを配信するため、OpenPencil ESM SDK、その WASM、CanvasKit は明示的な同一オリジンのアセットとしてステージングされます:
+DSH はクライアントプラグインに `client.js` のみを配信するため、OpenPencil ESM SDK とその WASM は明示的な同一オリジンのアセットとしてステージングされます:
 
 ```sh
 pnpm run sync:viewer-assets
@@ -187,7 +187,7 @@ pnpm run sync:viewer-assets
 
 起動時は低速マウントにも安全な listening handshake を使い、同梱ホストがバインド済みアドレスを通知してから readiness probe を開始します。デスクトップ版 OpenPencil のインストールは不要です。
 
-公開パッケージをインストールすると、`darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64`、`win32-arm64`、`win32-x64` の6つのネイティブプラットフォームパッケージから、現在の OS/CPU に対応するものが選択されます。Linux の2パッケージは glibc 向けです。ルートパッケージはこれらを厳密なバージョンの `optionalDependencies` として宣言し、パッケージマネージャーが適切なバリアント（例: `@zseven-w/dsh-openpencil-darwin-arm64`）を選択できるようにします。このパッケージには、互いに対応する `op-host-web-server`、エディターの Web バンドル、CanvasKit が1つのランタイムとして同梱されています。そのため、マネージドエディターは `/Applications/OpenPencil.app`、`PATH` 上の `openpencil-desktop`、OpenPencil のソースチェックアウトに依存しません。
+公開パッケージをインストールすると、`darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64`、`win32-arm64`、`win32-x64` の6つのネイティブプラットフォームパッケージから、現在の OS/CPU に対応するものが選択されます。Linux の2パッケージは glibc 向けです。ルートパッケージはこれらを厳密なバージョンの `optionalDependencies` として宣言し、パッケージマネージャーが適切なバリアント（例: `@zseven-w/dsh-openpencil-darwin-arm64`）を選択できるようにします。このパッケージには、互いに対応する `op-host-web-server` とエディターの Web バンドルが1つのランタイムとして同梱されています。そのため、マネージドエディターは `/Applications/OpenPencil.app`、`PATH` 上の `openpencil-desktop`、OpenPencil のソースチェックアウトに依存しません。
 
 キャンバスが未保存の状態で DSH がプラグインをリロードまたはアンロードした場合、ホストは不透明なローカルリカバリードラフトを最大7日間保持します。同じソースを再度開くと、ライブキャンバスへの復元前に確認を求められます。リカバリーはユーザーが明示的に保存するまで `.op` ファイルを上書きしません。
 
@@ -197,7 +197,7 @@ pnpm run sync:viewer-assets
 
 このリポジトリで開発する場合は、DSH を起動する前にエディターの Web bundle、ネイティブホストの順でビルドし、対応するランタイムをステージングします。
 
-`pnpm run build:editor-web` は、OpenPencil が正式にサポートする WASM bundle gate を実行します。Bash、`wasm32-unknown-unknown` target を含む Cargo/Rust、`wasm-bindgen` CLI、Binaryen の `wasm-opt`、Node.js、`gzip` が必要です。CanvasKit に EMSDK は不要です。Web ビルドはコラボレーション bootstrap のビルド変数を使用しません。`pnpm run build:editor-runtime` の前に `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` と `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL` の両方を設定してください。これらはネイティブ Cargo ビルドだけで使用され、どちらかが未設定なら fail closed で失敗します。両方のビルドが成功した後、最後のコマンドでランタイムをステージングします。
+`pnpm run build:editor-web` は、OpenPencil が正式にサポートする WASM bundle gate を実行します。Bash、`wasm32-unknown-unknown` target を含む Cargo/Rust、`wasm-bindgen` CLI、Binaryen の `wasm-opt`、Node.js、`gzip` が必要です。純 Rust ビルドのため EMSDK は不要です。Web ビルドはコラボレーション bootstrap のビルド変数を使用しません。`pnpm run build:editor-runtime` の前に `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` と `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL` の両方を設定してください。これらはネイティブ Cargo ビルドだけで使用され、どちらかが未設定なら fail closed で失敗します。両方のビルドが成功した後、最後のコマンドでランタイムをステージングします。
 
 ```sh
 pnpm run build:editor-web
@@ -208,8 +208,7 @@ pnpm run stage:editor-runtime
 ランタイムを明示的に上書きする場合は、対応する次の3項目を完全な1セットとして指定する必要があります:
 
 - `DSHPLUGIN_OPENPENCIL_EDITOR_BINARY` — `op-host-web-server` 用;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` — ビルド済みのエディター Web バンドル用;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR` — CanvasKit アセット用。
+- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` — ビルド済みのエディター Web バンドル用。
 
 一部だけを指定した構成は無効です。プラグインがカスタムパスと同梱ランタイムのアセットを組み合わせることはありません。
 
@@ -222,7 +221,7 @@ pnpm run stage:editor-runtime
 - `image`: PNG パス、プレビュー/ダウンロード URL、実際の幅/高さ;
 - `frames`: アクティブページの順序での正確にレンダリングされたすべてのトップレベルフレーム。ノードの id/名前/インデックスと署名付き PNG URL を含みます;
 - `document`: ソースアクションパスに加え、不変のスナップショット URL、バイト数、SHA-256;
-- `viewer`: アセットルートが接続されている場合の、リビジョン付き SDK/WASM/CanvasKit URL;
+- `viewer`: アセットルートが接続されている場合の、リビジョン付き SDK/WASM URL;
 - `editor`: `editable: true` が認可された場合の、スコープ付きの起動/更新ケーパビリティ。
 
 結果には `renderer`、`rendererBinary`、`fidelity`、および任意の警告も記録されます。既存の PNG のみの schema-v1 メッセージは引き続きレンダリング可能です。
@@ -247,7 +246,7 @@ packages/op-dsh/
 │   ├── tool.ts / design-tools.ts / new-tool.ts   Host-side design tools
 │   ├── renderer.ts            Exact OpenPencil renderer + Jian fallback
 │   ├── editor-host.ts / editor-recovery.ts       Managed editor lifecycle + drafts
-│   ├── viewer-assets.ts       Web SDK / WASM / CanvasKit asset staging
+│   ├── viewer-assets.ts       Web SDK / WASM asset staging
 │   ├── mcp-client.ts          OpenPencil MCP connection
 │   └── client/                Browser client — React workbench, gallery, selection dock
 ├── lib/                       Compiled output (published to npm)

@@ -171,7 +171,7 @@ Use `openpencil_create` e `openpencil_edit` somente para um canvas ao vivo exist
 
 ## Recursos do Visualizador Web
 
-O DSH serve apenas `client.js` para um plugin de cliente, então o ESM SDK do OpenPencil, seu WASM e o CanvasKit são preparados como recursos explícitos de mesma origem:
+O DSH serve apenas `client.js` para um plugin de cliente, então o ESM SDK do OpenPencil e seu WASM são preparados como recursos explícitos de mesma origem:
 
 ```sh
 pnpm run sync:viewer-assets
@@ -187,7 +187,7 @@ As sessões editáveis usam o host web gerenciado do OpenPencil — a mesma arqu
 
 A inicialização usa um listening handshake seguro para montagens lentas: as verificações de prontidão começam somente depois que o host incluído anuncia seu endereço vinculado. Nenhuma instalação desktop do OpenPencil é necessária.
 
-As instalações publicadas oferecem seis destinos nativos: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` e `win32-x64`; os pacotes Linux exigem glibc. O pacote raiz seleciona o pacote de plataforma adequado ao sistema operacional e à CPU por meio de `optionalDependencies` com versões exatas (por exemplo, `@zseven-w/dsh-openpencil-darwin-arm64`). Esse pacote fornece `op-host-web-server`, o bundle web do editor e o CanvasKit como um único runtime compatível. Portanto, o editor gerenciado não depende de `/Applications/OpenPencil.app`, de `openpencil-desktop` no `PATH` nem de um checkout do código-fonte do OpenPencil.
+As instalações publicadas oferecem seis destinos nativos: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` e `win32-x64`; os pacotes Linux exigem glibc. O pacote raiz seleciona o pacote de plataforma adequado ao sistema operacional e à CPU por meio de `optionalDependencies` com versões exatas (por exemplo, `@zseven-w/dsh-openpencil-darwin-arm64`). Esse pacote fornece `op-host-web-server` e o bundle web do editor como um único runtime compatível. Portanto, o editor gerenciado não depende de `/Applications/OpenPencil.app`, de `openpencil-desktop` no `PATH` nem de um checkout do código-fonte do OpenPencil.
 
 Se o DSH recarregar ou descarregar o plugin enquanto o canvas estiver sujo, o host mantém um rascunho de recuperação local opaco por até sete dias. Reabrir a mesma fonte pergunta antes de restaurá-la no canvas ao vivo; a recuperação nunca sobrescreve o arquivo `.op` até que o usuário salve explicitamente.
 
@@ -197,7 +197,7 @@ A sincronização do canvas entre dispositivos exige que o runtime nativo de PC/
 
 Ao desenvolver a partir deste repositório, compile primeiro o bundle Web do editor, depois o host nativo e, por fim, prepare esse runtime compatível antes de iniciar o DSH.
 
-`pnpm run build:editor-web` executa o gate de bundle WASM oficialmente suportado pelo OpenPencil. Ele requer Bash, Cargo/Rust com o target `wasm32-unknown-unknown`, a CLI `wasm-bindgen`, o `wasm-opt` do Binaryen, Node.js e `gzip`; o CanvasKit não requer EMSDK. O build Web não usa as variáveis de build do bootstrap de colaboração. Antes de `pnpm run build:editor-runtime`, defina `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` e `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL`. Elas são usadas somente pelo build Cargo nativo, que falha em modo fail closed se qualquer uma estiver ausente. Depois que os dois builds forem concluídos com sucesso, prepare o runtime com o último comando.
+`pnpm run build:editor-web` executa o gate de bundle WASM oficialmente suportado pelo OpenPencil. Ele requer Bash, Cargo/Rust com o target `wasm32-unknown-unknown`, a CLI `wasm-bindgen`, o `wasm-opt` do Binaryen, Node.js e `gzip`; o build em Rust puro não requer EMSDK. O build Web não usa as variáveis de build do bootstrap de colaboração. Antes de `pnpm run build:editor-runtime`, defina `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` e `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL`. Elas são usadas somente pelo build Cargo nativo, que falha em modo fail closed se qualquer uma estiver ausente. Depois que os dois builds forem concluídos com sucesso, prepare o runtime com o último comando.
 
 ```sh
 pnpm run build:editor-web
@@ -208,8 +208,7 @@ pnpm run stage:editor-runtime
 As substituições explícitas do runtime só são aceitas como um conjunto completo e compatível:
 
 - `DSHPLUGIN_OPENPENCIL_EDITOR_BINARY` para `op-host-web-server`;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` para o bundle web compilado do editor;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR` para os recursos do CanvasKit.
+- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` para o bundle web compilado do editor.
 
 Fornecer apenas parte desse conjunto é uma configuração inválida; o plugin não combina caminhos personalizados com os recursos do runtime incluído no pacote.
 
@@ -222,7 +221,7 @@ O resultado visível ao modelo permanece JSON simples. O `presentationMeta.$dshO
 - `image`: caminho do PNG, URLs de pré-visualização/download e largura/altura reais;
 - `frames`: todos os quadros de nível superior renderizados exatamente na ordem da página ativa, incluindo id/nome/índice do nó e URLs de PNG assinadas;
 - `document`: caminho da ação de origem mais URL de snapshot imutável, bytes e SHA-256;
-- `viewer`: URLs de SDK/WASM/CanvasKit com versão quando a rota de recursos está anexada;
+- `viewer`: URLs de SDK/WASM com versão quando a rota de recursos está anexada;
 - `editor`: capacidades de abertura/atualização com escopo quando `editable: true` é autorizado.
 
 O resultado também registra `renderer`, `rendererBinary`, `fidelity` e quaisquer avisos. Mensagens existentes somente PNG do schema-v1 permanecem renderizáveis.
@@ -247,7 +246,7 @@ packages/op-dsh/
 │   ├── tool.ts / design-tools.ts / new-tool.ts   Host-side design tools
 │   ├── renderer.ts            Exact OpenPencil renderer + Jian fallback
 │   ├── editor-host.ts / editor-recovery.ts       Managed editor lifecycle + drafts
-│   ├── viewer-assets.ts       Web SDK / WASM / CanvasKit asset staging
+│   ├── viewer-assets.ts       Web SDK / WASM asset staging
 │   ├── mcp-client.ts          OpenPencil MCP connection
 │   └── client/                Browser client — React workbench, gallery, selection dock
 ├── lib/                       Compiled output (published to npm)

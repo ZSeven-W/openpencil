@@ -171,7 +171,7 @@ Finish выполняет нативные финализацию OpenPencil, li
 
 ## Ассеты веб-просмотрщика
 
-DSH обслуживает только `client.js` для клиентского плагина, поэтому ESM SDK OpenPencil, его WASM и CanvasKit подготавливаются как явные ассеты с тем же источником:
+DSH обслуживает только `client.js` для клиентского плагина, поэтому ESM SDK OpenPencil и его WASM подготавливаются как явные ассеты с тем же источником:
 
 ```sh
 pnpm run sync:viewer-assets
@@ -187,7 +187,7 @@ pnpm run sync:viewer-assets
 
 При запуске используется listening handshake, безопасный для медленных монтирований: проверки готовности начинаются только после того, как встроенный хост сообщит связанный адрес. Установка настольного OpenPencil не требуется.
 
-Опубликованная версия поддерживает шесть нативных целей: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` и `win32-x64`; пакетам Linux требуется glibc. Корневой пакет выбирает подходящий платформенный пакет по ОС и CPU через `optionalDependencies` с точными версиями (например, `@zseven-w/dsh-openpencil-darwin-arm64`). Этот пакет поставляет совместимые друг с другом `op-host-web-server`, веб-бандл редактора и CanvasKit как единый runtime. Поэтому управляемый редактор не зависит от `/Applications/OpenPencil.app`, `openpencil-desktop` в `PATH` или checkout исходного кода OpenPencil.
+Опубликованная версия поддерживает шесть нативных целей: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` и `win32-x64`; пакетам Linux требуется glibc. Корневой пакет выбирает подходящий платформенный пакет по ОС и CPU через `optionalDependencies` с точными версиями (например, `@zseven-w/dsh-openpencil-darwin-arm64`). Этот пакет поставляет совместимые друг с другом `op-host-web-server` и веб-бандл редактора как единый runtime. Поэтому управляемый редактор не зависит от `/Applications/OpenPencil.app`, `openpencil-desktop` в `PATH` или checkout исходного кода OpenPencil.
 
 Если DSH перезагружает или выгружает плагин, пока холст «грязный», хост сохраняет непрозрачный локальный черновик восстановления на срок до семи дней. При повторном открытии того же источника плагин спрашивает, прежде чем восстановить его на живом холсте; восстановление никогда не перезаписывает файл `.op`, пока пользователь явно не сохранит.
 
@@ -197,7 +197,7 @@ pnpm run sync:viewer-assets
 
 При разработке из этого репозитория перед запуском DSH сначала соберите веб-бандл редактора, затем нативный хост, после чего подготовьте единый согласованный runtime.
 
-`pnpm run build:editor-web` запускает официально поддерживаемый OpenPencil gate для WASM-бандла. Требуются Bash, Cargo/Rust с target `wasm32-unknown-unknown`, CLI `wasm-bindgen`, `wasm-opt` из Binaryen, Node.js и `gzip`; для CanvasKit EMSDK не нужен. Веб-сборка не использует переменные сборки bootstrap совместной работы. Перед `pnpm run build:editor-runtime` задайте одновременно `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` и `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL`. Они используются только нативной Cargo-сборкой, которая завершается по принципу fail closed при отсутствии любой из них. После успешного завершения обеих сборок подготовьте runtime последней командой.
+`pnpm run build:editor-web` запускает официально поддерживаемый OpenPencil gate для WASM-бандла. Требуются Bash, Cargo/Rust с target `wasm32-unknown-unknown`, CLI `wasm-bindgen`, `wasm-opt` из Binaryen, Node.js и `gzip`; для сборки на чистом Rust EMSDK не нужен. Веб-сборка не использует переменные сборки bootstrap совместной работы. Перед `pnpm run build:editor-runtime` задайте одновременно `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` и `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL`. Они используются только нативной Cargo-сборкой, которая завершается по принципу fail closed при отсутствии любой из них. После успешного завершения обеих сборок подготовьте runtime последней командой.
 
 ```sh
 pnpm run build:editor-web
@@ -208,8 +208,7 @@ pnpm run stage:editor-runtime
 Явные переопределения runtime принимаются только как полный согласованный набор:
 
 - `DSHPLUGIN_OPENPENCIL_EDITOR_BINARY` для `op-host-web-server`;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` для собранного веб-бандла редактора;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR` для ассетов CanvasKit.
+- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` для собранного веб-бандла редактора.
 
 Указание только части набора является недопустимой конфигурацией; плагин не смешивает пользовательские пути с упакованными ассетами runtime.
 
@@ -222,7 +221,7 @@ pnpm run stage:editor-runtime
 - `image`: путь PNG, URL превью/скачивания и реальные ширина/высота;
 - `frames`: каждый точно отрендеренный верхнеуровневый кадр в порядке активной страницы, включая его id/имя/индекс узла и подписанные URL PNG;
 - `document`: путь исходного действия плюс неизменяемый URL снапшота, байты и SHA-256;
-- `viewer`: версионированные URL SDK/WASM/CanvasKit, когда подключён маршрут ассетов;
+- `viewer`: версионированные URL SDK/WASM, когда подключён маршрут ассетов;
 - `editor`: ограниченные возможности запуска/обновления, когда авторизовано `editable: true`.
 
 Результат также фиксирует `renderer`, `rendererBinary`, `fidelity` и любые предупреждения. Существующие сообщения схемы v1 только с PNG остаются отображаемыми.
@@ -247,7 +246,7 @@ packages/op-dsh/
 │   ├── tool.ts / design-tools.ts / new-tool.ts   Host-side design tools
 │   ├── renderer.ts            Exact OpenPencil renderer + Jian fallback
 │   ├── editor-host.ts / editor-recovery.ts       Managed editor lifecycle + drafts
-│   ├── viewer-assets.ts       Web SDK / WASM / CanvasKit asset staging
+│   ├── viewer-assets.ts       Web SDK / WASM asset staging
 │   ├── mcp-client.ts          OpenPencil MCP connection
 │   └── client/                Browser client — React workbench, gallery, selection dock
 ├── lib/                       Compiled output (published to npm)

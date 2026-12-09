@@ -171,7 +171,7 @@ skill `openpencil-design` ที่บันเดิลมายังคงเ
 
 ## สินทรัพย์ Web Viewer
 
-DSH ให้บริการเฉพาะ `client.js` สำหรับปลั๊กอินฝั่งไคลเอนต์ ดังนั้น OpenPencil ESM SDK, WASM และ CanvasKit จึงถูกจัดเตรียมเป็นสินทรัพย์ same-origin อย่างชัดเจน:
+DSH ให้บริการเฉพาะ `client.js` สำหรับปลั๊กอินฝั่งไคลเอนต์ ดังนั้น OpenPencil ESM SDK และ WASM จึงถูกจัดเตรียมเป็นสินทรัพย์ same-origin อย่างชัดเจน:
 
 ```sh
 pnpm run sync:viewer-assets
@@ -187,7 +187,7 @@ pnpm run sync:viewer-assets
 
 การเริ่มทำงานใช้ listening handshake ที่ปลอดภัยสำหรับ mount ที่ช้า โดยจะเริ่ม probe ความพร้อมหลังจาก host ที่มากับแพ็กเกจประกาศ address ที่ bind แล้วเท่านั้น ไม่ต้องติดตั้ง OpenPencil เดสก์ท็อป
 
-การติดตั้งรุ่นเผยแพร่จะเลือกแพ็กเกจที่ตรงกับ OS/CPU ปัจจุบันจากแพ็กเกจแพลตฟอร์มเนทีฟหกแพ็กเกจ ได้แก่ `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` และ `win32-x64` โดยแพ็กเกจ Linux ทั้งสองใช้ glibc แพ็กเกจรากประกาศแพ็กเกจเหล่านี้เป็น `optionalDependencies` แบบระบุเวอร์ชันตรงตัว เพื่อให้ตัวจัดการแพ็กเกจเลือกตัวแปรที่ถูกต้อง (เช่น `@zseven-w/dsh-openpencil-darwin-arm64`) แพ็กเกจนี้จัดส่ง `op-host-web-server`, เว็บบันเดิลของโปรแกรมแก้ไข และ CanvasKit ที่เข้าชุดกันเป็น runtime เดียว ดังนั้นโปรแกรมแก้ไขแบบจัดการจึงไม่ต้องพึ่ง `/Applications/OpenPencil.app`, `openpencil-desktop` ใน `PATH` หรือ checkout ซอร์สของ OpenPencil
+การติดตั้งรุ่นเผยแพร่จะเลือกแพ็กเกจที่ตรงกับ OS/CPU ปัจจุบันจากแพ็กเกจแพลตฟอร์มเนทีฟหกแพ็กเกจ ได้แก่ `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` และ `win32-x64` โดยแพ็กเกจ Linux ทั้งสองใช้ glibc แพ็กเกจรากประกาศแพ็กเกจเหล่านี้เป็น `optionalDependencies` แบบระบุเวอร์ชันตรงตัว เพื่อให้ตัวจัดการแพ็กเกจเลือกตัวแปรที่ถูกต้อง (เช่น `@zseven-w/dsh-openpencil-darwin-arm64`) แพ็กเกจนี้จัดส่ง `op-host-web-server` และเว็บบันเดิลของโปรแกรมแก้ไขที่เข้าชุดกันเป็น runtime เดียว ดังนั้นโปรแกรมแก้ไขแบบจัดการจึงไม่ต้องพึ่ง `/Applications/OpenPencil.app`, `openpencil-desktop` ใน `PATH` หรือ checkout ซอร์สของ OpenPencil
 
 หาก DSH โหลดซ้ำหรือยกเลิกการโหลดปลั๊กอินในขณะที่แคนวาสยังไม่บันทึก host จะเก็บร่างกู้คืนในเครื่องแบบ opaque ไว้นานสูงสุดเจ็ดวัน การเปิด source เดียวกันซ้ำจะถามก่อนกู้คืนลงในแคนวาสสด การกู้คืนจะไม่เขียนทับไฟล์ `.op` จนกว่าผู้ใช้จะบันทึกอย่างชัดเจน
 
@@ -197,7 +197,7 @@ pnpm run sync:viewer-assets
 
 เมื่อพัฒนาจาก repository นี้ ก่อนเริ่ม DSH ให้ build Web bundle ของโปรแกรมแก้ไขก่อน ตามด้วย native host แล้วจึง stage runtime ชุดที่ตรงกัน
 
-`pnpm run build:editor-web` จะเรียก WASM bundle gate ที่ OpenPencil รองรับอย่างเป็นทางการ โดยต้องมี Bash, Cargo/Rust พร้อม target `wasm32-unknown-unknown`, CLI `wasm-bindgen`, `wasm-opt` จาก Binaryen, Node.js และ `gzip`; CanvasKit ไม่ต้องใช้ EMSDK Web build จะไม่ใช้ตัวแปร build ของ bootstrap สำหรับการทำงานร่วมกัน ก่อนเรียก `pnpm run build:editor-runtime` ต้องตั้งค่าทั้ง `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` และ `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL` ตัวแปรเหล่านี้ใช้เฉพาะกับ native Cargo build ซึ่งจะ fail closed หากขาดตัวใดตัวหนึ่ง หลังจากทั้งสอง build สำเร็จแล้ว ให้ stage runtime ด้วยคำสั่งสุดท้าย
+`pnpm run build:editor-web` จะเรียก WASM bundle gate ที่ OpenPencil รองรับอย่างเป็นทางการ โดยต้องมี Bash, Cargo/Rust พร้อม target `wasm32-unknown-unknown`, CLI `wasm-bindgen`, `wasm-opt` จาก Binaryen, Node.js และ `gzip`; build แบบ Rust ล้วนไม่ต้องใช้ EMSDK Web build จะไม่ใช้ตัวแปร build ของ bootstrap สำหรับการทำงานร่วมกัน ก่อนเรียก `pnpm run build:editor-runtime` ต้องตั้งค่าทั้ง `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` และ `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL` ตัวแปรเหล่านี้ใช้เฉพาะกับ native Cargo build ซึ่งจะ fail closed หากขาดตัวใดตัวหนึ่ง หลังจากทั้งสอง build สำเร็จแล้ว ให้ stage runtime ด้วยคำสั่งสุดท้าย
 
 ```sh
 pnpm run build:editor-web
@@ -208,8 +208,7 @@ pnpm run stage:editor-runtime
 การ override runtime โดยระบุเองจะยอมรับเฉพาะเมื่อให้ครบทั้งชุดที่ตรงกัน:
 
 - `DSHPLUGIN_OPENPENCIL_EDITOR_BINARY` สำหรับ `op-host-web-server`;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` สำหรับเว็บบันเดิลของโปรแกรมแก้ไขที่ build แล้ว;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR` สำหรับสินทรัพย์ CanvasKit
+- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` สำหรับเว็บบันเดิลของโปรแกรมแก้ไขที่ build แล้ว
 
 การให้เพียงบางรายการถือเป็นการกำหนดค่าที่ไม่ถูกต้อง ปลั๊กอินจะไม่ผสม path ที่กำหนดเองกับสินทรัพย์ runtime ที่มากับแพ็กเกจ
 
@@ -222,7 +221,7 @@ pnpm run stage:editor-runtime
 - `image`: พาธ PNG, URL พรีวิว/ดาวน์โหลด และความกว้าง/ความสูงจริง;
 - `frames`: เฟรมระดับบนสุดทุกเฟรมที่เรนเดอร์อย่างแม่นยำตามลำดับหน้าที่ใช้งานอยู่ รวมถึง node id/name/index และ URL PNG ที่ลงนาม;
 - `document`: พาธการกระทำ source พร้อม URL สแนปช็อตแบบ immutable, ขนาดไบต์ และ SHA-256;
-- `viewer`: URL SDK/WASM/CanvasKit แบบมีรุ่นเมื่อเชื่อมต่อเส้นทางสินทรัพย์;
+- `viewer`: URL SDK/WASM แบบมีรุ่นเมื่อเชื่อมต่อเส้นทางสินทรัพย์;
 - `editor`: ความสามารถเปิด/รีเฟรชแบบจำกัดขอบเขตเมื่อ `editable: true` ได้รับอนุญาต
 
 ผลลัพธ์ยังบันทึก `renderer`, `rendererBinary`, `fidelity` และคำเตือนใด ๆ ข้อความ schema-v1 ที่เป็น PNG เท่านั้นยังคงเรนเดอร์ได้
@@ -247,7 +246,7 @@ packages/op-dsh/
 │   ├── tool.ts / design-tools.ts / new-tool.ts   Host-side design tools
 │   ├── renderer.ts            Exact OpenPencil renderer + Jian fallback
 │   ├── editor-host.ts / editor-recovery.ts       Managed editor lifecycle + drafts
-│   ├── viewer-assets.ts       Web SDK / WASM / CanvasKit asset staging
+│   ├── viewer-assets.ts       Web SDK / WASM asset staging
 │   ├── mcp-client.ts          OpenPencil MCP connection
 │   └── client/                Browser client — React workbench, gallery, selection dock
 ├── lib/                       Compiled output (published to npm)

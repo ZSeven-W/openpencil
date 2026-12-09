@@ -171,7 +171,7 @@ Finish 會執行 OpenPencil 原生最終化、lint、對比與版面檢查，以
 
 ## Web 檢視器資源
 
-DSH 僅為用戶端外掛程式提供 `client.js`，因此 OpenPencil ESM SDK、其 WASM 與 CanvasKit 會以明確的同源資源方式進行暫存：
+DSH 僅為用戶端外掛程式提供 `client.js`，因此 OpenPencil ESM SDK 及其 WASM 會以明確的同源資源方式進行暫存：
 
 ```sh
 pnpm run sync:viewer-assets
@@ -187,7 +187,7 @@ pnpm run sync:viewer-assets
 
 啟動流程採用可安全因應慢速掛載的 listening handshake：只有在隨套件宿主回報已綁定位址後才開始就緒探測。無須安裝桌面版 OpenPencil。
 
-發行版提供六個原生平台套件目標：`darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64`、`win32-arm64` 與 `win32-x64`；兩個 Linux 套件皆以 glibc 為目標。根套件將所有平台套件宣告為精確版本的 `optionalDependencies`，由 npm 依 OS 與 CPU 選用相符的套件。每個平台套件都會將 `op-host-web-server`、編輯器 Web 套件與 CanvasKit 作為一組彼此相符的原子執行期一併提供。因此，受管編輯器預設不依賴 `/Applications/OpenPencil.app`、`PATH` 中的 `openpencil-desktop`，也不依賴 OpenPencil 原始碼 checkout。
+發行版提供六個原生平台套件目標：`darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64`、`win32-arm64` 與 `win32-x64`；兩個 Linux 套件皆以 glibc 為目標。根套件將所有平台套件宣告為精確版本的 `optionalDependencies`，由 npm 依 OS 與 CPU 選用相符的套件。每個平台套件都會將 `op-host-web-server` 與編輯器 Web 套件作為一組彼此相符的原子執行期一併提供。因此，受管編輯器預設不依賴 `/Applications/OpenPencil.app`、`PATH` 中的 `openpencil-desktop`，也不依賴 OpenPencil 原始碼 checkout。
 
 如果在畫布仍有未儲存變更時，DSH 重新載入或卸載外掛程式，宿主會保留一份不透明的本機復原草稿，最長七天。重新開啟相同來源時，會先詢問再將草稿還原到即時畫布；在使用者明確儲存之前，復原絕不會覆寫 `.op` 檔案。
 
@@ -197,7 +197,7 @@ pnpm run sync:viewer-assets
 
 在此儲存庫中開發時，啟動 DSH 前必須依序建置編輯器 Web bundle、建置原生宿主，再暫存這套彼此相符的執行期。
 
-`pnpm run build:editor-web` 會執行 OpenPencil 正式支援的 WASM bundle gate。它需要 Bash、具備 `wasm32-unknown-unknown` target 的 Cargo/Rust、`wasm-bindgen` CLI、Binaryen 的 `wasm-opt`、Node.js 與 `gzip`；CanvasKit 不需要 EMSDK。Web 建置不使用協作 bootstrap 建置變數。執行 `pnpm run build:editor-runtime` 前必須同時設定 `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` 與 `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL`；它們只供原生 Cargo 建置使用，缺少任一變數都會 fail closed。兩項建置都成功後，再執行最後一個命令暫存執行期。
+`pnpm run build:editor-web` 會執行 OpenPencil 正式支援的 WASM bundle gate。它需要 Bash、具備 `wasm32-unknown-unknown` target 的 Cargo/Rust、`wasm-bindgen` CLI、Binaryen 的 `wasm-opt`、Node.js 與 `gzip`；純 Rust 建置不需要 EMSDK。Web 建置不使用協作 bootstrap 建置變數。執行 `pnpm run build:editor-runtime` 前必須同時設定 `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` 與 `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL`；它們只供原生 Cargo 建置使用，缺少任一變數都會 fail closed。兩項建置都成功後，再執行最後一個命令暫存執行期。
 
 ```sh
 pnpm run build:editor-web
@@ -208,8 +208,7 @@ pnpm run stage:editor-runtime
 若要明確覆寫執行期，下列三項必須作為完整且彼此相符的一組同時提供：
 
 - `DSHPLUGIN_OPENPENCIL_EDITOR_BINARY`：用於 `op-host-web-server`；
-- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR`：用於已建置的編輯器 Web 套件；
-- `DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR`：用於 CanvasKit 資源。
+- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR`：用於已建置的編輯器 Web 套件。
 
 只提供其中一部分屬於無效設定；外掛程式不會將自訂路徑與隨套件提供的執行期資源混合使用。
 
@@ -222,7 +221,7 @@ pnpm run stage:editor-runtime
 - `image`：PNG 路徑、預覽／下載 URL，以及真實的寬／高；
 - `frames`：依作用中頁面順序排列、每個精確渲染的頂層影格，包含其節點 id／名稱／索引與簽署的 PNG URL；
 - `document`：來源動作路徑，加上不可變的快照 URL、位元組數與 SHA-256；
-- `viewer`：在資源路由已掛接時提供帶版本修訂的 SDK／WASM／CanvasKit URL；
+- `viewer`：在資源路由已掛接時提供帶版本修訂的 SDK／WASM URL；
 - `editor`：在 `editable: true` 獲得授權時提供具範疇的啟動／重新整理能力。
 
 結果也會記錄 `renderer`、`rendererBinary`、`fidelity` 與任何警告。既有、僅含 PNG 的 schema-v1 訊息仍可正常渲染。
@@ -247,7 +246,7 @@ packages/op-dsh/
 │   ├── tool.ts / design-tools.ts / new-tool.ts   Host-side design tools
 │   ├── renderer.ts            Exact OpenPencil renderer + Jian fallback
 │   ├── editor-host.ts / editor-recovery.ts       Managed editor lifecycle + drafts
-│   ├── viewer-assets.ts       Web SDK / WASM / CanvasKit asset staging
+│   ├── viewer-assets.ts       Web SDK / WASM asset staging
 │   ├── mcp-client.ts          OpenPencil MCP connection
 │   └── client/                Browser client — React workbench, gallery, selection dock
 ├── lib/                       Compiled output (published to npm)

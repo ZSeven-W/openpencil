@@ -206,7 +206,7 @@ Use `openpencil_create` and `openpencil_edit` only for an existing live canvas. 
 
 ## Web Viewer Assets
 
-DSH serves only `client.js` for a client plugin, so the OpenPencil ESM SDK, its WASM, and CanvasKit are staged as explicit same-origin assets:
+DSH serves only `client.js` for a client plugin, so the OpenPencil ESM SDK and its WASM are staged as explicit same-origin assets:
 
 ```sh
 pnpm run sync:viewer-assets
@@ -228,7 +228,7 @@ Startup uses a slow-mount-safe listening handshake: readiness probes begin only 
 
 Managed editor daemons keep settings and user resources in a private directory under `DSH_HOME`, separated by the pinned runtime version and revision. They do not read or rewrite the standalone OpenPencil settings file.
 
-Published installations provide six native package targets: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64`, and `win32-x64`; both Linux packages target glibc. The root package declares every platform package under exact-version `optionalDependencies`, allowing npm to select the matching package by OS and CPU. Each platform package stages `op-host-web-server`, the editor web bundle, and CanvasKit as one matching atomic runtime. New packages use the daemon's native deploy layout: the executable lives in `bin/`, the wasm-bindgen bundle in `bin/web-bundle/`, and CanvasKit in `bin/web-bundle/canvaskit/`. Release smoke tests start that executable with both asset-discovery environment variables removed, so the package must boot on its own. The managed editor therefore does not depend on `/Applications/OpenPencil.app`, `openpencil-desktop` on `PATH`, or an OpenPencil source checkout.
+Published installations provide six native package targets: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64`, and `win32-x64`; both Linux packages target glibc. The root package declares every platform package under exact-version `optionalDependencies`, allowing npm to select the matching package by OS and CPU. Each platform package stages `op-host-web-server` and the editor web bundle as one matching atomic runtime. New packages use the daemon's native deploy layout: the executable lives in `bin/` and the wasm-bindgen bundle in `bin/web-bundle/`. Release smoke tests start that executable with the asset-discovery environment variable removed, so the package must boot on its own. The managed editor therefore does not depend on `/Applications/OpenPencil.app`, `openpencil-desktop` on `PATH`, or an OpenPencil source checkout.
 
 If DSH reloads or unloads the plugin while the canvas is dirty, the host keeps an opaque local recovery draft for up to seven days. Reopening the same source asks before restoring it into the live canvas; recovery never overwrites the `.op` file until the user explicitly saves.
 
@@ -238,7 +238,7 @@ Cross-device canvas synchronization requires both the PC/DSH native runtime and 
 
 When developing from this repository, build the editor Web bundle, build the native host, and then stage that matching runtime before launching DSH.
 
-`pnpm run build:editor-web` runs OpenPencil's supported WASM bundle gate. It requires Bash, Cargo/Rust with the `wasm32-unknown-unknown` target, the `wasm-bindgen` CLI, Binaryen's `wasm-opt`, Node.js, and `gzip`; CanvasKit does not require EMSDK. The Web build does not use the collaboration bootstrap build variables. Before `pnpm run build:editor-runtime`, set both `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` and `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL`; they are used only by the native Cargo build, which fails closed if either is missing. After both builds succeed, stage the runtime with the final command below.
+`pnpm run build:editor-web` runs OpenPencil's supported WASM bundle gate. It requires Bash, Cargo/Rust with the `wasm32-unknown-unknown` target, the `wasm-bindgen` CLI, Binaryen's `wasm-opt`, Node.js, and `gzip`; the pure-Rust build does not require EMSDK. The Web build does not use the collaboration bootstrap build variables. Before `pnpm run build:editor-runtime`, set both `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_CN` and `OPENPENCIL_BUILD_COLLAB_BOOTSTRAP_URL_GLOBAL`; they are used only by the native Cargo build, which fails closed if either is missing. After both builds succeed, stage the runtime with the final command below.
 
 ```sh
 pnpm run build:editor-web
@@ -256,8 +256,7 @@ pnpm run stage:editor-runtime
 Explicit runtime overrides are accepted only as one complete, matching set:
 
 - `DSHPLUGIN_OPENPENCIL_EDITOR_BINARY` for `op-host-web-server`;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` for the built editor web bundle;
-- `DSHPLUGIN_OPENPENCIL_EDITOR_CANVASKIT_DIR` for the CanvasKit assets.
+- `DSHPLUGIN_OPENPENCIL_EDITOR_WEB_BUNDLE_DIR` for the built editor web bundle.
 
 Providing only part of the set is invalid; the plugin does not combine custom paths with packaged runtime assets.
 
@@ -278,7 +277,7 @@ The model-visible result stays plain JSON. Browser-only `presentationMeta.$dshOp
 - `image`: PNG path, preview/download URLs, and real width/height;
 - `frames`: every exact-rendered top-level frame in active-page order, including its node id/name/index and signed PNG URLs;
 - `document`: source action path plus immutable snapshot URL, bytes, and SHA-256;
-- `viewer`: revisioned SDK/WASM/CanvasKit URLs when the asset route is attached;
+- `viewer`: revisioned SDK/WASM URLs when the asset route is attached;
 - `editor`: scoped launch/refresh capabilities when `editable: true` is authorized.
 
 The result also records `renderer`, `rendererBinary`, `fidelity`, and any warnings. Existing PNG-only schema-v1 messages remain renderable.
@@ -303,7 +302,7 @@ packages/op-dsh/
 │   ├── tool.ts / design-tools.ts / new-tool.ts   Host-side design tools
 │   ├── renderer.ts            Exact OpenPencil renderer + Jian fallback
 │   ├── editor-host.ts / editor-recovery.ts       Managed editor lifecycle + drafts
-│   ├── viewer-assets.ts       Web SDK / WASM / CanvasKit asset staging
+│   ├── viewer-assets.ts       Web SDK / WASM asset staging
 │   ├── mcp-client.ts          OpenPencil MCP connection
 │   └── client/                Browser client — React workbench, gallery, selection dock
 ├── lib/                       Compiled output (published to npm)
