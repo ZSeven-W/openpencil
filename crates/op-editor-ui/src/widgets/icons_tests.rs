@@ -237,7 +237,7 @@ fn icon_font_node_paints_builtin_lucide_when_catalog_has_no_exact_name() {
 }
 
 #[test]
-fn icon_font_node_unknown_name_paints_nothing() {
+fn icon_font_node_unknown_catalog_name_paints_nothing() {
     use crate::widgets::icon_catalog::lookup_icon;
 
     let unknown = "definitely-not-a-real-icon";
@@ -263,6 +263,8 @@ fn icon_font_node_unknown_name_paints_nothing() {
         Rect::xywh(0.0, 0.0, 24.0, 24.0),
         Some(Color::WHITE),
     );
+    // A family outside the SVG catalogs names an icon font; when that font
+    // is unavailable the node paints the "missing icon" box, not nothing.
     assert_eq!(unknown_family.paths, 0);
-    assert_eq!(unknown_family.fills, 0);
+    assert_eq!(unknown_family.fills, 1);
 }

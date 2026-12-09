@@ -4938,6 +4938,7 @@ dependencies = [
  "jian-kit",
  "jian-ops-schema",
  "jian-scene",
+ "jian-text",
  "jian-ui",
  "jian-widgets",
  "op-ai-skills",
