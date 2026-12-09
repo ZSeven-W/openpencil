@@ -37,9 +37,12 @@ pub enum OpenCodeError {
     /// captured stderr/stdout diagnostic buffer; it is appended only when
     /// non-blank, matching the TS message exactly.
     ServerExited { code: String, output: String },
-    /// stdout stayed open but never carried the `opencode server listening
-    /// on <url>` line within the platform listen budget.
-    ListenTimeout { millis: u128 },
+    /// stdout stayed open but never carried a listen announcement
+    /// (`opencode server listening on <url>` on 1.x, `server listening on
+    /// <url>` on 2.x) within the platform listen budget. `output` is the
+    /// captured diagnostic buffer, appended only when non-blank so an
+    /// unrecognised banner shows up in the error.
+    ListenTimeout { millis: u128, output: String },
     /// The server announced a different listener than the explicit loopback
     /// port OpenPencil reserved and passed on its command line.
     UnexpectedListenUrl { expected: String, announced: String },
@@ -73,8 +76,12 @@ impl fmt::Display for OpenCodeError {
                 }
                 Ok(())
             }
-            OpenCodeError::ListenTimeout { millis } => {
-                write!(f, "Timeout waiting for server to start after {millis}ms")
+            OpenCodeError::ListenTimeout { millis, output } => {
+                write!(f, "Timeout waiting for server to start after {millis}ms")?;
+                if !output.trim().is_empty() {
+                    write!(f, "\nServer output: {output}")?;
+                }
+                Ok(())
             }
             OpenCodeError::UnexpectedListenUrl {
                 expected,

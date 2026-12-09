@@ -244,6 +244,7 @@ async fn spawn_opencode_server_once<T>(
         Err(_) => AttemptOutcome::Failed {
             error: OpenCodeError::ListenTimeout {
                 millis: timeout.as_millis(),
+                output: output.lock().map(|text| text.clone()).unwrap_or_default(),
             },
             address_in_use: false,
         },
