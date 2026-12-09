@@ -7,6 +7,7 @@ use crate::widgets::canvas_viewport_overlay::{
 };
 use crate::widgets::PaintCx;
 use crate::{ImageBlendMode, Rect};
+use jian_core::render::op_angle_to_screen_deg;
 use std::sync::Arc;
 
 /// Paint the complete front-to-back fill stack and then the node outline.
@@ -293,7 +294,7 @@ pub(super) fn paint_svg_path_gradient(
                     d,
                     world_rect,
                     &flat,
-                    *angle_deg,
+                    op_angle_to_screen_deg(*angle_deg),
                     *opacity,
                     node.even_odd_fill,
                 );

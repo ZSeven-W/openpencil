@@ -380,6 +380,7 @@ fn svg_path_node_forwards_even_odd_fill_rule() {
 struct GradientPathCaptureBackend {
     solid_fills: Vec<Rect>,
     linear_gradients: Vec<(Rect, f32, usize)>,
+    rect_linear_gradients: Vec<(Rect, f32)>,
     radial_gradients: Vec<(Rect, usize)>,
     inner_shadows: Vec<(Rect, Color)>,
 }
@@ -396,6 +397,16 @@ impl RenderBackend for GradientPathCaptureBackend {
     fn translate(&mut self, _: Point2D) {}
     fn stroke_line(&mut self, _: Point2D, _: Point2D, _: Color, _: f32) {}
     fn fill_round_rect(&mut self, _: Rect, _: f32, _: Color) {}
+    fn fill_round_rect_linear_gradient(
+        &mut self,
+        rect: Rect,
+        _: f32,
+        _: &[(f32, Color)],
+        angle_deg: f32,
+        _: f32,
+    ) {
+        self.rect_linear_gradients.push((rect, angle_deg));
+    }
     fn stroke_round_rect(&mut self, _: Rect, _: f32, _: Color, _: f32) {}
     fn stroke_svg_path(&mut self, _: &str, _: Point2D, _: f32, _: Color, _: f32) {}
     fn fill_svg_path_in_rect(&mut self, _: &str, rect: Rect, _: Color) {
@@ -485,14 +496,49 @@ fn svg_path_node_with_linear_gradient_paints_gradient_not_solid() {
 
     paint_svg_path_node(&mut cx, &node, rect, 1.0, "M0 0 L10 0 L10 10 Z");
 
+    // The canonical `.op` 90° (left→right) reaches the backend as the
+    // screen angle 0°.
     assert_eq!(
         backend.linear_gradients,
-        vec![(rect, 90.0, 2)],
+        vec![(rect, 0.0, 2)],
         "linear-gradient path must paint via the gradient method"
     );
     assert!(
         backend.solid_fills.is_empty(),
         "gradient path must not fall back to the solid fill"
+    );
+}
+
+#[test]
+fn rect_linear_gradient_converts_op_angle_to_screen_angle() {
+    use crate::layout_scene::{SceneGradient, SceneGradientStop};
+    use crate::widgets::canvas_viewport_overlay::paint_gradient_rect;
+    let stop = |offset: f32| SceneGradientStop {
+        offset,
+        color: Color {
+            r: offset,
+            g: offset,
+            b: offset,
+            a: 1.0,
+        },
+    };
+    let rect = Rect::xywh(0.0, 0.0, 10.0, 10.0);
+    let mut backend = GradientPathCaptureBackend::default();
+    let mut cx = PaintCx {
+        backend: &mut backend,
+    };
+    // `.op` angle → screen angle (0° = left→right, 90° = top→bottom).
+    for op_angle in [0.0, 90.0, 180.0, 270.0] {
+        let gradient = SceneGradient::Linear {
+            angle_deg: op_angle,
+            opacity: 1.0,
+            stops: vec![stop(0.0), stop(1.0)],
+        };
+        paint_gradient_rect(&mut cx, &gradient, rect, 0.0, None);
+    }
+    assert_eq!(
+        backend.rect_linear_gradients,
+        vec![(rect, -90.0), (rect, 0.0), (rect, 90.0), (rect, 180.0)]
     );
 }
 

@@ -7,6 +7,7 @@ use crate::layout_scene::{SceneGradient, SceneNode, SceneShader, SceneStrokeAlig
 use crate::theme::Theme;
 use crate::widgets::PaintCx;
 use crate::{Color, Density, Point2D, Rect};
+use jian_core::render::op_angle_to_screen_deg;
 
 /// Resolve the selection handle hit-test radius from `jian_kit::Density`
 /// (`22.0px` on `Density::Touch`, `8.0px` on desktop/compact).
@@ -365,7 +366,10 @@ fn paint_sided_rect_stroke(
 
 /// Dispatch a [`SceneGradient`] onto the right `RenderBackend`
 /// gradient method. Stops are flattened into `(offset, Color)` pairs
-/// because the trait stays free of scene-specific types.
+/// because the trait stays free of scene-specific types. A linear
+/// gradient's canonical `.op` angle (0° = bottom→top, 90° =
+/// left→right) is converted to the backend's screen angle here, the
+/// same projection SVG / PDF / PPTX export apply.
 pub(crate) fn paint_gradient_rect(
     cx: &mut PaintCx<'_>,
     gradient: &SceneGradient,
@@ -380,16 +384,21 @@ pub(crate) fn paint_gradient_rect(
             stops,
         } => {
             let flat: Vec<(f32, Color)> = stops.iter().map(|s| (s.offset, s.color)).collect();
+            let screen_angle = op_angle_to_screen_deg(*angle_deg);
             if let Some(radii) = corner_radii {
                 cx.backend.fill_round_rect_linear_gradient_per_corner(
-                    rect, radii, &flat, *angle_deg, *opacity,
+                    rect,
+                    radii,
+                    &flat,
+                    screen_angle,
+                    *opacity,
                 );
             } else {
                 cx.backend.fill_round_rect_linear_gradient(
                     rect,
                     corner_radius,
                     &flat,
-                    *angle_deg,
+                    screen_angle,
                     *opacity,
                 );
             }
