@@ -3055,7 +3055,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "jian-a11y"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "accesskit",
  "accesskit_android",
@@ -3069,7 +3069,7 @@ dependencies = [
 
 [[package]]
 name = "jian-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -3093,7 +3093,7 @@ dependencies = [
 
 [[package]]
 name = "jian-gpu"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "pollster",
  "raw-window-handle",
@@ -3103,7 +3103,7 @@ dependencies = [
 
 [[package]]
 name = "jian-kit"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jian-a11y",
  "jian-core",
@@ -3116,7 +3116,7 @@ dependencies = [
 
 [[package]]
 name = "jian-ops-schema"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "schemars 0.8.22",
@@ -3127,7 +3127,7 @@ dependencies = [
 
 [[package]]
 name = "jian-platform"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jian-a11y",
  "raw-window-handle",
@@ -3138,7 +3138,7 @@ dependencies = [
 
 [[package]]
 name = "jian-render"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "bytemuck",
@@ -3158,7 +3158,7 @@ dependencies = [
 
 [[package]]
 name = "jian-scene"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jian-core",
  "jian-ops-schema",
@@ -3168,7 +3168,7 @@ dependencies = [
 
 [[package]]
 name = "jian-text"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fontique",
  "harfrust",
@@ -3185,7 +3185,7 @@ dependencies = [
 
 [[package]]
 name = "jian-ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bitflags 2.11.1",
  "jian-a11y",
@@ -3201,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "jian-widgets"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glam",
  "jian-core",
