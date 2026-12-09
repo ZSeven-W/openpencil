@@ -17,7 +17,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, ubuntu-22.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
+        # macos-15-intel is retired: the darwin-x64 package is exercised on
+        # Apple Silicon by an x64 Node under Rosetta 2, so npm resolves and
+        # runs the x64 optional dependency.
+        include:
+          - os: macos-15
+          - os: macos-15
+            nodeArch: x64
+          - os: ubuntu-22.04
+          - os: ubuntu-24.04-arm
+          - os: windows-2025
+          - os: windows-11-arm
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -26,9 +36,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Ensure Rosetta 2 for the x64 Node run
+        if: runner.os == 'macOS' && matrix.nodeArch == 'x64'
+        run: /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
+          architecture: ${{ matrix.nodeArch }}
       - name: Linux font libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libfontconfig1 libfreetype6
