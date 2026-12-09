@@ -4,7 +4,7 @@
 
 - **Node.js 22+**
 - **Qoder Desktop (`Qoder.app` on macOS / Windows)**, Qoder CN, or Qoder IDE / CLI
-- No Rust toolchain or standalone OpenPencil desktop app is required when installing `@zseven-w/qoder-openpencil` from npm (its matching platform optional package carries `op-host-web-server`, WASM, and CanvasKit).
+- No Rust toolchain or standalone OpenPencil desktop app is required when installing `@zseven-w/qoder-openpencil` from npm (its matching platform optional package carries `op-host-web-server` and WASM).
 
 ## Install from npm
 
@@ -33,7 +33,7 @@ qoder-openpencil setup
 ```
 
 `setup` performs all of the following safely:
-1. Resolves and SHA-256 verifies the atomic Rust OpenPencil editor runtime (`op-host-web-server` + `web-bundle` + `canvaskit`).
+1. Resolves and SHA-256 verifies the atomic Rust OpenPencil editor runtime (`op-host-web-server` + `web-bundle`).
 2. Runs an isolated live verification: loads the local panel, performs a native `update_node` edit, saves to `.op`, and reopens the file.
 3. Privately records your Node 22+ executable path in `~/.qoder-openpencil/node-path` so Qoder's GUI process works even when its `PATH` omits nvm/fnm/volta/Homebrew.
 4. Copies the plugin into Qoder's canonical versioned local cache (`<QODER_CONFIG_DIR>/plugins/cache/local/openpencil/<version>/`), atomically registers `openpencil@local` in `plugins/installed_plugins_v2.json`, and enables `enabledPlugins["openpencil@local"] = true` in `settings.json` (respecting `QODER_CONFIG_DIR`, `QODERCN_CONFIG_DIR`, `QODER_CLI_HOME`, `~/.qoder`, `~/.qoder-cn`).
