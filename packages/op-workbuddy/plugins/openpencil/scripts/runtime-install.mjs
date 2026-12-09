@@ -72,7 +72,6 @@ export async function activatePackageRuntime(options = {}) {
       packageName,
       binary: resolved.binary,
       webBundle: resolved.webBundleDir,
-      canvasKit: resolved.canvasKitDir,
       source: resolved.source,
     };
   }
