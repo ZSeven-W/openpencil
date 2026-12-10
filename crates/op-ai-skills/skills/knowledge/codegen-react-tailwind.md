@@ -34,7 +34,7 @@ OpenPencil's `react-tailwind` target is a deterministic generator (no model): th
 
 - `rounded-md` 6 · `rounded-lg` 8 · `rounded-xl` 12 · `rounded-2xl` 16; with a `--radius` token, `lg` = `var(--radius)` (shadcn ladder `sm`/`md`/`xl` = −4/−2/+4px)
 - `fontSize` → `text-xs|sm|base|lg|xl|2xl…` when on-scale, else `text-[15px]`; `fontWeight` → `font-medium|semibold|bold`; `lineHeight` → `leading-tight|normal|relaxed` or `leading-[1.4]`
-- Gradients: `.op` angle + 90° = CSS angle (`.op` 90° = top→bottom = `180deg`)
+- Gradients: the `.op` linear angle IS the CSS angle (0° bottom→top, 90° left→right, 180° top→bottom, 270° right→left) — no offset. Axis angles → `bg-gradient-to-t|r|b|l` + `from-*`/`via-*`/`to-*`; any other angle → `bg-[linear-gradient(135deg,#6366f1_0%,#ec4899_100%)]`
 
 ## shadcn/ui components
 

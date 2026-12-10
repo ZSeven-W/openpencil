@@ -11,6 +11,7 @@ use jian_ops_schema::sizing::{SizeLimits, SizingBehavior, SizingKeyword};
 use jian_ops_schema::style::{PenEffect, PenFill, PenStroke, StrokeThickness};
 use op_editor_core::pen_node_ext::PenNodeExt;
 
+use super::gradient;
 use super::scale::{self, px, spacing};
 use super::Ctx;
 use crate::fmt_num;
@@ -293,18 +294,6 @@ pub(super) fn color_class(
     }
 }
 
-fn gradient_stops(ctx: &mut Ctx, stops: &[jian_ops_schema::style::GradientStop]) -> String {
-    stops
-        .iter()
-        .filter_map(|stop| {
-            let color = css_color(ctx, &stop.color)?;
-            let offset = fmt_num((f64::from(stop.offset) * 1000.0).round() / 10.0);
-            Some(format!("{color}_{offset}%"))
-        })
-        .collect::<Vec<_>>()
-        .join(",")
-}
-
 /// Background utilities for the first paintable fill.
 fn background(ctx: &mut Ctx, node: &PenNode, classes: &mut Classes) {
     let Some(fills) = fills(node) else {
@@ -317,20 +306,17 @@ fn background(ctx: &mut Ctx, node: &PenNode, classes: &mut Classes) {
                 return;
             }
             PenFill::LinearGradient(body) if body.stops.len() >= 2 => {
-                // `.op` angles run clockwise from +x (0° = left→right);
-                // CSS angles run clockwise from +y-up (90° = left→right).
-                let css_angle = (f64::from(body.angle.unwrap_or(0.0)) + 90.0).rem_euclid(360.0);
-                let stops = gradient_stops(ctx, &body.stops);
-                classes.push(format!(
-                    "bg-[linear-gradient({}deg,{stops})]",
-                    fmt_num((css_angle * 100.0).round() / 100.0)
+                classes.extend(gradient::linear(
+                    ctx,
+                    body.angle.unwrap_or(0.0),
+                    &body.stops,
                 ));
                 return;
             }
             PenFill::RadialGradient(body) if body.stops.len() >= 2 => {
                 let cx = fmt_num((f64::from(body.cx.unwrap_or(0.5)) * 1000.0).round() / 10.0);
                 let cy = fmt_num((f64::from(body.cy.unwrap_or(0.5)) * 1000.0).round() / 10.0);
-                let stops = gradient_stops(ctx, &body.stops);
+                let stops = gradient::stop_list(ctx, &body.stops);
                 classes.push(format!(
                     "bg-[radial-gradient(circle_at_{cx}%_{cy}%,{stops})]"
                 ));

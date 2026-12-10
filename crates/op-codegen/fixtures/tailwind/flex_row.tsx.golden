@@ -10,7 +10,7 @@ export default function ToolbarRow() {
       <div className="w-10 h-10 shrink-0 bg-[#22c55e] rounded-full" />
       <img src="./assets/avatar.png" alt="Avatar photo" className="w-8 h-8 shrink-0 object-cover rounded-full" />
       <div className="relative grid w-[72px] h-7 shrink-0">
-        <div className="col-start-1 row-start-1 w-[72px] h-7 bg-[linear-gradient(180deg,#6366f1_0%,#ec4899_100%)] rounded-md" />
+        <div className="col-start-1 row-start-1 w-[72px] h-7 bg-gradient-to-r from-[#6366f1] to-[#ec4899] rounded-md" />
         <p className="absolute left-[26px] top-1.5 text-xs font-bold text-white">12</p>
       </div>
     </div>

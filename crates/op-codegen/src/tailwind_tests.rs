@@ -161,7 +161,7 @@ fn flex_row_uses_spacing_scale_and_arbitrary_values_off_scale() {
         "relative grid",
         "col-start-1 row-start-1",
         "absolute left-[26px] top-1.5",
-        "bg-[linear-gradient(180deg,#6366f1_0%,#ec4899_100%)]",
+        "bg-gradient-to-r from-[#6366f1] to-[#ec4899]",
     ] {
         assert!(tsx.contains(class), "missing {class:?} in\n{tsx}");
     }
@@ -285,4 +285,95 @@ fn referenced_components_collects_masters_transitively() {
         with.component
     );
     assert!(with.component.contains("<Button>Choose</Button>"));
+}
+
+/// Generated component for one 100×40 rectangle filled with `fill`.
+fn fill_component(fill: &str) -> String {
+    let text = format!(
+        r#"{{"version":"1.0.0","children":[{{"type":"rectangle","id":"r","width":100,"height":40,"fill":[{fill}]}}]}}"#
+    );
+    let doc = jian_ops_schema::load_str(&text)
+        .unwrap_or_else(|e| panic!("parse {fill}: {e:?}"))
+        .value;
+    ReactTailwind.generate_files(&doc).component
+}
+
+fn linear_fill(angle: &str, stops: &str) -> String {
+    fill_component(&format!(
+        r#"{{"type":"linear_gradient","angle":{angle},"stops":[{stops}]}}"#
+    ))
+}
+
+const TWO_STOPS: &str = r##"{"offset":0,"color":"#6366F1"},{"offset":1,"color":"#EC4899"}"##;
+
+#[test]
+fn linear_gradient_axis_angles_map_to_direction_utilities() {
+    // `.op` angles are CSS angles: 0° bottom→top, 90° left→right,
+    // 180° top→bottom, 270° right→left.
+    for (angle, direction) in [
+        ("0", "t"),
+        ("90", "r"),
+        ("180", "b"),
+        ("270", "l"),
+        ("360", "t"),
+        ("-90", "l"),
+    ] {
+        let tsx = linear_fill(angle, TWO_STOPS);
+        let expected = format!("bg-gradient-to-{direction} from-[#6366f1] to-[#ec4899]");
+        assert!(
+            tsx.contains(&expected),
+            "{angle}°: missing {expected:?} in\n{tsx}"
+        );
+        assert!(!tsx.contains("linear-gradient("), "{angle}°: {tsx}");
+    }
+}
+
+#[test]
+fn linear_gradient_without_angle_runs_bottom_to_top() {
+    let tsx = fill_component(&format!(
+        r#"{{"type":"linear_gradient","stops":[{TWO_STOPS}]}}"#
+    ));
+    assert!(
+        tsx.contains("bg-gradient-to-t from-[#6366f1] to-[#ec4899]"),
+        "{tsx}"
+    );
+}
+
+#[test]
+fn linear_gradient_arbitrary_angle_keeps_the_op_angle() {
+    let tsx = linear_fill("135", TWO_STOPS);
+    assert!(
+        tsx.contains("bg-[linear-gradient(135deg,#6366f1_0%,#ec4899_100%)]"),
+        "{tsx}"
+    );
+    let tsx = linear_fill("22.5", TWO_STOPS);
+    assert!(
+        tsx.contains("bg-[linear-gradient(22.5deg,#6366f1_0%,#ec4899_100%)]"),
+        "{tsx}"
+    );
+}
+
+#[test]
+fn linear_gradient_direction_utilities_carry_off_default_stop_positions() {
+    let tsx = linear_fill(
+        "180",
+        r##"{"offset":0.1,"color":"transparent"},{"offset":0.5,"color":"#FFFFFF"},{"offset":0.8,"color":"$primary"}"##,
+    );
+    assert!(
+        tsx.contains("bg-gradient-to-b from-transparent from-[10%] via-white to-primary to-[80%]"),
+        "{tsx}"
+    );
+}
+
+#[test]
+fn linear_gradient_with_more_stops_falls_back_to_an_arbitrary_value() {
+    let tsx = linear_fill(
+        "90",
+        r##"{"offset":0,"color":"#000000"},{"offset":0.3,"color":"#ff0000"},{"offset":0.6,"color":"#00ff00"},{"offset":1,"color":"#0000ff"}"##,
+    );
+    assert!(
+        tsx.contains("bg-[linear-gradient(90deg,#000000_0%,#ff0000_30%,#00ff00_60%,#0000ff_100%)]"),
+        "{tsx}"
+    );
+    assert!(!tsx.contains("bg-gradient-to-"), "{tsx}");
 }

@@ -26,6 +26,8 @@ use op_editor_core::ref_resolve::{resolve_refs_for_canvas_roots, roots_have_refs
 
 use crate::{root_nodes, Codegen};
 
+#[path = "codegen_tailwind_gradient.rs"]
+mod gradient;
 #[path = "codegen_tailwind_jsx.rs"]
 mod jsx;
 #[path = "codegen_tailwind_scale.rs"]
