@@ -65,8 +65,10 @@ impl WgpuDesktopSurface {
     /// Attach a `wgpu` desktop swapchain to raw window + display handles.
     ///
     /// # Safety
-    /// The caller must guarantee that `raw_window_handle` and
-    /// `raw_display_handle` remain valid until [`Self::teardown`] or [`Drop`].
+    /// The caller must guarantee that `raw_window_handle` remains valid until
+    /// [`Self::teardown`] or [`Drop`], and that the display connection behind
+    /// `raw_display_handle` remains valid until [`Drop`] (the GPU instance is
+    /// bound to it).
     pub unsafe fn from_raw_handles(
         raw_window_handle: RawWindowHandle,
         raw_display_handle: RawDisplayHandle,
@@ -83,19 +85,25 @@ impl WgpuDesktopSurface {
         } else {
             1.0
         };
-        let ctx = GpuContext::new_headless(GpuConfig {
-            label: "op-host-desktop-wgpu".to_string(),
-            ..GpuConfig::default()
-        })?;
-
-        let mut slot = SurfaceSlot::new();
-        slot.attach_surface(
-            &ctx,
-            raw_window_handle,
-            raw_display_handle,
-            PhysicalSize::new(width, height),
-            safe_dpi,
-        )?;
+        // Pick the adapter against the real window: on Linux this keeps
+        // rendering on the GPU that owns the screen instead of the most
+        // powerful one (a dGPU frame handed across PRIME froze the dGPU's own
+        // external output, #307), and binds GL to the window's display so it
+        // remains a working fallback.
+        // Safety: forwarded from this function's contract; the display
+        // connection is owned by the event loop and outlives this surface.
+        let (ctx, slot) = unsafe {
+            GpuContext::new_with_raw_surface(
+                GpuConfig {
+                    label: "op-host-desktop-wgpu".to_string(),
+                    ..GpuConfig::default()
+                },
+                raw_window_handle,
+                raw_display_handle,
+                PhysicalSize::new(width, height),
+                safe_dpi,
+            )
+        }?;
 
         let renderer = GpuRenderer::new(&ctx);
         let font_generation = jian_text::font_generation();
@@ -105,6 +113,7 @@ impl WgpuDesktopSurface {
             target: "op_host_native::wgpu",
             adapter = %ctx.capabilities().name,
             backend = ?ctx.capabilities().backend,
+            device_type = ?ctx.capabilities().device_type,
             msaa = ctx.capabilities().msaa_sample_count,
             width,
             height,
@@ -155,7 +164,8 @@ impl WgpuDesktopSurface {
 
         // Safety: `DesktopApp` calls `DesktopSurface::teardown` before dropping
         // the `winit::window::Window` so the surface is detached while handles
-        // are still live.
+        // are still live. The display connection belongs to the event loop,
+        // which outlives every window surface.
         unsafe {
             Self::from_raw_handles(
                 raw_window,
