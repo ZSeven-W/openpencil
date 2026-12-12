@@ -21,6 +21,11 @@ impl WidgetHost {
             return Some(true);
         }
         let point = Point2D::new(x, y);
+        // So does a LayerPanel Pages / Layers divider drag.
+        if op_editor_ui::widgets::layer_split_flow::drag(&mut self.editor_state, point) {
+            self.mark_dirty();
+            return Some(true);
+        }
         if op_editor_ui::widgets::motion_timeline_flow::drag(
             &mut self.editor_state,
             point,
