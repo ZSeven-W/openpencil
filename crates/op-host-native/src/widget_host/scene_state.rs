@@ -107,10 +107,12 @@ impl WidgetHostNative {
     /// re-derives the render scene. Call after any direct mutation of
     /// `self.editor_state`.
     pub(in crate::widget_host) fn mark_dirty(&mut self) {
+        // The pan layer is NOT dropped here: hover, selection and the
+        // viewport itself mark dirty on every pan tick. Layer content
+        // only changes through a scene rebuild or swap (which drop it in
+        // `refresh_layout_scene` and the install paths) or through the
+        // canvas inputs the canvas folds into the layer key.
         self.editor_state_dirty = true;
-        // A mutated document / UI invalidates the pan bitmap cache —
-        // a blitted frame must never show stale content.
-        self.drop_pan_cache();
     }
 
     /// Test-only: flag the render scene stale after a test mutated

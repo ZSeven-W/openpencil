@@ -218,7 +218,8 @@ impl WidgetHostNative {
                     self.paint_screen_switcher(frame, canvas_rect);
                 }
             } else {
-                op_editor_ui::widgets::canvas_paint_scene::paint_editor_canvas(
+                let pan_layer = self.plan_pan_layer(canvas_rect, frame.dpi_scale());
+                op_editor_ui::widgets::canvas_paint_scene::paint_editor_canvas_with_pan_layer(
                     &self.editor_state,
                     &self.layout_scene,
                     self.layout_transition.as_ref(),
@@ -227,7 +228,11 @@ impl WidgetHostNative {
                     self.node_drag_overlay_for_paint(),
                     frame,
                     canvas_rect,
+                    pan_layer,
                 );
+                if pan_layer.is_some() {
+                    self.settle_pan_layer();
+                }
             }
         }
 

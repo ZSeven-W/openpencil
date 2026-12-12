@@ -317,6 +317,7 @@ impl WgpuDesktopSurface {
             Arc::clone(&self.text_engine),
         )
         .with_baseline_text_origin(true);
+        adapter.set_resident_cached_layers(self.renderer.cached_layer_keys());
         adapter.set_clear_color(op_editor_ui::Color::BLACK);
         RenderBackend::begin_frame(&mut adapter);
         paint_fn(&mut adapter);
@@ -558,6 +559,7 @@ impl WgpuDesktopRenderer {
             Arc::clone(&self.text_engine),
         )
         .with_baseline_text_origin(true);
+        adapter.set_resident_cached_layers(self.renderer.cached_layer_keys());
         adapter.set_clear_color(clear_color);
         RenderBackend::begin_frame(&mut adapter);
         paint_fn(&mut adapter);
