@@ -13,11 +13,6 @@ use super::layer_panel_metrics::{
     glyph_rect_in, layer_action_targets, layer_drag_target, layer_node_icon_x, LayerPanelMetrics,
 };
 
-/// Paint a horizontal section separator hairline directly on the active backend.
-pub(super) fn paint_panel_divider(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect) {
-    cx.backend.fill_rect(rect, theme.border);
-}
-
 /// Paint a rounded row/pill surface directly on the active backend.
 pub(super) fn paint_row_surface(
     cx: &mut PaintCx<'_>,

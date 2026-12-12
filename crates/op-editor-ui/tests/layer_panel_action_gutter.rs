@@ -297,7 +297,9 @@ fn normal_and_hovered_rows_share_one_action_gutter() {
     assert!(close(regions.layers.horizontal_offset, 28.0));
 
     let row = child_row(&normal_panel);
-    assert_eq!(row, Rect::xywh(6.0, 134.0, 168.0, 24.0));
+    // The divider splits the rows' height evenly on desktop, so the layers
+    // section starts below where a content-tight pages list would put it.
+    assert_eq!(row, Rect::xywh(6.0, 146.0, 168.0, 24.0));
     let trailing_right = row.origin.x + row.size.x - 8.0;
     let lock_x = trailing_right - 14.0;
     let eye_x = lock_x - 22.0;
