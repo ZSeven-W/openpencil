@@ -24,6 +24,11 @@ use crate::{Point2D, Rect, RenderBackend};
 pub struct CanvasPanLayer {
     pub key: u64,
     pub bounds: Rect,
+    /// The previous layer and where it sits at the current pan. When it is
+    /// still resident the new layer starts from its pixels and repaints
+    /// only the strips it does not cover. Both layers must sit on the same
+    /// device-pixel grid so the copy is exact.
+    pub source: Option<(u64, Rect)>,
 }
 
 impl CanvasViewport<'_> {
@@ -50,7 +55,21 @@ impl CanvasViewport<'_> {
         if !cx.backend.begin_cached_layer(key, layer.bounds) {
             return false;
         }
-        self.paint_document_layer(cx, rect, layer.bounds);
+        let source = layer.source.filter(|(source_key, source_bounds)| {
+            let source_key = self.pan_layer_key(*source_key, rect, cx.backend.dpi_scale());
+            cx.backend.draw_cached_layer(source_key, *source_bounds)
+        });
+        match source {
+            Some((_, source_bounds)) => {
+                for strip in rect_difference(layer.bounds, source_bounds) {
+                    cx.backend.save();
+                    cx.backend.clip_rect(strip);
+                    self.paint_document_layer(cx, rect, strip);
+                    cx.backend.restore();
+                }
+            }
+            None => self.paint_document_layer(cx, rect, layer.bounds),
+        }
         cx.backend.end_cached_layer();
         cx.backend.draw_cached_layer(key, layer.bounds)
     }
@@ -125,6 +144,35 @@ impl CanvasViewport<'_> {
     }
 }
 
+/// `outer` minus `inner` as up to four non-overlapping rects: full-width
+/// bands above and below `inner`, then the pieces left and right of it.
+pub(super) fn rect_difference(outer: Rect, inner: Rect) -> Vec<Rect> {
+    let (ox0, oy0) = (outer.origin.x, outer.origin.y);
+    let (ox1, oy1) = (ox0 + outer.size.x, oy0 + outer.size.y);
+    let ix0 = inner.origin.x.clamp(ox0, ox1);
+    let iy0 = inner.origin.y.clamp(oy0, oy1);
+    let ix1 = (inner.origin.x + inner.size.x).clamp(ox0, ox1);
+    let iy1 = (inner.origin.y + inner.size.y).clamp(oy0, oy1);
+    if ix0 >= ix1 || iy0 >= iy1 {
+        return vec![outer];
+    }
+    let band = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        (x1 > x0 && y1 > y0).then(|| Rect {
+            origin: Point2D::new(x0, y0),
+            size: Point2D::new(x1 - x0, y1 - y0),
+        })
+    };
+    [
+        band(ox0, oy0, ox1, iy0),
+        band(ox0, iy1, ox1, oy1),
+        band(ox0, iy0, ix0, iy1),
+        band(ix1, iy0, ox1, iy1),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 /// Overlay hits (hover outline, selection handles, pen draft) for a frame
 /// whose pixels came from the pan layer: walk only the roots holding one of
 /// the ids, through a backend that discards every draw.
@@ -184,5 +232,29 @@ impl RenderBackend for DiscardBackend {
     crate::discard_render_backend_draws!();
     fn dpi_scale(&self) -> f32 {
         self.dpi
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rect_difference;
+    use crate::Rect;
+
+    fn area(rects: &[Rect]) -> f32 {
+        rects.iter().map(|r| r.size.x * r.size.y).sum()
+    }
+
+    #[test]
+    fn difference_covers_exactly_what_the_shifted_layer_exposes() {
+        let outer = Rect::xywh(0.0, 0.0, 100.0, 80.0);
+        // Diagonal pan: an L-shaped exposure.
+        let strips = rect_difference(outer, Rect::xywh(10.0, -5.0, 100.0, 80.0));
+        assert_eq!(area(&strips), 100.0 * 80.0 - 90.0 * 75.0);
+        // No overlap: repaint everything; full overlap: nothing.
+        assert_eq!(
+            rect_difference(outer, Rect::xywh(200.0, 0.0, 10.0, 10.0)),
+            vec![outer]
+        );
+        assert!(rect_difference(outer, outer).is_empty());
     }
 }

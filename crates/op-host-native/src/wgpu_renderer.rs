@@ -318,6 +318,7 @@ impl WgpuDesktopSurface {
         )
         .with_baseline_text_origin(true);
         adapter.set_resident_cached_layers(self.renderer.cached_layer_keys());
+        adapter.set_max_cached_layer_edge_px(self.renderer.max_cached_layer_edge_px(&self.ctx));
         adapter.set_clear_color(op_editor_ui::Color::BLACK);
         RenderBackend::begin_frame(&mut adapter);
         paint_fn(&mut adapter);
@@ -560,6 +561,7 @@ impl WgpuDesktopRenderer {
         )
         .with_baseline_text_origin(true);
         adapter.set_resident_cached_layers(self.renderer.cached_layer_keys());
+        adapter.set_max_cached_layer_edge_px(self.renderer.max_cached_layer_edge_px(&self.ctx));
         adapter.set_clear_color(clear_color);
         RenderBackend::begin_frame(&mut adapter);
         paint_fn(&mut adapter);
