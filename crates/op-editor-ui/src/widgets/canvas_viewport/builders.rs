@@ -151,6 +151,7 @@ impl<'a> CanvasViewport<'a> {
             ),
             fast_interaction: false,
             cull_override: None,
+            pan_layer: None,
         }
     }
 
@@ -206,6 +207,7 @@ impl<'a> CanvasViewport<'a> {
             collab_presence: Vec::new(),
             fast_interaction: false,
             cull_override: None,
+            pan_layer: None,
         }
     }
 
@@ -233,7 +235,7 @@ impl<'a> CanvasViewport<'a> {
         self.node_drag_overlay = overlay;
     }
 
-    pub(super) fn focused_roots<'s>(
+    pub(in crate::widgets) fn focused_roots<'s>(
         &self,
         page: &'s crate::layout_scene::ScenePage,
     ) -> &'s [crate::layout_scene::SceneNode] {

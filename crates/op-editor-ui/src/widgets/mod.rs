@@ -210,6 +210,7 @@ mod canvas_generator_badge;
 pub mod canvas_layout_transition;
 pub mod canvas_overlay_transform;
 pub mod canvas_paint_scene;
+pub mod canvas_pan_layer;
 mod canvas_path_overlay;
 mod canvas_selection_overlay;
 pub mod canvas_text_edit;

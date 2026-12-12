@@ -150,6 +150,9 @@ pub struct CanvasViewport<'a> {
     /// rect instead of the widget rect. The host's pan cache uses it
     /// to repaint only the strip a scroll refresh exposed.
     pub cull_override: Option<Rect>,
+    /// Retained layer the host offers for this frame's document pass
+    /// (background, grid, nodes) while a pan gesture is hot.
+    pub pan_layer: Option<super::canvas_pan_layer::CanvasPanLayer>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -177,13 +180,17 @@ impl<'a> Widget for CanvasViewport<'a> {
         cx.backend.save();
         cx.backend.clip_rect(rect);
 
-        // 1. Paint the canvas background INSIDE the clip region.
-        cx.backend.fill_rect(rect, self.canvas_background);
-
-        // 2. Dotted grid — canvas-local, scales with pan/zoom.
+        // 1–3 during a pan: background, grid and nodes come from one
+        // retained layer; the overlays below still paint live.
+        let layer_drawn = self.paint_through_pan_layer(cx, rect);
         let viewport = &self.viewport;
-        if self.show_grid {
-            super::canvas_viewport_grid::paint_grid(cx, rect, viewport, &self.theme);
+        if !layer_drawn {
+            // 1. Paint the canvas background INSIDE the clip region.
+            cx.backend.fill_rect(rect, self.canvas_background);
+            // 2. Dotted grid — canvas-local, scales with pan/zoom.
+            if self.show_grid {
+                super::canvas_viewport_grid::paint_grid(cx, rect, viewport, &self.theme);
+            }
         }
         let indicators = op_editor_core::agent_indicators::snapshot_at_if_active(self.now_ms);
         let selection_chrome_visible = !self.node_drag_active;
@@ -232,10 +239,7 @@ impl<'a> Widget for CanvasViewport<'a> {
         // 3. Walk the active page; clip enforces widget bounds.
         if let Some(page) = self.scene.active_page() {
             let roots = self.focused_roots(page);
-            let viewport_origin = Point2D::new(
-                rect.origin.x + viewport.pan_x,
-                rect.origin.y + viewport.pan_y,
-            );
+            let viewport_origin = self.viewport_origin(rect);
             let edit_caret = self.text_editing.as_ref().map(|id| EditCaret {
                 editing: id.clone(),
                 input: self.text_edit_input.clone(),
@@ -293,26 +297,41 @@ impl<'a> Widget for CanvasViewport<'a> {
                 cx.backend
                     .draw_text(&label, Point2D::new(ghost.origin.x, ghost.origin.y - 6.0));
             }
-            let child_hits = super::canvas_viewport_paint::paint_scene_nodes_with_options_hiding(
-                cx,
-                roots,
-                viewport_origin,
-                viewport.zoom,
-                edit_caret.clone(),
-                cull,
-                reveal_schedule,
-                hovered_lookup,
-                selected_lookup,
-                self.pen_in_progress.as_deref(),
-                hidden_drag_node,
-                self.now_ms,
-                generation_sets.as_ref().map(|sets| &sets.scan),
-                generation_sets
-                    .as_ref()
-                    .map(|_| super::canvas_generation_scan::SKELETON_BLUE),
-                generation_sets.as_ref().map(|sets| &sets.queued),
-                self.fast_interaction,
-            );
+            let child_hits = if layer_drawn {
+                super::canvas_pan_layer::overlay_hits(
+                    cx,
+                    roots,
+                    viewport_origin,
+                    viewport.zoom,
+                    cull,
+                    hovered_lookup,
+                    selected_lookup,
+                    self.pen_in_progress.as_deref(),
+                    self.now_ms,
+                    self.fast_interaction,
+                )
+            } else {
+                super::canvas_viewport_paint::paint_scene_nodes_with_options_hiding(
+                    cx,
+                    roots,
+                    viewport_origin,
+                    viewport.zoom,
+                    edit_caret.clone(),
+                    cull,
+                    reveal_schedule,
+                    hovered_lookup,
+                    selected_lookup,
+                    self.pen_in_progress.as_deref(),
+                    hidden_drag_node,
+                    self.now_ms,
+                    generation_sets.as_ref().map(|sets| &sets.scan),
+                    generation_sets
+                        .as_ref()
+                        .map(|_| super::canvas_generation_scan::SKELETON_BLUE),
+                    generation_sets.as_ref().map(|sets| &sets.queued),
+                    self.fast_interaction,
+                )
+            };
             paint_hits.merge_missing(child_hits);
             if let Some(overlay) = self.node_drag_overlay.as_ref() {
                 if let Some(node) = page.find(overlay.node_id.as_str()) {

@@ -74,12 +74,40 @@ pub fn paint_editor_canvas(
     backend: &mut dyn RenderBackend,
     canvas_rect: Rect,
 ) {
+    paint_editor_canvas_with_pan_layer(
+        state,
+        layout_scene,
+        transition,
+        now_ms,
+        node_drag_active,
+        node_drag_overlay,
+        backend,
+        canvas_rect,
+        None,
+    );
+}
+
+/// [`paint_editor_canvas`] offering the canvas a retained pan layer for its
+/// document pass (see [`crate::widgets::canvas_pan_layer`]).
+#[allow(clippy::too_many_arguments)]
+pub fn paint_editor_canvas_with_pan_layer(
+    state: &EditorState,
+    layout_scene: &LayoutScene,
+    transition: Option<&CanvasLayoutTransition>,
+    now_ms: u64,
+    node_drag_active: bool,
+    node_drag_overlay: Option<CanvasNodeDragOverlay>,
+    backend: &mut dyn RenderBackend,
+    canvas_rect: Rect,
+    pan_layer: Option<crate::widgets::canvas_pan_layer::CanvasPanLayer>,
+) {
     let transition_scene = canvas_paint_scene(state, layout_scene, transition, now_ms);
     let canvas_scene = transition_scene.as_ref().unwrap_or(layout_scene);
     let mut canvas = CanvasViewport::from_editor(state, canvas_scene);
     canvas.now_ms = now_ms;
     canvas.set_node_drag_active(node_drag_active);
     canvas.set_node_drag_overlay(node_drag_overlay);
+    canvas.pan_layer = pan_layer;
     let mut cx = PaintCx { backend };
     canvas.paint(&mut cx, canvas_rect);
 }
