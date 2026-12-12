@@ -4,7 +4,7 @@
 //! Backed by `jian_render::JianTextEngine` (pure-Rust `parley` + `fontique`,
 //! zero Skia).
 
-use op_editor_ui::{Color, Point2D, Rect, RenderBackend, TextLayout};
+use op_editor_ui::RenderBackend;
 
 #[cfg(feature = "wgpu-backend")]
 use jian_render::JianTextEngine;
@@ -20,20 +20,7 @@ pub(crate) struct MeasureOnly<'a> {
 }
 
 impl RenderBackend for MeasureOnly<'_> {
-    fn begin_frame(&mut self) {}
-    fn end_frame(&mut self) {}
-    fn fill_rect(&mut self, _: Rect, _: Color) {}
-    fn stroke_rect(&mut self, _: Rect, _: Color, _: f32) {}
-    fn draw_text(&mut self, _: &TextLayout, _: Point2D) {}
-    fn clip_rect(&mut self, _: Rect) {}
-    fn stroke_line(&mut self, _: Point2D, _: Point2D, _: Color, _: f32) {}
-    fn fill_round_rect(&mut self, _: Rect, _: f32, _: Color) {}
-    fn stroke_round_rect(&mut self, _: Rect, _: f32, _: Color, _: f32) {}
-    fn stroke_svg_path(&mut self, _: &str, _: Point2D, _: f32, _: Color, _: f32) {}
-    fn save(&mut self) {}
-    fn restore(&mut self) {}
-    fn translate(&mut self, _: Point2D) {}
-    fn resize(&mut self, _: u32, _: u32) {}
+    op_editor_ui::discard_render_backend_draws!();
     fn dpi_scale(&self) -> f32 {
         1.0
     }

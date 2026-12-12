@@ -42,6 +42,7 @@ pub mod accessibility_canvas;
 pub mod accessibility_regions;
 pub mod collab_avatar_runtime;
 pub mod density;
+mod discard_draws;
 pub mod font_catalog;
 pub mod image_runtime;
 pub mod kit_panels;
