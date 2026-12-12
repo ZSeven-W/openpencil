@@ -72,6 +72,14 @@ fn large_doc_frame_times() {
     let mut still: Vec<Duration> = (0..20).map(|_| paint(&mut host, &mut renderer)).collect();
     summarize("still", &mut still);
 
+    // Hover sweep across the boards: the outline moves, the scene does not.
+    let mut hover = Vec::new();
+    for i in 0..40 {
+        host.apply_cursor_move(300.0 + i as f32 * 30.0, 300.0 + (i % 7) as f32 * 40.0);
+        hover.push(paint(&mut host, &mut renderer));
+    }
+    summarize("hover", &mut hover);
+
     let mut pan = Vec::new();
     for i in 0..40 {
         let dy = if (i / 10) % 2 == 0 { 24.0 } else { -24.0 };
