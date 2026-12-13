@@ -403,11 +403,13 @@ pub fn layer_regions(input: LayerRegionInput) -> LayerRegions {
                 .min(pages_view_max)
                 .min(pages_rail_room(rect, metrics))
         }
-        // Desktop splits the rows' height evenly between the sections,
+        // Desktop: as tall as the page list, up to half the rows' height,
         // within the divider's bounds.
         None => {
             let (min, max) = pages_split_bounds(rect, metrics);
-            (pages_rows_room(rect, metrics) / 2.0).clamp(min, max)
+            pages_content
+                .min(pages_rows_room(rect, metrics) / 2.0)
+                .clamp(min, max)
         }
     };
     let pages = resolve_layer_scroll(pages, pages_content, pages_view_h, rect.size.x);
@@ -450,8 +452,8 @@ fn pages_rail_room(rect: Rect, metrics: LayerPanelMetrics) -> f32 {
 
 /// Bounds for a split-driven Pages viewport height (the desktop default and
 /// any divider-chosen height): at least one page row, at most what leaves
-/// Layers its minimum band. A short page list may leave
-/// blank room under its rows — the split is the user's, not the content's.
+/// Layers its minimum band. A dragged height may leave blank room under a
+/// short page list — the split is the user's, not the content's.
 pub(crate) fn pages_split_bounds(rect: Rect, metrics: LayerPanelMetrics) -> (f32, f32) {
     let max = pages_rail_room(rect, metrics);
     (metrics.page_row_height.min(max), max)

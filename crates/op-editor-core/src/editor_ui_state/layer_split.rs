@@ -1,6 +1,6 @@
 //! The LayerPanel Pages / Layers split: the Pages height the user dragged
 //! the divider to, the in-flight divider drag, and the last divider press
-//! (a second one close behind is a double-click that re-centres it).
+//! (a second one close behind is a double-click that restores the default).
 //!
 //! View-only chrome state: never part of the document, the undo history
 //! or `clear_document_derived` (desktop also persists the height).
@@ -12,8 +12,9 @@ pub const SPLIT_DOUBLE_CLICK_MS: u64 = 400;
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct LayerSplitState {
     /// Height (logical px) of the Pages row viewport chosen by dragging
-    /// the divider. `None` keeps the default: the rows' height split evenly
-    /// on desktop, the page list capped at the panel's row limit on touch.
+    /// the divider. `None` keeps the default: on desktop as tall as the page
+    /// list, up to half the rows' height; on touch the page list capped at
+    /// the panel's row limit.
     /// The panel re-clamps it to the room it has.
     pub pages_height: Option<f32>,
     /// Divider drag in flight, if any.
@@ -43,9 +44,9 @@ impl LayerSplitState {
         double
     }
 
-    /// Put the divider back in the middle: drop the chosen height so the
-    /// panel splits the rows evenly again (the default), and end any drag.
-    pub fn center(&mut self) {
+    /// Put the divider back where it starts: drop the chosen height so the
+    /// panel uses its default again, and end any drag.
+    pub fn reset(&mut self) {
         self.pages_height = None;
         self.drag = None;
     }
@@ -125,8 +126,8 @@ mod tests {
 
         split.pages_height = Some(120.0);
         split.begin_drag(0.0, 120.0, 32.0, 400.0);
-        split.center();
-        assert_eq!(split.pages_height, None, "back to the even split");
+        split.reset();
+        assert_eq!(split.pages_height, None, "back to the default");
         assert!(split.drag.is_none());
     }
 

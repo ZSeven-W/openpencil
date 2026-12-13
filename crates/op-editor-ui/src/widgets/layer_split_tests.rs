@@ -1,7 +1,7 @@
 //! LayerPanel Pages / Layers divider regressions: the chosen Pages height
 //! and its bounds, the shared press / drag / release flow, the double-click
-//! that re-centres it, the cursor, and that rows keep hit-testing where
-//! they paint after a resize.
+//! that restores the default, the cursor, and that rows keep hit-testing
+//! where they paint after a resize.
 
 use super::layer_panel::{LayerPanel, LayerPanelHit, LAYER_PANEL_WIDTH};
 use super::layer_split_flow as flow;
@@ -15,7 +15,8 @@ const HEADER: f32 = 28.0;
 const PAGE_ROW: f32 = 32.0;
 const LAYER_ROW: f32 = 28.0;
 const GAP: f32 = 8.0;
-/// Default Pages height in a 600 px rail: half of the 520 px rows share.
+/// Default Pages height of a long page list in a 600 px rail: half of the
+/// 520 px rows share.
 const DEFAULT_PAGES_H: f32 = 260.0;
 
 /// `pages` pages named `Page N`, each with four rectangles.
@@ -54,17 +55,22 @@ fn divider_y(panel: &LayerPanel, rect: Rect) -> f32 {
 }
 
 #[test]
-fn default_split_is_half_and_half_on_desktop() {
+fn default_split_fits_the_pages_up_to_half_on_desktop() {
     // Rows share 600 - (8 + header + gap + header + 8) = 520 px.
     let rows_room = 600.0 - (8.0 + HEADER + GAP + HEADER + 8.0);
-    for pages in [1, 2, 12] {
-        // A blank canvas (one page) splits evenly too: the page list
-        // simply leaves blank room under its rows.
-        let state = paged_state(pages);
-        let r = LayerPanel::from_editor(&state).regions(rail(600.0));
-        assert_eq!(r.pages_view_h, rows_room / 2.0, "{pages} pages");
-        assert_eq!(r.layers_view_h, rows_room / 2.0, "{pages} pages");
+    // A short page list (a blank canvas has one page) is as tall as its
+    // rows, so Layers gets the rest.
+    for pages in [1, 2] {
+        let r = LayerPanel::from_editor(&paged_state(pages)).regions(rail(600.0));
+        let content = pages as f32 * PAGE_ROW;
+        assert_eq!(r.pages_view_h, content, "{pages} pages");
+        assert_eq!(r.layers_view_h, rows_room - content, "{pages} pages");
     }
+    // A long one stops at half the rows' height and scrolls.
+    let r = LayerPanel::from_editor(&paged_state(12)).regions(rail(600.0));
+    assert_eq!(r.pages_view_h, rows_room / 2.0);
+    assert_eq!(r.layers_view_h, rows_room / 2.0);
+    assert!(r.pages.max_offset > 0.0, "the long list scrolls");
 
     // Half of a 140 px rail's 60 px rows share is 30 px: still one full
     // page row (the one layer row Layers keeps fits below it).
@@ -139,7 +145,7 @@ fn dragging_the_divider_resizes_pages_and_moves_layers() {
 }
 
 #[test]
-fn double_click_puts_the_divider_back_in_the_middle() {
+fn double_click_restores_the_default_split() {
     let mut state = paged_state(12);
     let rect = rail(600.0);
     let panel = LayerPanel::from_editor(&state);
@@ -152,8 +158,8 @@ fn double_click_puts_the_divider_back_in_the_middle() {
         DEFAULT_PAGES_H + 120.0
     );
 
-    // Two quick presses on the moved divider: the even split is back and
-    // no drag is left in flight.
+    // Two quick presses on the moved divider: the default split is back
+    // and no drag is left in flight.
     let panel = LayerPanel::from_editor(&state);
     let grab = Point2D::new(60.0, divider_y(&panel, rect));
     assert!(flow::press(&mut state, &panel, rect, grab, 5_000));

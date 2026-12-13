@@ -1,7 +1,7 @@
 //! The LayerPanel Pages / Layers divider through the web ladders: the
 //! canvas cursor reads `ns-resize` over it, a press wins over the rows,
 //! the drag holds the pointer and the release ends it; a double-click puts
-//! the divider back in the middle.
+//! the divider back at its default height.
 
 use super::WidgetHost;
 use op_editor_core::EditorState;
@@ -57,9 +57,10 @@ fn dragging_the_divider_resizes_the_pages_list() {
 }
 
 #[test]
-fn double_clicking_the_divider_restores_the_even_split() {
+fn double_clicking_the_divider_restores_the_default_split() {
     let mut host = host();
     let rect = host.layer_panel_rect(VH);
+    let default = host.layer_panel().regions(rect).pages_view_h;
     host.editor_state.editor_ui.layer_split.pages_height = Some(PAGE_ROW * 2.0);
     let r = host.layer_panel().regions(rect);
     let (x, y) = (rect.origin.x + rect.size.x / 2.0, r.layers_header_y - 4.0);
@@ -72,6 +73,5 @@ fn double_clicking_the_divider_restores_the_even_split() {
     assert_eq!(split.pages_height, None);
     assert!(split.drag.is_none());
     assert!(host.layer_drag.is_none(), "not a row reorder");
-    let r = host.layer_panel().regions(rect);
-    assert_eq!(r.pages_view_h, r.layers_view_h, "even split");
+    assert_eq!(host.layer_panel().regions(rect).pages_view_h, default);
 }

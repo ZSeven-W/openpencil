@@ -446,7 +446,7 @@ Widget-typed shared logic lives in **`op-editor-ui/src/widgets/`**:
 | `image_crop_flow.rs`                                       | Figma-style image-fill crop gesture                                                |
 | `image_popover_input_flow.rs`                              | Mouse selection in the image Search / Generate text inputs                         |
 | `scroll_flow.rs`                                           | Panel wheel / trackpad-pan scrolling                                               |
-| `layer_split_flow.rs`                                      | Pages / Layers divider: press, drag, release, cursor; double-click re-centres      |
+| `layer_split_flow.rs`                                      | Pages / Layers divider: press, drag, release, cursor; double-click resets          |
 | `cursor_hover_flow.rs`                                     | Cursor-move hover resolution                                                       |
 | `account_press_flow.rs`                                    | Sign-in modal + signed-in account-dropdown press flow                              |
 | `missing_fonts_flow.rs`                                    | Missing-font prompt: scroll, press dispatch, detection/refresh bookkeeping         |
