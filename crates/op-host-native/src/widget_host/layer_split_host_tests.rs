@@ -2,7 +2,7 @@
 //! press on the divider wins over the rows, the drag holds the pointer
 //! even over the rows, the cursor reads north-south, and the release ends
 //! the drag without touching the document history; a double-click puts
-//! the divider back in the middle.
+//! the divider back at its default height.
 
 use crate::widget_host::{CursorHint, WidgetHostNative};
 use op_editor_core::EditorState;
@@ -69,10 +69,10 @@ fn dragging_the_divider_resizes_the_pages_list() {
 }
 
 #[test]
-fn double_clicking_the_divider_restores_the_even_split() {
+fn double_clicking_the_divider_restores_the_default_split() {
     let mut host = host();
     let rect = host.layers_content_rect(VW, VH);
-    let even = host.layer_panel().regions(rect).pages_view_h;
+    let default = host.layer_panel().regions(rect).pages_view_h;
     let (x, y) = divider(&host);
     host.set_now_ms(1_000);
     assert!(host.apply_press(x, y, VW, VH));
@@ -80,7 +80,7 @@ fn double_clicking_the_divider_restores_the_even_split() {
     host.apply_release_with_viewport(VW, VH);
     assert_eq!(
         host.layer_panel().regions(rect).pages_view_h,
-        even - 3.0 * PAGE_ROW
+        default - 3.0 * PAGE_ROW
     );
 
     let (x, y) = divider(&host);
@@ -96,5 +96,5 @@ fn double_clicking_the_divider_restores_the_even_split() {
     assert!(ui.layer_split.drag.is_none());
     assert!(host.layer_drag.is_none(), "not a row reorder");
     assert!(!host.editor_state().history.can_undo());
-    assert_eq!(host.layer_panel().regions(rect).pages_view_h, even);
+    assert_eq!(host.layer_panel().regions(rect).pages_view_h, default);
 }

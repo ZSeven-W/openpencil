@@ -470,7 +470,7 @@ pub fn apply_shared_top_bar_hit(
 /// Peek a primary press on the LayerPanel before the click dispatch runs.
 /// The Pages / Layers divider wins over the rows and starts a split drag
 /// (returns `true`: the host repaints and consumes the press; a
-/// double-click there re-centres the divider instead). A press on
+/// double-click there restores the default split instead). A press on
 /// a layer row instead seeds `layer_drag` with a reorder candidate that a
 /// move past the drag threshold promotes to a drag-to-reorder.
 ///

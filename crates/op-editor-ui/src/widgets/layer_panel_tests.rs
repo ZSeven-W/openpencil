@@ -524,11 +524,9 @@ fn drop_indicator_matches_post_commit_layout_when_dragging_down() {
     let mut state = four_rects();
     let panel = LayerPanel::from_editor_with_drag_source(&state, &NodeId::new("n1"));
     assert_eq!(panel.items.len(), 3); // A excluded → [B, C, D]
-
-    // Room for every row in the Layers half of the default split.
     let rect = Rect {
         origin: Point2D::new(0.0, 0.0),
-        size: Point2D::new(LAYER_PANEL_WIDTH, panel.intrinsic_height() + 200.0),
+        size: Point2D::new(LAYER_PANEL_WIDTH, panel.intrinsic_height()),
     };
     let layers_top = panel.regions(rect).layers_rows_top;
     let row_top_of_d = layers_top + 2.0 * LAYER_ROW_HEIGHT;

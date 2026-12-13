@@ -17,8 +17,8 @@ fn over_divider(panel: &LayerPanel, rect: Rect, point: Point2D) -> bool {
 }
 
 /// A press on the divider starts a drag from the Pages height on screen;
-/// a double-click instead puts the divider back in the middle (the even
-/// split). Returns whether the press was taken.
+/// a double-click instead puts the divider back at its default height.
+/// Returns whether the press was taken.
 pub fn press(
     state: &mut EditorState,
     panel: &LayerPanel,
@@ -31,7 +31,7 @@ pub fn press(
     }
     let split = &mut state.editor_ui.layer_split;
     if split.press(now_ms) {
-        split.center();
+        split.reset();
         return true;
     }
     let start_height = panel.regions(rect).pages_view_h;
