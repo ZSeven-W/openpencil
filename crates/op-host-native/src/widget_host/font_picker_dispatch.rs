@@ -8,6 +8,18 @@ use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::PropertyPanel;
 use op_editor_ui::{Point2D, Rect};
 
+/// The picker's system group: installed families minus the bundled ones
+/// (which the picker lists in their own group), sorted and de-duplicated
+/// case-insensitively.
+fn system_families_without_bundled(mut families: Vec<String>, bundled: &[String]) -> Vec<String> {
+    let bundled: std::collections::HashSet<String> =
+        bundled.iter().map(|family| family.to_lowercase()).collect();
+    families.retain(|f| !bundled.contains(&f.to_lowercase()));
+    families.sort_by_key(|a| a.to_lowercase());
+    families.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
+    families
+}
+
 fn with_resolvable_document_system_families(
     state: &op_editor_core::EditorState,
     mut families: Vec<String>,
@@ -218,14 +230,10 @@ impl WidgetHostNative {
     pub(in crate::widget_host) fn ensure_system_fonts_loaded(&mut self) {
         if !self.editor_state.editor_ui.system_fonts_loaded {
             let bundled_families = jian_text::list_bundled_families().unwrap_or_default();
-            let bundled: std::collections::HashSet<String> = bundled_families
-                .iter()
-                .map(|family| family.to_lowercase())
-                .collect();
-            let mut families = crate::enumerate_system_font_families();
-            families.retain(|f| !bundled.contains(&f.to_lowercase()));
-            families.sort_by_key(|a| a.to_lowercase());
-            families.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
+            let families = system_families_without_bundled(
+                crate::enumerate_system_font_families(),
+                &bundled_families,
+            );
             self.editor_state.editor_ui.system_font_families = std::sync::Arc::new(families);
             self.editor_state.editor_ui.bundled_font_families =
                 std::sync::Arc::new(bundled_families);
@@ -509,11 +517,26 @@ mod tests {
         // macOS / Linux / Windows CI all have at least one installed
         // family that isn't in the bundled list.
         assert!(!ui.system_font_families.is_empty());
-        // Bundled names never appear in the system group.
-        assert!(!ui
-            .system_font_families
+        // Bundled names never appear in the system group. Checked against
+        // the host's own bundled snapshot, not a fixed name: the build
+        // decides what is bundled (this test binary registers nothing) and
+        // the machine decides what is installed.
+        assert!(!ui.system_font_families.iter().any(|f| ui
+            .bundled_font_families
             .iter()
-            .any(|f| f.eq_ignore_ascii_case("Inter")));
+            .any(|b| b.eq_ignore_ascii_case(f))));
+    }
+
+    #[test]
+    fn bundled_families_leave_the_system_group_whatever_their_case() {
+        let installed = ["inter", "Arial", "Inter", "DejaVu Sans", "arial"]
+            .map(String::from)
+            .to_vec();
+        let bundled = ["Inter".to_string()];
+        assert_eq!(
+            super::system_families_without_bundled(installed, &bundled),
+            ["Arial", "DejaVu Sans"]
+        );
     }
 
     #[test]
