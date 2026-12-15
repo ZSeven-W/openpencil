@@ -45,7 +45,7 @@ impl TopBar {
         // `decorations(false)` window ships none. The desktop
         // runner wires custom-dot clicks via `window_control_at`.
         if self.show_traffic_controls && !cfg!(target_os = "macos") {
-            paint_window_control_dots(cx, rect, self.traffic_hover);
+            paint_window_control_dots(cx, rect, self.traffic_hover, self.maximized);
         }
         // ── Left cluster ───────────────────────────────────────
         // sidebar toggle │ file-menu │ Figma │ Home — each group split

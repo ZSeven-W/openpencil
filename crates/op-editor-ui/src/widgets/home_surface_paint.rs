@@ -230,6 +230,7 @@ fn paint_top_bar(
             cx,
             Rect::xywh(0.0, 0.0, width, HOME_TOPBAR_H),
             surface.ui.topbar_traffic_hover,
+            surface.ui.window_maximized,
         );
     }
     // Official mark, 34×34 (the PNG carries internal padding, so its
