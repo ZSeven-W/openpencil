@@ -196,16 +196,13 @@ impl VariablesPanel {
                     .collect()
             })
             .unwrap_or_default();
-        let chips: Vec<AxisChip> = state
-            .ui
-            .variables
-            .active_theme
-            .iter()
-            .map(|(axis, value)| AxisChip {
-                axis: axis.clone(),
-                value: value.clone(),
-            })
-            .collect();
+        let chips = op_editor_core::variables_resolve::effective_theme(
+            &state.doc,
+            &state.ui.variables.active_theme,
+        )
+        .into_iter()
+        .map(|(axis, value)| AxisChip { axis, value })
+        .collect();
         // Theme axes + their value lists.
         let mut themes: Vec<(String, Vec<String>)> = state
             .doc

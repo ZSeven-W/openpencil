@@ -93,7 +93,10 @@ pub fn toggle_variant_menu(ui: &mut EditorUiState, value: String) {
 
 /// Toggle the active-value dropdown of the `idx`-th axis chip.
 pub fn toggle_variable_axis(state: &mut EditorState, idx: usize) {
-    let axis = state.ui.variables.active_theme.keys().nth(idx).cloned();
+    let axis =
+        crate::variables_resolve::effective_theme(&state.doc, &state.ui.variables.active_theme)
+            .into_keys()
+            .nth(idx);
     if let Some(name) = axis {
         let ui = &mut state.editor_ui;
         let opening = ui.axis_dropdown_open.as_ref() != Some(&name);

@@ -56,6 +56,56 @@ fn intrinsic_height_grows_with_rows_and_chips() {
 }
 
 #[test]
+fn freshly_loaded_document_shows_and_switches_the_default_axis_value() {
+    use crate::widgets::variables_panel_flow::apply_hit;
+    let document = jian_ops_schema::load_str(
+        r##"{
+            "version":"0.8.5",
+            "themes":{"Mode":["Light","Dark"]},
+            "variables":{"ink":{"type":"color","value":[
+                {"theme":{"Mode":"Light"},"value":"#111111"},
+                {"theme":{"Mode":"Dark"},"value":"#eeeeee"}
+            ]}},
+            "children":[]
+        }"##,
+    )
+    .unwrap()
+    .value;
+    let mut state = EditorState::from_document(document);
+    let rect = Rect::xywh(0.0, 0.0, VARIABLES_PANEL_WIDTH, 480.0);
+    let panel = VariablesPanel::for_editor(&state);
+    let chip = panel.chip_rect(rect);
+    let mut backend = TextCaptureBackend::default();
+    panel.paint(
+        &mut PaintCx {
+            backend: &mut backend,
+        },
+        rect,
+    );
+    assert!(backend
+        .texts
+        .iter()
+        .zip(&backend.origins)
+        .any(|(text, origin)| text == "Light" && chip.contains(*origin)));
+    assert!(state.ui.variables.active_theme.is_empty());
+    let point = Point2D::new(chip.origin.x + 10.0, chip.origin.y + 12.0);
+    apply_hit(&mut state, panel.hit_test(rect, point).unwrap(), 0);
+    assert_eq!(state.editor_ui.axis_dropdown_open.as_deref(), Some("Mode"));
+    assert!(state.ui.variables.active_theme.is_empty());
+    let open = VariablesPanel::for_editor(&state);
+    let dark = Point2D::new(
+        point.x,
+        chip.origin.y + chip.size.y + 4.0 + 1.5 * DROPDOWN_ROW_HEIGHT,
+    );
+    apply_hit(&mut state, open.hit_test(rect, dark).unwrap(), 1);
+    assert_eq!(state.ui.variables.active_theme["Mode"], "Dark");
+    assert_eq!(
+        state.resolve_variable("ink"),
+        Some(&VariableScalar::Str("#eeeeee".into()))
+    );
+}
+
+#[test]
 fn axis_picker_switches_values_above_search_and_preserves_other_axes() {
     use crate::widgets::variables_panel_flow::apply_hit;
     let mut state = state_with_three_vars();
