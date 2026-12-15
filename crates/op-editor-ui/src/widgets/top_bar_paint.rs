@@ -588,14 +588,9 @@ pub(crate) fn paint_account_button(
                 origin: Point2D::new(x + (ICON_BUTTON - AVATAR) / 2.0, center_y - AVATAR / 2.0),
                 size: Point2D::new(AVATAR, AVATAR),
             };
-            crate::widgets::account_avatar_paint::paint_account_avatar_initials(
+            crate::widgets::account_avatar_paint::paint_top_bar_avatar(
                 cx,
                 theme,
-                account,
-                avatar_rect,
-            );
-            crate::widgets::account_avatar_paint::paint_account_avatar_image(
-                cx,
                 account,
                 avatar_rect,
             );
