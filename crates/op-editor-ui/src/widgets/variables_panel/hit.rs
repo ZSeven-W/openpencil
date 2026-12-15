@@ -20,6 +20,17 @@ impl VariablesPanel {
         if (close_rect(rect)).contains(point) {
             return Some(VariablesPanelHit::Close);
         }
+        if let Some((chip, values, menu)) = self.axis_dropdown(rect) {
+            if menu.contains(point) {
+                let index = ((point.y - menu.origin.y) / DROPDOWN_ROW_HEIGHT) as usize;
+                return values
+                    .get(index)
+                    .map(|value| VariablesPanelHit::AxisDropdownItem {
+                        axis: chip.axis.clone(),
+                        value: value.clone(),
+                    });
+            }
+        }
         // Row `⋯` overflow menu — floating overlay above rows AND the
         // footer, so it hit-tests before both.
         if let Some((display_idx, menu)) = self.row_menu_rect(rect) {
@@ -97,48 +108,10 @@ impl VariablesPanel {
         if self.search_visible() && (self.search_row_rect(rect)).contains(point) {
             return Some(VariablesPanelHit::SearchBox);
         }
-        // Dropdown overlay — top-most. Paints when the host
-        // marked an axis open AND that axis is one of the
-        // active-theme chips.
-        if let Some(open_axis) = self.dropdown_open.as_deref() {
-            if let Some((chip_idx, _chip)) = self
-                .chips
-                .iter()
-                .enumerate()
-                .find(|(_, c)| c.axis == open_axis)
-            {
-                if let Some(values) = self.axis_values(open_axis) {
-                    let chip_rect = self.chip_rect(rect, chip_idx);
-                    let menu_y_start = chip_rect.origin.y + chip_rect.size.y + 4.0;
-                    let menu_rect = Rect {
-                        origin: Point2D::new(chip_rect.origin.x, menu_y_start),
-                        size: Point2D::new(
-                            DROPDOWN_WIDTH,
-                            DROPDOWN_ROW_HEIGHT * (values.len() as f32),
-                        ),
-                    };
-                    if (menu_rect).contains(point) {
-                        let row = ((point.y - menu_y_start) / DROPDOWN_ROW_HEIGHT).floor();
-                        if row >= 0.0 {
-                            let r = row as usize;
-                            if r < values.len() {
-                                return Some(VariablesPanelHit::AxisDropdownItem {
-                                    axis: open_axis.to_string(),
-                                    value: values[r].clone(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // Theme value chip in the column header.
-        if in_columns && !self.chips.is_empty() {
-            for (i, _chip) in self.chips.iter().enumerate() {
-                if (self.chip_rect(rect, i)).contains(point) {
-                    return Some(VariablesPanelHit::AxisChip(i));
-                }
-            }
+        if self.chip_rect(rect).contains(point) {
+            return self
+                .active_chip()
+                .map(|(index, _)| VariablesPanelHit::AxisChip(index));
         }
         // Variable rows — scroll-aware: the cursor maps into row
         // space through the clamped scroll offset, and only points

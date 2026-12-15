@@ -21,7 +21,6 @@ const ROW_HEIGHT: f32 = 44.0;
 const HEADER_HEIGHT: f32 = 44.0;
 const COLUMN_HEADER_HEIGHT: f32 = 36.0;
 const FOOTER_HEIGHT: f32 = 40.0;
-const CHIP_HEIGHT: f32 = 20.0;
 const PAD_X: f32 = 16.0;
 const SWATCH_SIZE: f32 = 18.0;
 const NAME_COLUMN_WIDTH: f32 = 220.0;
@@ -498,33 +497,41 @@ impl VariablesPanel {
             .map(|(_, values)| values.as_slice())
     }
 
-    /// Anchor rect of the chip at index `i` within `rect`. Mirrors
-    /// the paint walk in `paint` so hit-test + dropdown anchoring
-    /// stay aligned without re-measuring.
-    fn chip_rect(&self, rect: Rect, idx: usize) -> Rect {
-        let Some(chip) = self.chips.get(idx) else {
-            return Rect {
-                origin: Point2D::new(value_column_x(rect), rect.origin.y + HEADER_HEIGHT + 5.0),
-                size: Point2D::new(0.0, CHIP_HEIGHT),
-            };
-        };
-        let col_x = self.columns(rect).origin();
-        let labels = self.variant_column_labels_for_axis(&chip.axis);
-        let value_idx = labels
+    fn active_chip(&self) -> Option<(usize, &AxisChip)> {
+        let axis = self.active_axis_label();
+        if self.axis_values(axis)?.len() < 2 {
+            return None;
+        }
+        self.chips
             .iter()
-            .position(|label| *label == chip.value.as_str())
-            .unwrap_or(0);
-        let col_w = variant_column_width(rect, labels.len());
+            .enumerate()
+            .find(|(_, chip)| chip.axis == axis)
+    }
+
+    fn chip_rect(&self, rect: Rect) -> Rect {
+        let width = (name_column_width(rect) - PAD_X).min(120.0);
         Rect {
             origin: Point2D::new(
-                col_x + col_w * value_idx as f32,
+                value_column_x(rect) - width - PAD_X,
                 rect.origin.y + HEADER_HEIGHT + 5.0,
             ),
-            size: Point2D::new(
-                (label_width(&chip.value, 13.0) + 22.0).min(col_w - 8.0),
-                26.0,
-            ),
+            size: Point2D::new(width, 26.0),
         }
+    }
+
+    fn axis_dropdown(&self, rect: Rect) -> Option<(&AxisChip, &[String], Rect)> {
+        let axis = self.dropdown_open.as_deref()?;
+        let (_, chip) = self.active_chip()?;
+        if chip.axis != axis {
+            return None;
+        }
+        let values = self.axis_values(axis)?;
+        let anchor = self.chip_rect(rect);
+        let menu = Rect {
+            origin: Point2D::new(anchor.origin.x, anchor.origin.y + anchor.size.y + 4.0),
+            size: Point2D::new(DROPDOWN_WIDTH, DROPDOWN_ROW_HEIGHT * values.len() as f32),
+        };
+        Some((chip, values, menu))
     }
 
     fn add_theme_rect(&self, rect: Rect) -> Rect {

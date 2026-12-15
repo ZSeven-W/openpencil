@@ -260,6 +260,7 @@ fn paint_variant_header(
         header_bottom + 23.0,
     );
 
+    header::paint_axis_picker(panel, cx, rect);
     let columns = panel.columns(rect);
     cx.backend.save();
     cx.backend.clip_rect(columns.viewport);
