@@ -138,6 +138,7 @@ pub struct TopBar {
     /// Cursor is over the window-control cluster — the 3 dots paint
     /// their close / minimise / maximise glyphs.
     pub traffic_hover: bool,
+    pub maximized: bool,
     /// Whether this host shows window controls in the top bar. Desktop
     /// hosts keep the reservation / custom dots; the web host has no
     /// window controls and starts app chrome at the left padding.
@@ -199,6 +200,7 @@ impl TopBar {
             label_agent_singular: "agent",
             label_agent_plural: "agents",
             traffic_hover: false,
+            maximized: false,
             show_traffic_controls: true,
             fullscreen: false,
             theme_mode: op_editor_core::ThemeMode::Dark,
@@ -257,6 +259,7 @@ impl TopBar {
             label_agent_singular: translate(ui, "topbar.agentSingular"),
             label_agent_plural: translate(ui, "topbar.agentPlural"),
             traffic_hover: ui.topbar_traffic_hover,
+            maximized: ui.window_maximized,
             show_traffic_controls: true,
             fullscreen: ui.window_fullscreen,
             theme_mode: ui.effective_theme_mode(),

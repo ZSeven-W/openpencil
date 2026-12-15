@@ -384,6 +384,7 @@ pub struct EditorUiState {
     /// Window is in fullscreen. macOS hides the native traffic
     /// lights then, so the TopBar drops its left-edge reservation.
     pub window_fullscreen: bool,
+    pub window_maximized: bool,
     /// Raised when the TopBar fullscreen button is clicked. The host
     /// runner (which owns the window) consumes it next frame to toggle
     /// the actual window fullscreen, then clears it.

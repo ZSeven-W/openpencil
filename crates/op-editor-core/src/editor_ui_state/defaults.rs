@@ -125,6 +125,7 @@ impl Default for EditorUiState {
             topbar_hover_since_ms: None,
             statusbar_hover: None,
             window_fullscreen: false,
+            window_maximized: false,
             pending_fullscreen_toggle: false,
             pending_close_chat_tab: None,
             embed: EmbedHost::None,
