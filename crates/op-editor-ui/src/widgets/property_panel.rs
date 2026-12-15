@@ -139,6 +139,7 @@ pub struct PropertyPanel {
     /// Whether the Interactions section's Navigate/Back/Remove popover
     /// is open.
     pub interaction_menu_open: bool,
+    pub show_prototype_connections: bool,
     /// Row index hovered in the open Interactions popover (`None` =
     /// none).
     pub interaction_menu_hover: Option<usize>,

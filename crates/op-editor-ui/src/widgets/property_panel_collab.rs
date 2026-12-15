@@ -107,6 +107,7 @@ pub fn collab_gate_action(action: &PropertyPanelAction) -> op_editor_core::Colla
         | A::TogglePaddingModePopover
         | A::ToggleStrokeModePopover
         | A::ToggleInteractionMenu(_)
+        | A::TogglePrototypeConnections
         | A::ToggleMotionRow(_)
         | A::LeaveMotionKeyframe
         | A::CloseInteractionMenu

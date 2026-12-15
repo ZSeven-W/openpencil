@@ -110,6 +110,18 @@ pub fn paint_editor_canvas_with_pan_layer(
     canvas.pan_layer = pan_layer;
     let mut cx = PaintCx { backend };
     canvas.paint(&mut cx, canvas_rect);
+    if state.editor_ui.show_prototype_connections
+        && !state.editor_ui.preview.mode
+        && !state.editor_ui.workspace.visible
+        && !state.editor_ui.works_reader_visible()
+    {
+        super::canvas_prototype_connections::paint(
+            &mut cx,
+            state.active_children(),
+            &canvas,
+            canvas_rect,
+        );
+    }
 }
 
 fn has_animated_shader(node: &SceneNode) -> bool {

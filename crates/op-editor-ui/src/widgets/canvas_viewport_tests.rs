@@ -23,6 +23,9 @@ mod frame_labels;
 #[path = "canvas_viewport_tests/selection_overlay.rs"]
 mod selection_overlay;
 
+#[path = "canvas_viewport_tests/prototype_connections.rs"]
+mod prototype_connections;
+
 #[path = "canvas_viewport_tests/scene_paint.rs"]
 mod scene_paint;
 

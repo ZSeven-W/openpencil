@@ -415,6 +415,7 @@ pub enum PropertyPanelAction {
     /// parameter row, or "+ Add interaction") — toggles that popover
     /// (`editor_ui.interaction_menu_{open,target}`).
     ToggleInteractionMenu(op_editor_core::interaction_edit_apply::InteractionMenuTarget),
+    TogglePrototypeConnections,
     /// An inert informational menu row ("No screens on this page") —
     /// just closes the popover.
     CloseInteractionMenu,

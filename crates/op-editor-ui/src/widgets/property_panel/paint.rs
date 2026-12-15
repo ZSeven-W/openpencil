@@ -338,6 +338,7 @@ impl Widget for PropertyPanel {
             y = sections::paint_interactions_section(
                 cx,
                 &self.theme,
+                self.show_prototype_connections,
                 &self.snapshot.interactions,
                 &self.interaction_ctx,
                 &edit_ctx,

@@ -101,12 +101,14 @@ fn actions(summary: &InteractionSummary) -> Vec<(PropertyPanelAction, Rect)> {
 }
 
 #[test]
-fn empty_state_has_only_the_add_row() {
+fn empty_state_has_a_visibility_toggle_and_the_add_row() {
     let summary = InteractionSummary::default();
     let rects = actions(&summary);
-    assert_eq!(rects.len(), 1);
+    assert_eq!(rects.len(), 2);
+    assert_eq!(rects[0].0, PropertyPanelAction::TogglePrototypeConnections);
+    assert!(rects[0].1.origin.y + rects[0].1.size.y <= rects[1].1.origin.y);
     assert_eq!(
-        rects[0].0,
+        rects[1].0,
         PropertyPanelAction::ToggleInteractionMenu(InteractionMenuTarget::AddTrigger)
     );
     assert_eq!(
@@ -128,6 +130,7 @@ fn rows_cover_trigger_action_param_and_add() {
     assert_eq!(
         kinds,
         vec![
+            PropertyPanelAction::TogglePrototypeConnections,
             PropertyPanelAction::ToggleInteractionMenu(T::Trigger("onTap".into())),
             PropertyPanelAction::EditInteraction(InteractionEdit::AddAction(tap)),
             PropertyPanelAction::ToggleInteractionMenu(T::Action {

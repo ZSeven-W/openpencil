@@ -152,6 +152,7 @@ impl Default for EditorUiState {
             interaction_menu_open: false,
             interaction_menu_target: None,
             interaction_menu_hover: None,
+            show_prototype_connections: false,
             property_color_variable_picker_open: None,
             image_fill_popover_open: false,
             image_crop_editing: None,
