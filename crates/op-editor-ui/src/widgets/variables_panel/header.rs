@@ -4,6 +4,46 @@ use crate::widgets::text_metrics;
 use crate::widgets::{draw_icon, Icon, PaintCx};
 use crate::{Point2D, Rect};
 
+pub(super) fn paint_axis_picker(panel: &super::VariablesPanel, cx: &mut PaintCx<'_>, rect: Rect) {
+    let Some((index, chip)) = panel.active_chip() else {
+        return;
+    };
+    let bounds = panel.chip_rect(rect);
+    let theme = panel.theme;
+    let button = super::VariablesPanelButton::AxisChip(index);
+    let fill = if panel.hover == Some(button)
+        || panel.pressed == Some(button)
+        || panel.dropdown_open.is_some()
+    {
+        theme.button_hover
+    } else {
+        theme.muted
+    };
+    paint_surface_pill(cx, &theme, bounds, 6.0, fill);
+    let label = crate::util::ellipsize_to_width(&chip.value, bounds.size.x - 34.0, |text| {
+        text_metrics::measure_chrome(cx.backend, text, 13.0)
+    });
+    super::paint::paint_text(
+        cx,
+        &label,
+        13.0,
+        theme.foreground,
+        bounds.origin.x + 8.0,
+        bounds.origin.y + 18.0,
+    );
+    draw_icon(
+        cx.backend,
+        Icon::ChevronDown,
+        Point2D::new(
+            bounds.origin.x + bounds.size.x - 19.0,
+            bounds.origin.y + 7.0,
+        ),
+        12.0,
+        theme.foreground,
+        1.5,
+    );
+}
+
 pub(super) fn control_center_y(rect: Rect) -> f32 {
     rect.origin.y + super::HEADER_HEIGHT / 2.0
 }
