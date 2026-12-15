@@ -48,7 +48,17 @@ pub(crate) fn apply_entry_hit(
             SettingsPressOutcome::handled()
         }
         AgentSettingsHit::TestGenConfig(index) => {
+            let editing_field = match state.editor_ui.agent_settings.focus {
+                Some(SettingsFocus::ImageGenProfile {
+                    index: focused,
+                    field,
+                }) if focused == index => Some(field),
+                _ => None,
+            };
             commit(state);
+            if let Some(field) = editing_field {
+                focus_image_gen_profile(state, index, field, now_ms);
+            }
             if let Some(profile) = state
                 .editor_ui
                 .agent_settings
