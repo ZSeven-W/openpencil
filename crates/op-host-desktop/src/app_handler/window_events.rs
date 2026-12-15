@@ -74,6 +74,10 @@ impl DesktopApp {
     }
 
     pub(super) fn on_moved(&mut self, pos: PhysicalPosition<i32>) {
+        #[cfg(target_os = "windows")]
+        {
+            self.title_bar_press = None;
+        }
         // Remember the windowed position for window-state
         // persistence; skip while maximized so the restored
         // position is the user's chosen spot.

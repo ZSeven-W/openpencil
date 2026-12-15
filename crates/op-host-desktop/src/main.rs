@@ -118,6 +118,8 @@ mod voiceover_host;
 mod voiceover_preview;
 mod window_resize;
 mod window_state;
+#[cfg(target_os = "windows")]
+mod windows_title_bar;
 mod workspace_phase;
 
 use op_host_native::{DesktopRenderer, DesktopSurfaceError, RendererSelection, WidgetHostNative};
@@ -198,6 +200,8 @@ struct DesktopApp {
     /// Last cursor position (logical, top-left origin).
     cursor_x: f32,
     cursor_y: f32,
+    #[cfg(target_os = "windows")]
+    title_bar_press: Option<windows_title_bar::Press>,
     /// Cached scale factor (refreshed on Resumed + ScaleFactorChanged).
     dpi: f32,
     /// Last IME capability + caret area published to the native window.
