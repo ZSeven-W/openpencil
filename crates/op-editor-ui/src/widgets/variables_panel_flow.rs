@@ -41,6 +41,7 @@ pub enum VariablesPanelDispatch {
     Handled,
     /// Host arms a resize drag on the given panel edge.
     StartResize(VariablesResizeEdge),
+    StartColumnDrag,
     /// Host toggles the row overflow menu.
     ToggleRowMenu(usize),
     /// Host enters inline row-name rename mode.
@@ -48,7 +49,10 @@ pub enum VariablesPanelDispatch {
     /// Host deletes the variable row.
     DeleteRow(usize),
     /// Host opens the color picker anchored at the clicked swatch.
-    PressColorSwatch { row: usize, variant: usize },
+    PressColorSwatch {
+        row: usize,
+        variant: usize,
+    },
     /// Host creates a new variable (gated by collab + history).
     AddVariable {
         base: &'static str,
@@ -58,7 +62,10 @@ pub enum VariablesPanelDispatch {
     /// Host handles a click on a variable name cell.
     PressNameCell(usize),
     /// Host handles a click on a variable value cell.
-    PressValueCell { row: usize, variant: usize },
+    PressValueCell {
+        row: usize,
+        variant: usize,
+    },
     /// Host handles a click on a variable row body.
     PressRow(usize),
 }
@@ -72,6 +79,10 @@ pub fn apply_hit(
 ) -> VariablesPanelDispatch {
     match hit {
         VariablesPanelHit::Resize(edge) => VariablesPanelDispatch::StartResize(edge),
+        VariablesPanelHit::ColumnScrollbar => {
+            vars_flow::close_variable_menus(&mut state.editor_ui);
+            VariablesPanelDispatch::StartColumnDrag
+        }
         VariablesPanelHit::SearchBox => {
             state.editor_ui.variables_search_focus = true;
             state.ui.property_caret_anchor_ms = now_ms;
@@ -92,6 +103,7 @@ pub fn apply_hit(
         }
         VariablesPanelHit::ThemeTab(axis) => {
             vars_flow::select_variable_axis(state, axis);
+            state.editor_ui.variables_scroll_x = 0.0;
             VariablesPanelDispatch::Handled
         }
         VariablesPanelHit::ToggleThemeMenu(axis) => {
@@ -104,10 +116,12 @@ pub fn apply_hit(
         }
         VariablesPanelHit::ThemeMenuDelete(axis) => {
             vars_flow::delete_theme_axis(state, axis);
+            state.editor_ui.variables_scroll_x = 0.0;
             VariablesPanelDispatch::Handled
         }
         VariablesPanelHit::AddTheme => {
             vars_flow::add_variable_theme(state);
+            state.editor_ui.variables_scroll_x = 0.0;
             VariablesPanelDispatch::Handled
         }
         VariablesPanelHit::TogglePresetMenu => {

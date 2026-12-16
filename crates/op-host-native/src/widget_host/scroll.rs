@@ -204,17 +204,6 @@ impl WidgetHostNative {
         true
     }
 
-    fn try_scroll_variables_panel(
-        &mut self,
-        x: f32,
-        y: f32,
-        delta_y: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        self.try_scroll_variables_panel_shared(x, y, delta_y, viewport_width, viewport_height)
-    }
-
     fn try_scroll_design_md_panel(
         &mut self,
         x: f32,
@@ -364,9 +353,12 @@ impl WidgetHostNative {
         // BEFORE `over_topmost_panel`, which also lists the variables panel
         // and would otherwise swallow the event WITHOUT scrolling (its rows
         // never advanced because the topmost-panel guard returned first).
-        // `try_scroll_variables_panel` swallows the wheel when over the
-        // panel, so the "don't zoom the canvas beneath" guarantee holds.
-        if self.try_scroll_variables_panel(x, y, delta_y, viewport_width, viewport_height) {
+        if self.scroll_variables_wheel(
+            Point2D::new(x, y),
+            delta_y,
+            self.shift_held,
+            (viewport_width, viewport_height),
+        ) {
             return true;
         }
         if self.try_scroll_locale_picker(x, y, delta_y, viewport_width) {

@@ -3,7 +3,7 @@
   "metrics": {
     "host_twin_lines": 82,
     "cross_crate_block_lines": 4061,
-    "cross_crate_identical_functions": 257
+    "cross_crate_identical_functions": 256
   },
   "pairs": {
     "jian-a11y <-> op-editor-core": 21,
@@ -124,7 +124,6 @@
     "129a7bc2b2a9a7d6": 2,
     "12a6b8431c5b3f32": 2,
     "1357b28214df6cb0": 2,
-    "146ac3db70539183": 2,
     "1547e5b669a453e6": 2,
     "1548cdda7e2b6b5f": 2,
     "15dae1fca2c06215": 3,

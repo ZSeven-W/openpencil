@@ -210,6 +210,8 @@ impl Default for EditorUiState {
             variables_search: String::new(),
             variables_search_focus: false,
             variables_scroll: Default::default(),
+            variables_scroll_x: 0.0,
+            variables_column_drag: None,
             variables_row_menu: None,
             variables_panel_size: None,
             effect_param_focus: None,

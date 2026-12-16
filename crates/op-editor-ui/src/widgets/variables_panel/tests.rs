@@ -7,6 +7,7 @@
 //! | `tests/theme_variant.rs`  | axis tabs / menus / rename inputs     |
 //! | `tests/rows_and_hits.rs`  | row resolution, metrics, hit-testing  |
 
+mod columns;
 mod rows_and_hits;
 mod support;
 mod theme_variant;

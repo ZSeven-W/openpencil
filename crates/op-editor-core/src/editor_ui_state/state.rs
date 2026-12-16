@@ -652,6 +652,8 @@ pub struct EditorUiState {
     pub variables_search_focus: bool,
     /// Vertical scroll offset (px) of the variables row list.
     pub variables_scroll: jian_core::scroll::ScrollState,
+    pub variables_scroll_x: f32,
+    pub variables_column_drag: Option<f32>,
     /// Variable row whose `⋯` overflow menu (Rename / Delete) is open.
     /// Indexes the UNFILTERED `doc.variables` order.
     pub variables_row_menu: Option<usize>,

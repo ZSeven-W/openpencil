@@ -647,6 +647,8 @@ impl EditorUiState {
         self.variables_search.clear();
         self.variables_search_focus = false;
         self.variables_scroll.offset = 0.0;
+        self.variables_scroll_x = 0.0;
+        self.variables_column_drag = None;
         self.variables_row_menu = None;
         self.design_md_panel.scroll.offset = 0.0;
         self.design_md_panel.generating = false;

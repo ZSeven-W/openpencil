@@ -9,6 +9,8 @@ use super::{
 };
 use crate::{Point2D, Rect};
 
+pub(super) const MIN_COLUMN_WIDTH: f32 = 156.0;
+
 pub(super) fn close_rect(rect: Rect) -> Rect {
     Rect {
         origin: Point2D::new(rect.origin.x + rect.size.x - 42.0, rect.origin.y + 9.0),
@@ -54,7 +56,16 @@ pub(super) fn menu_rows_height(sibling_count: usize) -> f32 {
 }
 
 pub(super) fn value_column_x(rect: Rect) -> f32 {
-    rect.origin.x + PAD_X + NAME_COLUMN_WIDTH
+    rect.origin.x + PAD_X + name_column_width(rect)
+}
+
+pub(super) fn name_column_width(rect: Rect) -> f32 {
+    (rect.size.x - PAD_X * 2.0 - ACTION_COLUMN_WIDTH - MIN_COLUMN_WIDTH)
+        .clamp(80.0, NAME_COLUMN_WIDTH)
+}
+
+pub(super) fn columns_width(rect: Rect) -> f32 {
+    (rect.size.x - PAD_X * 2.0 - name_column_width(rect) - ACTION_COLUMN_WIDTH).max(0.0)
 }
 
 /// Swatch hit zone inside a Color value cell — the painted 18 px
@@ -77,8 +88,7 @@ pub(super) fn color_hex_rect(cell: Rect) -> Rect {
 
 pub(super) fn variant_column_width(rect: Rect, count: usize) -> f32 {
     let count = count.max(1) as f32;
-    let available = rect.size.x - PAD_X * 2.0 - NAME_COLUMN_WIDTH - ACTION_COLUMN_WIDTH;
-    (available / count).max(156.0)
+    (columns_width(rect) / count).max(MIN_COLUMN_WIDTH)
 }
 
 pub(super) fn label_width(text: &str, size: f32) -> f32 {

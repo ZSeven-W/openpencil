@@ -68,7 +68,14 @@ impl WidgetHost {
         if self.release_overlay_drags() {
             return true;
         }
-        if self.variables_resize.take().is_some() {
+        if self
+            .editor_state
+            .editor_ui
+            .variables_column_drag
+            .take()
+            .is_some()
+            || self.variables_resize.take().is_some()
+        {
             return true;
         }
         if self.release_motion_timeline() {
@@ -154,7 +161,14 @@ impl WidgetHost {
         if self.release_overlay_drags() {
             return true;
         }
-        if self.variables_resize.take().is_some() {
+        if self
+            .editor_state
+            .editor_ui
+            .variables_column_drag
+            .take()
+            .is_some()
+            || self.variables_resize.take().is_some()
+        {
             return true;
         }
         if self.release_motion_timeline() {

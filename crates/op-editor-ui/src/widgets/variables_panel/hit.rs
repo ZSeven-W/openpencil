@@ -78,9 +78,16 @@ impl VariablesPanel {
         if (add_variant_rect(rect)).contains(point) {
             return Some(VariablesPanelHit::AddVariant);
         }
-        for (idx, value) in self.variant_column_labels().iter().enumerate() {
-            if (self.variant_header_rect(rect, idx)).contains(point) {
-                return Some(VariablesPanelHit::ToggleVariantMenu((*value).to_string()));
+        let columns = self.columns(rect);
+        if columns.max > 0.0 && columns.track().contains(point) {
+            return Some(VariablesPanelHit::ColumnScrollbar);
+        }
+        let in_columns = columns.viewport.contains(point);
+        if in_columns {
+            for (idx, value) in self.variant_column_labels().iter().enumerate() {
+                if columns.visible(idx) && self.variant_header_rect(rect, idx).contains(point) {
+                    return Some(VariablesPanelHit::ToggleVariantMenu((*value).to_string()));
+                }
             }
         }
         if (add_variable_rect(rect)).contains(point) {
@@ -126,7 +133,7 @@ impl VariablesPanel {
             }
         }
         // Theme value chip in the column header.
-        if !self.chips.is_empty() {
+        if in_columns && !self.chips.is_empty() {
             for (i, _chip) in self.chips.iter().enumerate() {
                 if (self.chip_rect(rect, i)).contains(point) {
                     return Some(VariablesPanelHit::AxisChip(i));
@@ -152,7 +159,10 @@ impl VariablesPanel {
                 if (self.name_cell_rect_at(rect, i)).contains(point) {
                     return Some(VariablesPanelHit::NameCell(source));
                 }
-                let variant_count = self.variant_column_labels().len().max(1);
+                if !in_columns {
+                    return Some(VariablesPanelHit::Row(source));
+                }
+                let variant_count = self.variant_column_count();
                 for variant in 0..variant_count {
                     let cell = self.value_cell_rect_at(rect, i, variant, variant_count);
                     if (cell).contains(point) {

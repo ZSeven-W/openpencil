@@ -206,7 +206,12 @@ impl WidgetHost {
             return true;
         }
         // Floating VariablesPanel owns the wheel over its rect.
-        if self.try_scroll_variables_panel(x, y, delta_y, viewport_width, viewport_height) {
+        if self.scroll_variables_wheel(
+            Point2D::new(x, y),
+            delta_y,
+            self.shift_held,
+            (viewport_width, viewport_height),
+        ) {
             return true;
         }
         if self.try_scroll_locale_picker(x, y, delta_y, viewport_width) {
@@ -275,7 +280,13 @@ impl WidgetHost {
         if self.try_scroll_agent_settings(x, y, dy, viewport_width, viewport_height) {
             return true;
         }
-        if self.try_scroll_variables_panel(x, y, dy, viewport_width, viewport_height) {
+        if self.try_scroll_variables_panel_shared(
+            x,
+            y,
+            Point2D::new(dx, dy),
+            viewport_width,
+            viewport_height,
+        ) {
             return true;
         }
         if self.try_scroll_locale_picker(x, y, dy, viewport_width) {

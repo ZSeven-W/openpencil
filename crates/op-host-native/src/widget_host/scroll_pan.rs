@@ -2,6 +2,7 @@
 //! 800-line cap; pure code motion, the ladder order is unchanged.
 
 use crate::widget_host::WidgetHostNative;
+use op_editor_ui::widgets::host_scroll_slides_bridge::ScrollHostExt;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::motion_timeline_flow;
 use op_editor_ui::widgets::GitPanel;
@@ -35,7 +36,13 @@ impl WidgetHostNative {
         // Floating VariablesPanel owns trackpad pans over its rect.
         // See `apply_wheel` for why this must precede the topmost
         // overlay guard.
-        if self.try_scroll_variables_panel(x, y, dy, viewport_width, viewport_height) {
+        if self.try_scroll_variables_panel_shared(
+            x,
+            y,
+            Point2D::new(dx, dy),
+            viewport_width,
+            viewport_height,
+        ) {
             return true;
         }
         if self.try_scroll_locale_picker(x, y, dy, viewport_width) {

@@ -43,7 +43,7 @@ impl VariablesPanel {
                 .and_then(|values| values.iter().position(|v| *v == value))
                 .map(B::DropdownItem),
             VariablesPanelHit::SearchBox => Some(B::SearchBox),
-            VariablesPanelHit::Resize(_) => None,
+            VariablesPanelHit::Resize(_) | VariablesPanelHit::ColumnScrollbar => None,
         }
     }
 }
