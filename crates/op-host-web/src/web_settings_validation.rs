@@ -534,7 +534,7 @@ fn validate_credential_semantics(
     for profile in image_profiles {
         if !matches!(
             profile.provider.as_str(),
-            "openai" | "gemini" | "replicate" | "atlas" | "custom" | "workbench"
+            "openai" | "gemini" | "replicate" | "atlas" | "yir" | "custom" | "workbench"
         ) {
             return Err(SettingsValidationError::UnknownImageProvider);
         }

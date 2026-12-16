@@ -347,6 +347,10 @@ docker run -p 3100:3100 openpencil-web-rust
 - React + Tailwind CSS, HTML + CSS, CSS Variables
 - Vue, Svelte, Flutter, SwiftUI, Jetpack Compose, React Native
 
+**Yir image generation**
+
+In Settings → Images, add a Yir profile with your [gateway API key](https://yir.ai/docs) and a text-to-image model ID such as `alibaba/z-image-turbo`. Leave the base URL empty. Generating an image submits one paid job capped at the quoted amount. If the wait times out, check your Yir job history before generating again.
+
 ## CLI — `op`
 
 Install via Homebrew or the install script, then control the design tool from your terminal:

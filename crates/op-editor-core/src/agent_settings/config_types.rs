@@ -336,16 +336,18 @@ pub enum ImageGenProvider {
     Gemini,
     Replicate,
     Atlas,
+    Yir,
     Custom,
     Workbench,
 }
 
 impl ImageGenProvider {
-    pub const ALL: [ImageGenProvider; 6] = [
+    pub const ALL: [ImageGenProvider; 7] = [
         ImageGenProvider::OpenAi,
         ImageGenProvider::Gemini,
         ImageGenProvider::Replicate,
         ImageGenProvider::Atlas,
+        ImageGenProvider::Yir,
         ImageGenProvider::Custom,
         ImageGenProvider::Workbench,
     ];
@@ -356,6 +358,7 @@ impl ImageGenProvider {
             ImageGenProvider::Gemini => "Google Gemini",
             ImageGenProvider::Replicate => "Replicate",
             ImageGenProvider::Atlas => "Atlas Cloud",
+            ImageGenProvider::Yir => "Yir",
             ImageGenProvider::Custom => "Custom",
             ImageGenProvider::Workbench => "Workbench (self-hosted)",
         }
@@ -367,6 +370,7 @@ impl ImageGenProvider {
             ImageGenProvider::Gemini => "gemini-2.0-flash-preview-image-generation",
             ImageGenProvider::Replicate => "black-forest-labs/flux-1.1-pro",
             ImageGenProvider::Atlas => "google/nano-banana-2-lite/text-to-image",
+            ImageGenProvider::Yir => "alibaba/z-image-turbo",
             ImageGenProvider::Custom => "model-name",
             ImageGenProvider::Workbench => "Qwen-Image-2.1",
         }

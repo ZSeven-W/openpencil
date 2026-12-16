@@ -246,6 +246,7 @@ fn profile_json(profile: &ImageGenProfile) -> serde_json::Value {
         ImageGenProvider::Gemini => "gemini",
         ImageGenProvider::Replicate => "replicate",
         ImageGenProvider::Atlas => "atlas",
+        ImageGenProvider::Yir => "yir",
         ImageGenProvider::Custom => "custom",
         ImageGenProvider::Workbench => "workbench",
     };

@@ -13,7 +13,7 @@ use std::time::Duration;
 use op_editor_core::agent_settings::{ImageGenProfile, ImageGenProvider};
 use op_host_services::web_image_generate::{
     generate_atlas, generate_gemini, generate_openai, generate_replicate, generate_workbench,
-    ImageGenerateError, WorkbenchPolling,
+    generate_yir, ImageGenerateError, WorkbenchPolling,
 };
 
 use crate::image_search_session::fetch_image_data_url;
@@ -77,6 +77,7 @@ async fn run_generate(
         ImageGenProvider::Replicate => {
             generate_replicate(&client, prompt, profile, width, height).await?
         }
+        ImageGenProvider::Yir => generate_yir(prompt, profile, width, height).await?,
         ImageGenProvider::Atlas => generate_atlas(&client, prompt, profile, width, height).await?,
         ImageGenProvider::Workbench => {
             generate_workbench(
