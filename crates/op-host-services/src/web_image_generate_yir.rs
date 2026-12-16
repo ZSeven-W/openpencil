@@ -15,7 +15,12 @@ fn error(message: &str) -> Error {
 
 fn image_request(prompt: &str, model: &str, width: Option<f64>, height: Option<f64>) -> Value {
     let mut parameters = json!({});
-    if let Some(ratio) = gemini_aspect_ratio(width, height) {
+    let ratio = match (model, width, height) {
+        ("alibaba/z-image-turbo", Some(w), Some(h)) if (w / h - 1.5).abs() < 0.08 => Some("3:2"),
+        ("alibaba/z-image-turbo", Some(w), Some(h)) if (h / w - 1.5).abs() < 0.08 => Some("2:3"),
+        _ => gemini_aspect_ratio(width, height),
+    };
+    if let Some(ratio) = ratio {
         parameters["aspect_ratio"] = json!(ratio);
     }
     json!({"model": model, "input": {"type":"text","prompt":prompt}, "parameters": parameters})
@@ -173,6 +178,18 @@ mod tests {
         assert_eq!(quoted_amount(&quote).unwrap(), "0.005");
         quote["supply"]["available"] = json!(false);
         assert!(quoted_amount(&quote).is_err());
+    }
+
+    #[test]
+    fn preserve_photo_aspect_ratios_for_z_image() {
+        for (w, h, ratio) in [
+            (1500., 1000., "3:2"),
+            (1000., 1500., "2:3"),
+            (1200., 900., "4:3"),
+        ] {
+            let body = image_request("cup", "alibaba/z-image-turbo", Some(w), Some(h));
+            assert_eq!(body["parameters"]["aspect_ratio"], ratio);
+        }
     }
 
     #[test]
