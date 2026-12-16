@@ -315,6 +315,52 @@ fn search_box_stays_visible_while_filter_narrows_below_threshold() {
 // --- #18: scrolling ----------------------------------------------------
 
 #[test]
+fn drag_and_shift_wheel_reach_the_last_variant_and_release_stops_the_drag() {
+    let mut host = two_variant_color_host();
+    let state = host.editor_state_mut();
+    let values = state
+        .doc
+        .themes
+        .as_mut()
+        .unwrap()
+        .get_mut("Theme-1")
+        .unwrap();
+    values.extend((3..=8).map(|index| format!("Mode {index}")));
+    let rect = host.variables_panel_rect(VIEWPORT_W, VIEWPORT_H).unwrap();
+    let start = rect.origin.x + 246.0;
+    let track = rect.origin.y + rect.size.y - 48.0;
+    let right = rect.origin.x + rect.size.x;
+    assert!(host.apply_press(start, track, VIEWPORT_W, VIEWPORT_H));
+    assert!(host.apply_cursor_move(right + 100.0, track));
+    let end = host.editor_state().editor_ui.variables_scroll_x;
+    assert!(end > 0.0);
+    assert!(host.apply_release());
+    host.apply_cursor_move(start, track);
+    assert_eq!(host.editor_state().editor_ui.variables_scroll_x, end);
+    host.set_modifier_shift(true);
+    assert!(host.apply_wheel(start, track, 10000.0, VIEWPORT_W, VIEWPORT_H));
+    assert_eq!(host.editor_state().editor_ui.variables_scroll_x, 0.0);
+    host.set_modifier_shift(false);
+    assert!(host.apply_pan_gesture(start, track, -10000.0, 0.0, VIEWPORT_W, VIEWPORT_H));
+    assert_eq!(host.editor_state().editor_ui.variables_scroll_x, end);
+    let last = right - 190.0;
+    assert!(host.apply_press(last, rect.origin.y + 62.0, VIEWPORT_W, VIEWPORT_H));
+    host.apply_release();
+    assert_eq!(
+        host.editor_state()
+            .editor_ui
+            .variables_variant_menu_value
+            .as_deref(),
+        Some("Mode 8")
+    );
+    assert!(host.apply_press(last, rect.origin.y + 129.0, VIEWPORT_W, VIEWPORT_H));
+    host.apply_release();
+    let values = &host.editor_state().doc.themes.as_ref().unwrap()["Theme-1"];
+    assert_eq!(values.len(), 7);
+    assert_eq!(values.last().unwrap(), "Mode 7");
+}
+
+#[test]
 fn wheel_over_panel_scrolls_rows_and_clamps() {
     let mut host = WidgetHostNative::new();
     let state = host.editor_state_mut();

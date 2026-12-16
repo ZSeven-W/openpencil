@@ -40,6 +40,27 @@ fn two_variant_color_host() -> WidgetHost {
     host
 }
 
+#[test]
+fn adding_a_variant_reveals_the_new_column_and_pan_returns_to_the_first() {
+    let mut host = two_variant_color_host();
+    let rect = host.variables_panel_rect(W, H).unwrap();
+    let add_x = rect.origin.x + rect.size.x - 30.0;
+    let header_y = rect.origin.y + 62.0;
+    for _ in 0..6 {
+        assert!(host.dispatch_variables_panel_press(add_x, header_y, W, H));
+    }
+    assert!(host.editor_state.editor_ui.variables_scroll_x > 0.0);
+    let panel = VariablesPanel::for_editor(&host.editor_state);
+    let values = &host.editor_state.doc.themes.as_ref().unwrap()["Theme-1"];
+    assert_eq!(values.len(), 8);
+    assert_eq!(
+        panel.hit_test(rect, Point2D::new(add_x - 160.0, header_y)),
+        Some(VariablesPanelHit::ToggleVariantMenu(values[7].clone()))
+    );
+    assert!(host.apply_pan_gesture(add_x, header_y, 10000.0, 0.0, W, H));
+    assert_eq!(host.editor_state.editor_ui.variables_scroll_x, 0.0);
+}
+
 fn seed(host: &mut WidgetHost, json: &str) {
     let doc = jian_ops_schema::load_str(json)
         .expect("fixture JSON parses")

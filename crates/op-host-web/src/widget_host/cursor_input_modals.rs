@@ -2,7 +2,7 @@
 //! cursor owners — delegates shared modal hover logic to `OverlayPickerHostExt`.
 
 use op_editor_ui::widgets::host_dispatch_bridge::PenHostExt;
-use op_editor_ui::widgets::host_scroll_slides_bridge::OverlayPickerHostExt;
+use op_editor_ui::widgets::host_scroll_slides_bridge::{OverlayPickerHostExt, ScrollHostExt};
 use op_editor_ui::Point2D;
 
 use super::WidgetHost;
@@ -14,6 +14,9 @@ impl WidgetHost {
         y: f32,
     ) -> Option<bool> {
         let (vw, vh) = (self.last_viewport_w, self.last_viewport_h);
+        if self.drag_variable_columns(x, vw, vh) {
+            return Some(true);
+        }
         if self.apply_path_anchor_drag_move(x, y) {
             return Some(true);
         }

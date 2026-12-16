@@ -6,6 +6,7 @@ use jian_ops_schema::variable::{VariableKind, VariableScalar, VariableValue};
 use op_editor_core::editor_ui_state::VariableRowFocus;
 use op_editor_core::{ButtonPressTarget, EditorState, Locale, VariablesPanelButton};
 
+mod columns;
 mod empty_state;
 mod geometry;
 mod header;
@@ -67,6 +68,7 @@ pub enum VariablesPanelHit {
     AddTheme,
     TogglePresetMenu,
     AddVariant,
+    ColumnScrollbar,
     ToggleVariantMenu(String),
     VariantMenuRename(String),
     VariantMenuDelete(String),
@@ -144,6 +146,7 @@ pub struct VariablesPanel {
     search_focus: bool,
     search_input: jian_core::text_input::TextInputState,
     scroll: f32,
+    scroll_x: f32,
     /// Open `⋯` row menu, keyed by UNFILTERED row index.
     row_menu_open: Option<usize>,
     hover: Option<VariablesPanelButton>,
@@ -254,6 +257,7 @@ impl VariablesPanel {
             search_focus: state.editor_ui.variables_search_focus,
             search_input,
             scroll: state.editor_ui.variables_scroll.offset,
+            scroll_x: state.editor_ui.variables_scroll_x,
             row_menu_open: state.editor_ui.variables_row_menu,
             hover: state.editor_ui.variables_panel_hover,
             pressed: match state.editor_ui.pressed_button {
@@ -316,7 +320,8 @@ impl VariablesPanel {
     }
 
     pub fn variant_column_count(&self) -> usize {
-        self.variant_column_labels().len()
+        self.axis_values(self.active_axis_label())
+            .map_or(1, |values| values.len().max(1))
     }
 
     fn variant_scalar_for<'a>(
@@ -403,7 +408,7 @@ impl VariablesPanel {
     /// The clip viewport the rows scroll within.
     pub(in crate::widgets) fn rows_viewport(&self, rect: Rect) -> Rect {
         let top = self.rows_start_y(rect);
-        let bottom = rect.origin.y + rect.size.y - FOOTER_HEIGHT;
+        let bottom = rect.origin.y + rect.size.y - FOOTER_HEIGHT - self.scrollbar_height(rect);
         Rect {
             origin: Point2D::new(rect.origin.x, top),
             size: Point2D::new(rect.size.x, (bottom - top).max(0.0)),
@@ -503,7 +508,7 @@ impl VariablesPanel {
                 size: Point2D::new(0.0, CHIP_HEIGHT),
             };
         };
-        let col_x = value_column_x(rect);
+        let col_x = self.columns(rect).origin();
         let labels = self.variant_column_labels_for_axis(&chip.axis);
         let value_idx = labels
             .iter()
@@ -598,11 +603,11 @@ impl VariablesPanel {
     }
 
     fn variant_header_rect(&self, rect: Rect, idx: usize) -> Rect {
-        let variants = self.variant_column_labels();
-        let col_w = variant_column_width(rect, variants.len());
+        let columns = self.columns(rect);
+        let col_w = columns.width;
         Rect {
             origin: Point2D::new(
-                value_column_x(rect) + col_w * idx as f32 - 6.0,
+                columns.origin() + col_w * idx as f32 - 6.0,
                 rect.origin.y + HEADER_HEIGHT + 4.0,
             ),
             size: Point2D::new(col_w.min(176.0), 30.0),
@@ -631,10 +636,13 @@ impl VariablesPanel {
         let anchor = self.variant_header_rect(rect, idx);
         Rect {
             origin: Point2D::new(
-                anchor.origin.x + 6.0,
+                (anchor.origin.x + 6.0).clamp(
+                    rect.origin.x + PAD_X,
+                    rect.origin.x + rect.size.x - PAD_X - DROPDOWN_WIDTH,
+                ),
                 rect.origin.y + HEADER_HEIGHT + COLUMN_HEADER_HEIGHT + 4.0,
             ),
-            size: Point2D::new(176.0, menu_rows_height(variants.len())),
+            size: Point2D::new(DROPDOWN_WIDTH, menu_rows_height(variants.len())),
         }
     }
 
@@ -680,7 +688,7 @@ impl VariablesPanel {
         let y = self.row_y(rect, display_idx);
         Rect {
             origin: Point2D::new(rect.origin.x + PAD_X + 28.0, y + 7.0),
-            size: Point2D::new(NAME_COLUMN_WIDTH - 36.0, 30.0),
+            size: Point2D::new(name_column_width(rect) - 36.0, 30.0),
         }
     }
 
@@ -695,7 +703,7 @@ impl VariablesPanel {
         let width = variant_column_width(rect, variant_count);
         Rect {
             origin: Point2D::new(
-                value_column_x(rect) + width * variant as f32,
+                self.columns(rect).origin() + width * variant as f32,
                 self.row_y(rect, display_idx),
             ),
             size: Point2D::new(width, ROW_HEIGHT),

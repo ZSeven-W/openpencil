@@ -103,6 +103,7 @@ impl WidgetHost {
         self.component_browser_drag = None;
         self.icon_picker_drag = None;
         self.variables_resize = None;
+        self.editor_state.editor_ui.variables_column_drag = None;
         self.handle_drag = None;
         self.node_drag = None;
         self.option_drag_source_ids.clear();

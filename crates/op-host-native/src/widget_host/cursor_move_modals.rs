@@ -5,7 +5,7 @@
 //! scrim. Order inside the helper is the paint Z-order and is load-bearing.
 
 use super::WidgetHostNative;
-use op_editor_ui::widgets::host_scroll_slides_bridge::OverlayPickerHostExt;
+use op_editor_ui::widgets::host_scroll_slides_bridge::{OverlayPickerHostExt, ScrollHostExt};
 use op_editor_ui::Point2D;
 
 impl WidgetHostNative {
@@ -16,6 +16,9 @@ impl WidgetHostNative {
         y: f32,
     ) -> Option<bool> {
         let (vw, vh) = (self.last_viewport_w, self.last_viewport_h);
+        if self.drag_variable_columns(x, vw, vh) {
+            return Some(true);
+        }
         if self.variables_resize.is_some() && self.apply_variables_panel_resize(x, y, vw, vh) {
             return Some(true);
         }
