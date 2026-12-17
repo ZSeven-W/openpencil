@@ -11,6 +11,28 @@
 
 use crate::tool::Tool;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HintGroup {
+    Tools,
+    Selection,
+    Status,
+    Chat,
+    Variables,
+    Design,
+    Layers,
+    Properties,
+    Git,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ControlHint {
+    pub group: HintGroup,
+    pub key: &'static str,
+    pub shortcut: Option<&'static str>,
+    pub anchor: [f32; 4],
+    pub since_ms: u64,
+}
+
 /// One-shot action a toolbar button can dispatch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolbarAction {

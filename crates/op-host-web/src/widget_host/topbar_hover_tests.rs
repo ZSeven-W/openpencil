@@ -78,6 +78,23 @@ fn web_topbar_preview_button_press_is_routed_and_leaves_no_half_state() {
 /// that the tooltip would appear only if the user moved the mouse again
 /// after waiting.
 #[test]
+fn vertical_toolbar_tooltip_arms_the_web_pump_until_due() {
+    let mut host = WidgetHost::new();
+    host.last_viewport_w = 1440.0;
+    host.last_viewport_h = 900.0;
+    let bar = op_editor_ui::widgets::host_canvas_geometry::toolbar_rect_for(&host.editor_state);
+    host.set_now_ms(1000);
+    host.apply_cursor_move(bar.origin.x + bar.size.x / 2.0, bar.origin.y + 16.0);
+    assert!(host.top_bar_tooltip_pending());
+    host.set_now_ms(1000 + op_editor_ui::widgets::top_bar_tooltip::TOOLTIP_DWELL_MS);
+    assert!(!host.top_bar_tooltip_pending());
+    assert_eq!(
+        host.editor_state.editor_ui.control_hint.unwrap().key,
+        "toolbar.select"
+    );
+}
+
+#[test]
 fn web_topbar_hover_reports_a_pending_tooltip_until_it_is_due() {
     const DWELL: u64 = op_editor_ui::widgets::top_bar_tooltip::TOOLTIP_DWELL_MS;
     let mut host = WidgetHost::new();

@@ -29,6 +29,7 @@ impl WidgetHost {
     /// Right-click handler — opens the LayerPanel context menu on
     /// a layer or page row.
     pub fn apply_right_press(&mut self, x: f32, y: f32, viewport_w: f32, viewport_h: f32) -> bool {
+        self.editor_state.editor_ui.control_hint = None;
         self.commit_variable_row_focus_if_any();
         self.close_image_popovers_for_higher_overlay();
         if self.over_topmost_panel(x, y, viewport_w, viewport_h) {
@@ -134,6 +135,8 @@ impl WidgetHost {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
+        self.editor_state.editor_ui.control_hint = None;
+        self.editor_state.editor_ui.hint_pointer_down = true;
         // Cache the viewport dims so `apply_cursor_move(x, y)` (no
         // viewport params in signature) can rebuild the canvas region
         // for the floating align toolbar's hover sync. Mirrors the

@@ -673,6 +673,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ Thêm thuộc tính",
         "settings.system.agentSwarm" => "Bầy con trỏ",
         "settings.system.agentSwarmDesc" => "Con trỏ tác tử và khung giữ chỗ trong lúc tạo thiết kế.",
+        "tooltip.align.centerH" => "Căn giữa theo chiều ngang",
+        "tooltip.align.centerV" => "Căn giữa theo chiều dọc",
+        "tooltip.align.top" => "Căn trên",
+        "tooltip.align.bottom" => "Căn dưới",
+        "tooltip.align.distributeH" => "Phân bố theo chiều ngang",
+        "tooltip.align.distributeV" => "Phân bố theo chiều dọc",
         _ => return None,
     })
 }

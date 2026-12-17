@@ -665,6 +665,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ प्रॉपर्टी जोड़ें",
         "settings.system.agentSwarm" => "कर्सर झुंड",
         "settings.system.agentSwarmDesc" => "डिज़ाइन बनते समय एजेंट कर्सर और स्केलेटन प्लेसहोल्डर दिखाता है।",
+        "tooltip.align.centerH" => "क्षैतिज केंद्र में संरेखित करें",
+        "tooltip.align.centerV" => "लंबवत केंद्र में संरेखित करें",
+        "tooltip.align.top" => "ऊपर संरेखित करें",
+        "tooltip.align.bottom" => "नीचे संरेखित करें",
+        "tooltip.align.distributeH" => "क्षैतिज रूप से वितरित करें",
+        "tooltip.align.distributeV" => "लंबवत वितरित करें",
         _ => return None,
     })
 }

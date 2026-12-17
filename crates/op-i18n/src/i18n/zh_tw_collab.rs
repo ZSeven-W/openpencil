@@ -661,6 +661,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ 新增屬性",
         "settings.system.agentSwarm" => "游標蜂群",
         "settings.system.agentSwarmDesc" => "生成設計時顯示一群智能體游標與骨架佔位。",
+        "tooltip.align.centerH" => "水平置中對齊",
+        "tooltip.align.centerV" => "垂直置中對齊",
+        "tooltip.align.top" => "頂端對齊",
+        "tooltip.align.bottom" => "底端對齊",
+        "tooltip.align.distributeH" => "水平分佈",
+        "tooltip.align.distributeV" => "垂直分佈",
         _ => return None,
     })
 }

@@ -677,6 +677,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ プロパティを追加",
         "settings.system.agentSwarm" => "カーソルスウォーム",
         "settings.system.agentSwarmDesc" => "デザイン生成中にエージェントカーソルとスケルトンを表示します。",
+        "tooltip.align.centerH" => "水平方向中央揃え",
+        "tooltip.align.centerV" => "垂直方向中央揃え",
+        "tooltip.align.top" => "上揃え",
+        "tooltip.align.bottom" => "下揃え",
+        "tooltip.align.distributeH" => "水平方向に均等配置",
+        "tooltip.align.distributeV" => "垂直方向に均等配置",
         _ => return None,
     })
 }

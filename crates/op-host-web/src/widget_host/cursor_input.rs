@@ -19,6 +19,18 @@ impl WidgetHost {
     /// Cursor-move handler — drives canvas pan-drag, marquee /
     /// layer / chat / overlay drags, and the chrome hover washes.
     pub fn apply_cursor_move(&mut self, x: f32, y: f32) -> bool {
+        let changed = self.route_cursor_move(x, y);
+        op_editor_ui::widgets::control_tooltip::update(
+            &mut self.editor_state,
+            Point2D::new(x, y),
+            Point2D::new(self.last_viewport_w, self.last_viewport_h),
+            None,
+            self.layer_panel_owner,
+            self.now_ms,
+        ) || changed
+    }
+
+    fn route_cursor_move(&mut self, x: f32, y: f32) -> bool {
         self.last_cursor_x = x;
         self.last_cursor_y = y;
         // Session-switch owner rotation before the cursor_probe resolve stores

@@ -196,18 +196,25 @@ impl AlignToolbar {
     /// boolean operation. None when the point lands outside the
     /// toolbar or in a gutter.
     pub fn hit_test_action(&self, point: Point2D) -> Option<AlignToolbarHit> {
+        self.button_at(point).map(|(hit, _)| hit)
+    }
+
+    pub(super) fn button_at(&self, point: Point2D) -> Option<(AlignToolbarHit, Rect)> {
         if !(self.rect).contains(point) {
             return None;
         }
         for (i, (action, _)) in ITEMS.iter().enumerate() {
             if (self.button_rect(i)).contains(point) {
-                return Some(AlignToolbarHit::Align(*action));
+                return Some((AlignToolbarHit::Align(*action), self.button_rect(i)));
             }
         }
         if self.boolean_ops {
             for (i, op) in BOOLEAN_ITEMS.iter().enumerate() {
                 if (self.button_rect(ITEMS.len() + i)).contains(point) {
-                    return Some(AlignToolbarHit::Boolean(*op));
+                    return Some((
+                        AlignToolbarHit::Boolean(*op),
+                        self.button_rect(ITEMS.len() + i),
+                    ));
                 }
             }
         }

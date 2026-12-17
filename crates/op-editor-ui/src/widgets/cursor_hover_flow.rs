@@ -167,6 +167,9 @@ pub fn property_base_hover(
             changed = true;
         }
         let new_action_hover = panel.action_hover_index(property_rect, point);
+        state.editor_ui.property_hint_key = new_action_hover.and_then(|_| {
+            super::control_tooltip::property_label(panel.hit_test_action(property_rect, point)?)
+        });
         if new_action_hover != state.editor_ui.property_action_hover {
             state.editor_ui.property_action_hover = new_action_hover;
             changed = true;
@@ -177,6 +180,7 @@ pub fn property_base_hover(
         changed |= ui.fill_type_picker.hover.take().is_some();
         changed |= ui.compositing_picker.hover.take().is_some();
         changed |= ui.property_action_hover.take().is_some();
+        ui.property_hint_key = None;
     }
     changed
 }

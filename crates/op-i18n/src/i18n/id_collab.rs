@@ -661,6 +661,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ Tambah properti",
         "settings.system.agentSwarm" => "Kawanan kursor",
         "settings.system.agentSwarmDesc" => "Kursor agen dan placeholder kerangka saat desain dibuat.",
+        "tooltip.align.centerH" => "Tengahkan secara horizontal",
+        "tooltip.align.centerV" => "Tengahkan secara vertikal",
+        "tooltip.align.top" => "Ratakan atas",
+        "tooltip.align.bottom" => "Ratakan bawah",
+        "tooltip.align.distributeH" => "Distribusikan secara horizontal",
+        "tooltip.align.distributeV" => "Distribusikan secara vertikal",
         _ => return None,
     })
 }

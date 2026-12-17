@@ -96,6 +96,7 @@ impl WidgetHostNative {
     /// Right-click handler — opens the LayerPanel context menu on
     /// a layer row OR page row.
     pub fn apply_right_press(&mut self, x: f32, y: f32, viewport_w: f32, viewport_h: f32) -> bool {
+        self.editor_state.editor_ui.control_hint = None;
         let cancelled = self.cancel_native_touch_gestures();
         if self.editor_state.editor_ui.agent_settings_open {
             return true;
@@ -205,6 +206,8 @@ impl WidgetHostNative {
         viewport_height: f32,
         allow_touch_panel_defer: bool,
     ) -> bool {
+        self.editor_state.editor_ui.control_hint = None;
+        self.editor_state.editor_ui.hint_pointer_down = true;
         self.last_viewport_w = viewport_width;
         self.last_viewport_h = viewport_height;
         if let Some(consumed) = self.try_press_kit_primary(x, y, viewport_width, viewport_height) {

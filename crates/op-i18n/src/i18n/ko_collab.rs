@@ -677,6 +677,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ 속성 추가",
         "settings.system.agentSwarm" => "커서 스웜",
         "settings.system.agentSwarmDesc" => "디자인 생성 중 에이전트 커서와 스켈레톤 자리표시자를 표시합니다.",
+        "tooltip.align.centerH" => "가로 가운데 정렬",
+        "tooltip.align.centerV" => "세로 가운데 정렬",
+        "tooltip.align.top" => "위쪽 정렬",
+        "tooltip.align.bottom" => "아래쪽 정렬",
+        "tooltip.align.distributeH" => "가로 간격 동일하게",
+        "tooltip.align.distributeV" => "세로 간격 동일하게",
         _ => return None,
     })
 }

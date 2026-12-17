@@ -701,6 +701,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ Add property",
         "settings.system.agentSwarm" => "Cursor swarm",
         "settings.system.agentSwarmDesc" => "Agent cursors and skeleton placeholders while a design generates.",
+        "tooltip.align.centerH" => "Align horizontal centers",
+        "tooltip.align.centerV" => "Align vertical centers",
+        "tooltip.align.top" => "Align top",
+        "tooltip.align.bottom" => "Align bottom",
+        "tooltip.align.distributeH" => "Distribute horizontally",
+        "tooltip.align.distributeV" => "Distribute vertically",
         _ => return None,
     })
 }

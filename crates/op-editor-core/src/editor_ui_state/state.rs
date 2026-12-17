@@ -163,6 +163,7 @@ pub struct EditorUiState {
     /// `theme.button_hover` wash. Stable per frame (same VisibleSections
     /// + fill-picker state feed paint + the host hover update).
     pub property_action_hover: Option<usize>,
+    pub property_hint_key: Option<&'static str>,
     /// PropertyPanel Design / Code tab currently under the cursor. Drives a
     /// visible pill on inactive tabs.
     pub property_tab_hover: Option<PropertyTab>,
@@ -294,6 +295,8 @@ pub struct EditorUiState {
     /// Toolbar button currently hovered — drives the per-button
     /// `theme.button_hover` wash on the vertical tool column.
     pub toolbar_hover: Option<crate::toolbar_state::ToolbarHover>,
+    pub control_hint: Option<crate::toolbar_state::ControlHint>,
+    pub hint_pointer_down: bool,
     /// Last-selected shape tool — drives the toolbar shape slot's
     /// icon. Always one of Rect / Ellipse / Polygon / Line / Pen.
     pub shape_tool: Tool,
