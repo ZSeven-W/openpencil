@@ -256,7 +256,7 @@ async function smokeRuntime(platform) {
   child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-32_768); });
   let smokeFailure;
   try {
-    const line = await firstLine(child, 10_000);
+    const line = await firstLine(child, handshakeTimeoutMs(platform));
     const handshake = parseManagedHandshake(line, platform.id);
     if (handshake.version !== openPencil.version) {
       throw new Error(`${platform.id}: daemon reports an unexpected OpenPencil version`);
@@ -371,6 +371,12 @@ async function verifyBinaryFormat(path, platform) {
     const expected = platform.cpu === 'arm64' ? 0xaa64 : 0x8664;
     if (machine !== expected) throw new Error(`${platform.id}: PE machine ${machine.toString(16)} is incorrect`);
   }
+}
+
+// darwin-x64 packages are smoked on Apple Silicon runners, where Rosetta
+// translates the whole daemon on its first launch (about 12 s in 0.9.4).
+function handshakeTimeoutMs(platform) {
+  return platform.os === 'darwin' && platform.cpu === 'x64' ? 120_000 : 10_000;
 }
 
 async function firstLine(child, timeoutMs) {
