@@ -661,6 +661,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ Ajouter une propriété",
         "settings.system.agentSwarm" => "Essaim de curseurs",
         "settings.system.agentSwarmDesc" => "Curseurs d'agents et squelettes de chargement pendant la génération.",
+        "tooltip.align.centerH" => "Centrer horizontalement",
+        "tooltip.align.centerV" => "Centrer verticalement",
+        "tooltip.align.top" => "Aligner en haut",
+        "tooltip.align.bottom" => "Aligner en bas",
+        "tooltip.align.distributeH" => "Répartir horizontalement",
+        "tooltip.align.distributeV" => "Répartir verticalement",
         _ => return None,
     })
 }

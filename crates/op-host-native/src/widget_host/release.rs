@@ -38,6 +38,7 @@ impl WidgetHostNative {
     }
 
     fn apply_release_with_viewport_inner(&mut self, viewport_w: f32, viewport_h: f32) -> bool {
+        self.editor_state.editor_ui.hint_pointer_down = false;
         if let Some(consumed) = self.try_release_kit_primary() {
             return consumed;
         }
@@ -224,6 +225,7 @@ impl WidgetHostNative {
     }
 
     pub fn apply_release(&mut self) -> bool {
+        self.editor_state.editor_ui.hint_pointer_down = false;
         if let Some(consumed) = self.release_agent_settings_touch_gesture() {
             let pressed_released = self.release_pressed_feedback();
             return consumed || pressed_released;

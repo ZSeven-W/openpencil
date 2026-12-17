@@ -661,6 +661,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ Özellik ekle",
         "settings.system.agentSwarm" => "İmleç sürüsü",
         "settings.system.agentSwarmDesc" => "Tasarım oluşturulurken ajan imleçleri ve iskelet yer tutucuları.",
+        "tooltip.align.centerH" => "Yatay ortala",
+        "tooltip.align.centerV" => "Dikey ortala",
+        "tooltip.align.top" => "Üste hizala",
+        "tooltip.align.bottom" => "Alta hizala",
+        "tooltip.align.distributeH" => "Yatay dağıt",
+        "tooltip.align.distributeV" => "Dikey dağıt",
         _ => return None,
     })
 }

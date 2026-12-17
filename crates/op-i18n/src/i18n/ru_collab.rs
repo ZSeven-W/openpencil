@@ -691,6 +691,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ Добавить свойство",
         "settings.system.agentSwarm" => "Рой курсоров",
         "settings.system.agentSwarmDesc" => "Курсоры агентов и каркасные заглушки во время генерации дизайна.",
+        "tooltip.align.centerH" => "По центру по горизонтали",
+        "tooltip.align.centerV" => "По центру по вертикали",
+        "tooltip.align.top" => "По верхнему краю",
+        "tooltip.align.bottom" => "По нижнему краю",
+        "tooltip.align.distributeH" => "Распределить по горизонтали",
+        "tooltip.align.distributeV" => "Распределить по вертикали",
         _ => return None,
     })
 }

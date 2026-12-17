@@ -547,6 +547,14 @@ impl WidgetHost {
     /// it. The mount's rAF pump (`tooltip_pump`) drives that repaint,
     /// standing in for the deadline scheduler the browser host lacks.
     pub fn top_bar_tooltip_pending(&self) -> bool {
+        if op_editor_ui::widgets::control_tooltip::next_deadline_ms(
+            &self.editor_state.editor_ui,
+            self.now_ms,
+        )
+        .is_some()
+        {
+            return true;
+        }
         op_editor_ui::widgets::top_bar_tooltip::next_deadline_ms(
             &self.editor_state.editor_ui,
             self.now_ms,

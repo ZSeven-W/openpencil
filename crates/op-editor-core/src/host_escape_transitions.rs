@@ -373,6 +373,8 @@ impl EditorUiState {
         self.property_action_hover = None;
         self.property_tab_hover = None;
         self.toolbar_hover = None;
+        self.control_hint = None;
+        self.hint_pointer_down = false;
         self.align_toolbar_hover = None;
         self.topbar_traffic_hover = false;
         self.topbar_button_hover = None;

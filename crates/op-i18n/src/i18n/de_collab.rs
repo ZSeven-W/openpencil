@@ -661,6 +661,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ Eigenschaft hinzufügen",
         "settings.system.agentSwarm" => "Zeiger-Schwarm",
         "settings.system.agentSwarmDesc" => "Agenten-Zeiger und Skelett-Platzhalter während der Designgenerierung.",
+        "tooltip.align.centerH" => "Horizontal zentrieren",
+        "tooltip.align.centerV" => "Vertikal zentrieren",
+        "tooltip.align.top" => "Oben ausrichten",
+        "tooltip.align.bottom" => "Unten ausrichten",
+        "tooltip.align.distributeH" => "Horizontal verteilen",
+        "tooltip.align.distributeV" => "Vertikal verteilen",
         _ => return None,
     })
 }

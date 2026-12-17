@@ -663,6 +663,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.keyframe.addProperty" => "+ เพิ่มคุณสมบัติ",
         "settings.system.agentSwarm" => "ฝูงเคอร์เซอร์",
         "settings.system.agentSwarmDesc" => "แสดงเคอร์เซอร์เอเจนต์และโครงร่างระหว่างสร้างดีไซน์",
+        "tooltip.align.centerH" => "จัดกึ่งกลางแนวนอน",
+        "tooltip.align.centerV" => "จัดกึ่งกลางแนวตั้ง",
+        "tooltip.align.top" => "จัดชิดด้านบน",
+        "tooltip.align.bottom" => "จัดชิดด้านล่าง",
+        "tooltip.align.distributeH" => "กระจายตามแนวนอน",
+        "tooltip.align.distributeV" => "กระจายตามแนวตั้ง",
         _ => return None,
     })
 }
