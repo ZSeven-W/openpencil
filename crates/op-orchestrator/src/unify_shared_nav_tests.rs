@@ -581,3 +581,18 @@ fn injected_nav_still_gets_wired_by_wire_screen_navigation() {
         );
     }
 }
+
+#[test]
+fn style_fingerprint_treats_an_empty_children_list_as_a_leaf() {
+    // `children_mut` inserts `children: []` on leaves it walks through; a
+    // retargeted clone must still match a twin that was only read.
+    let leaf: PenNode = serde_json::from_value(serde_json::json!({
+        "type": "rectangle", "id": "a", "width": 20.0, "height": 2.0,
+    }))
+    .expect("valid node");
+    let walked: PenNode = serde_json::from_value(serde_json::json!({
+        "type": "rectangle", "id": "b", "width": 20.0, "height": 2.0, "children": [],
+    }))
+    .expect("valid node");
+    assert_eq!(style_fingerprint(&leaf), style_fingerprint(&walked));
+}

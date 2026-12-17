@@ -500,6 +500,17 @@ fn blank_content_fields(value: &mut serde_json::Value) {
             serde_json::Value::String(String::new()),
         );
     }
+    // `children: []` and no `children` are the same leaf. Mutable walks
+    // (`PenNodeExt::children_mut`) insert the empty vector as a side effect,
+    // so a clone that was retargeted would otherwise never match a twin that
+    // was only read, and the pass would re-inject the nav on every run.
+    if map
+        .get("children")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(Vec::is_empty)
+    {
+        map.remove("children");
+    }
     if let Some(serde_json::Value::Array(children)) = map.get_mut("children") {
         for child in children.iter_mut() {
             blank_content_fields(child);
