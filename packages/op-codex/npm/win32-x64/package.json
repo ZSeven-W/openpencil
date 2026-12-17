@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/codex-openpencil-win32-x64",
-  "version": "0.3.13",
+  "version": "0.3.14",
   "description": "Atomic OpenPencil editor runtime for codex-openpencil on Windows x64.",
   "license": "MIT",
   "repository": {
