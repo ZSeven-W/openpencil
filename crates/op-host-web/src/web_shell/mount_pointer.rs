@@ -80,7 +80,7 @@ fn dispatch_touch_actions(
                 if inner.host.apply_cursor_move(x, y) {
                     repaint = true;
                 }
-                let cursor = inner.host.motion_timeline_cursor_css(x, y);
+                let cursor = inner.host.resize_cursor_css(x, y);
                 let style = inner.canvas.style();
                 if style.get_property_value("cursor").ok().as_deref() != Some(cursor) {
                     let _ = style.set_property("cursor", cursor);
