@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/qwenwork-openpencil",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OpenPencil design connector, interactive Rust canvas, and local MCP plugin package for QwenWork (千问办公).",
   "license": "MIT",
   "keywords": [
@@ -64,11 +64,11 @@
     "verify:install": "node scripts/verify-selective-install.mjs"
   },
   "optionalDependencies": {
-    "@zseven-w/qwenwork-openpencil-darwin-arm64": "0.1.0",
-    "@zseven-w/qwenwork-openpencil-darwin-x64": "0.1.0",
-    "@zseven-w/qwenwork-openpencil-linux-arm64": "0.1.0",
-    "@zseven-w/qwenwork-openpencil-linux-x64": "0.1.0",
-    "@zseven-w/qwenwork-openpencil-win32-arm64": "0.1.0",
-    "@zseven-w/qwenwork-openpencil-win32-x64": "0.1.0"
+    "@zseven-w/qwenwork-openpencil-darwin-arm64": "0.1.1",
+    "@zseven-w/qwenwork-openpencil-darwin-x64": "0.1.1",
+    "@zseven-w/qwenwork-openpencil-linux-arm64": "0.1.1",
+    "@zseven-w/qwenwork-openpencil-linux-x64": "0.1.1",
+    "@zseven-w/qwenwork-openpencil-win32-arm64": "0.1.1",
+    "@zseven-w/qwenwork-openpencil-win32-x64": "0.1.1"
   }
 }
