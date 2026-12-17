@@ -486,6 +486,8 @@ mod top_bar_paint;
 #[cfg(test)]
 mod top_bar_tests;
 mod top_bar_title;
+#[cfg(test)]
+mod top_bar_title_tests;
 pub mod top_bar_tooltip;
 #[cfg(test)]
 mod top_bar_tooltip_tests;
