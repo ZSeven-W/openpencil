@@ -21,6 +21,28 @@ impl<'a> Widget for AIChatPlaceholder<'a> {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        if self.composer_collapsed {
+            let toggle = Some(op_editor_core::ChatHeaderButton::ToggleCollapse);
+            let active = self.header_hover == toggle || self.header_pressed == toggle;
+            paint_panel_surface(cx, &self.theme, rect);
+            let center = Point2D::new(
+                rect.origin.x + rect.size.x / 2.0,
+                rect.origin.y + rect.size.y / 2.0,
+            );
+            draw_icon(
+                cx.backend,
+                Icon::MessageSquare,
+                Point2D::new(center.x - 6.5, center.y - 6.5),
+                13.0,
+                if active {
+                    self.theme.foreground
+                } else {
+                    self.theme.muted_foreground
+                },
+                1.6,
+            );
+            return;
+        }
         // Minimized: the compact input bar replaces the whole panel.
         // Composer-only outranks it: that card IS the chat's resting
         // state on desktop now, so a stale `minimized` flag from an
@@ -440,6 +462,11 @@ impl<'a> Widget for AIChatPlaceholder<'a> {
     }
 
     fn access_node(&self) -> accesskit::Node {
+        if self.composer_collapsed {
+            let mut node = accesskit::Node::new(accesskit::Role::Button);
+            node.set_label(op_i18n::translate(self.locale, "a11y.aiChat"));
+            return node;
+        }
         let mut node = accesskit::Node::new(accesskit::Role::Group);
         node.set_label(op_i18n::translate(self.locale, "a11y.aiChat"));
         node

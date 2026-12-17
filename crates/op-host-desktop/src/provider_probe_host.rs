@@ -195,6 +195,7 @@ impl DesktopApp {
             pencil_cursor: ui.pencil_cursor_style,
             agent_swarm: ui.agent_swarm_enabled,
             layer_pages_height: ui.layer_split.pages_height,
+            composer_collapsed: ui.composer_collapsed,
         };
         if self.last_saved_ui_prefs == Some(snapshot) {
             return;

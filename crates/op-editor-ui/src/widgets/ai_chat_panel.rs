@@ -32,8 +32,7 @@ pub(crate) const RESIZE_GUTTER: f32 = 4.0;
 pub(crate) const RESIZE_CORNER: f32 = 12.0;
 pub(crate) const INPUT_AREA_HEIGHT: f32 = 56.0;
 pub(crate) const INPUT_TOOLBAR_HEIGHT: f32 = 40.0;
-/// Slim header the composer-only card grows once its input has focus:
-/// session name plus the two actions that take you to the Agent tab.
+/// Slim header the composer-only card grows once its input has focus.
 pub(crate) const COMPOSER_HEADER_HEIGHT: f32 = 30.0;
 /// Panel height fed to the composer's own height maths in composer-only
 /// mode. The composer measures itself against the panel it sits in so a
@@ -124,6 +123,7 @@ pub struct AIChatPlaceholder<'a> {
     /// conversation has exactly ONE home (the Agent tab); this is the
     /// launcher that takes you there, not a second place to read it.
     pub composer_only: bool,
+    pub composer_collapsed: bool,
     /// Which bottom-toolbar chat control the cursor is over.
     pub footer_hover: Option<op_editor_core::ChatFooterButton>,
     /// Whether an image-generation profile is usable at all (the 🖼
@@ -255,6 +255,7 @@ impl<'a> AIChatPlaceholder<'a> {
             column_pinned: ui.chat_pinned(),
             touch_sheet: ui.touch_chrome(),
             composer_only: ui.chat_composer_only(),
+            composer_collapsed: ui.chat_composer_only() && ui.composer_collapsed,
             header_hover: ui.chat_header_hover,
             footer_hover: ui.chat_footer_hover,
             image_gen_available: ui.agent_settings.image_gen_available(),
@@ -409,7 +410,11 @@ impl<'a> AIChatPlaceholder<'a> {
     /// An open model picker suppresses it for the same reason the footer's
     /// hover does — that dropdown is painted over this row.
     pub fn style_chip_hover_at(&self, rect: Rect, point: Point2D) -> bool {
-        if self.state.is_minimized() || self.model_picker.open || self.style_receipt.is_none() {
+        if self.composer_collapsed
+            || self.state.is_minimized()
+            || self.model_picker.open
+            || self.style_receipt.is_none()
+        {
             return false;
         }
         self.chip_row(self.input_rows_rect(rect))

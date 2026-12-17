@@ -263,7 +263,18 @@ pub fn pinned_chat(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Opt
     }
     if ui.chat_composer_only() {
         let (cx0, cy0, cw, ch) = canvas_region(state, viewport_w, viewport_h);
-        let _ = cy0;
+        if ui.composer_collapsed {
+            let size = 36.0;
+            if cw < size + AICHAT_INSET_LEFT || ch < size + AICHAT_INSET_BOTTOM {
+                return Some(PinnedChat::Closed);
+            }
+            return Some(PinnedChat::At(Rect::xywh(
+                cx0 + AICHAT_INSET_LEFT,
+                cy0 + ch - AICHAT_INSET_BOTTOM - size,
+                size,
+                size,
+            )));
+        }
         let width = COMPOSER_CARD_W.min((cw - AICHAT_INSET_LEFT * 2.0).max(0.0));
         if width < AI_CHAT_MINIMIZED_MIN_WIDTH_REF {
             return Some(PinnedChat::Closed);
