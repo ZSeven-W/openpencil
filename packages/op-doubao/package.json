@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/doubao-openpencil",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OpenPencil design connector, interactive Rust canvas, and Doubao Desktop skill packager for Doubao Work (豆包办公 / 豆包电脑版).",
   "license": "MIT",
   "keywords": [
@@ -64,11 +64,11 @@
     "verify:install": "node scripts/verify-selective-install.mjs"
   },
   "optionalDependencies": {
-    "@zseven-w/doubao-openpencil-darwin-arm64": "0.1.0",
-    "@zseven-w/doubao-openpencil-darwin-x64": "0.1.0",
-    "@zseven-w/doubao-openpencil-linux-arm64": "0.1.0",
-    "@zseven-w/doubao-openpencil-linux-x64": "0.1.0",
-    "@zseven-w/doubao-openpencil-win32-arm64": "0.1.0",
-    "@zseven-w/doubao-openpencil-win32-x64": "0.1.0"
+    "@zseven-w/doubao-openpencil-darwin-arm64": "0.1.1",
+    "@zseven-w/doubao-openpencil-darwin-x64": "0.1.1",
+    "@zseven-w/doubao-openpencil-linux-arm64": "0.1.1",
+    "@zseven-w/doubao-openpencil-linux-x64": "0.1.1",
+    "@zseven-w/doubao-openpencil-win32-arm64": "0.1.1",
+    "@zseven-w/doubao-openpencil-win32-x64": "0.1.1"
   }
 }

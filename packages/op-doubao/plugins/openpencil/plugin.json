@@ -1,6 +1,6 @@
 {
   "name": "openpencil",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "OpenPencil",
   "description": "Editable Rust OpenPencil UI design canvas, native .op design tools, and uploadable Doubao Desktop skills for Doubao Work (豆包办公 / 豆包电脑版).",
   "author": {

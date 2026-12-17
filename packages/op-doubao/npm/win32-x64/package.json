@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/doubao-openpencil-win32-x64",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Atomic OpenPencil Rust editor runtime (win32-x64) for @zseven-w/doubao-openpencil.",
   "license": "MIT",
   "repository": {
