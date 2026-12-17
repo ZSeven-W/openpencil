@@ -17,6 +17,18 @@ use op_editor_ui::widgets::{
 use op_editor_ui::{Point2D, Rect};
 
 impl WidgetHostNative {
+    pub(super) fn movable_frame_label(&self, id: &str) -> bool {
+        use op_editor_core::PenNodeExt;
+        self.editor_state.active_children().iter().any(|node| {
+            let base = node.base();
+            base.id == id && base.locked != Some(true) && base.visible != Some(false)
+        })
+    }
+
+    pub fn dragging_frame_label(&self) -> bool {
+        self.is_dragging_node() && self.drag_from_frame_label
+    }
+
     /// The resize cursor for a chat-panel edge / corner handle.
     fn chat_resize_cursor(edge: ChatResizeEdge) -> CursorHint {
         match edge {
@@ -51,6 +63,12 @@ impl WidgetHostNative {
 
     pub fn cursor_hint(&self, x: f32, y: f32, viewport_w: f32, viewport_h: f32) -> CursorHint {
         use op_editor_core::Tool;
+        if self.is_panning_canvas() {
+            return CursorHint::Grabbing;
+        }
+        if self.dragging_frame_label() {
+            return CursorHint::Move;
+        }
         // Modal overlays — keep the pointer the OS default.
         if self.editor_state.editor_ui.agent_settings_open
             || self.editor_state.ui.color_picker.is_some()
@@ -230,6 +248,9 @@ impl WidgetHostNative {
         if !self.over_canvas(x, y, viewport_w, viewport_h) {
             return CursorHint::Default;
         }
+        if self.space_pan {
+            return CursorHint::Grab;
+        }
         let (cx0, cy0, cw, ch) = self.canvas_region(viewport_w, viewport_h);
         let canvas_local = Point2D::new(x - cx0, y - cy0);
         let doc_point = self.editor_state.viewport.to_document(canvas_local);
@@ -298,8 +319,15 @@ impl WidgetHostNative {
                 {
                     return CursorHint::Rotate;
                 }
-                if over_canvas_node {
-                    return CursorHint::Default;
+                let canvas = op_editor_ui::widgets::CanvasViewport::from_editor(
+                    &self.editor_state,
+                    &self.layout_scene,
+                );
+                if canvas
+                    .frame_label_at_point(canvas_rect, point)
+                    .is_some_and(|id| self.movable_frame_label(&id))
+                {
+                    return CursorHint::Move;
                 }
                 CursorHint::Default
             }

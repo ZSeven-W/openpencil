@@ -30,12 +30,17 @@ impl DesktopApp {
     pub(super) fn on_cursor_moved(&mut self, position: PhysicalPosition<f64>) -> bool {
         self.cursor_x = position.x as f32 / self.dpi;
         self.cursor_y = position.y as f32 / self.dpi;
+        let handled = self.refresh_pointer_cursor();
+        self.pending_cursor_move = Some((self.cursor_x, self.cursor_y));
+        self.request_redraw(false);
+        handled
+    }
+
+    pub(crate) fn refresh_pointer_cursor(&mut self) -> bool {
         if self.host.is_panning_canvas() {
             if let Some(window) = self.window.as_ref() {
-                window.set_cursor(winit::window::CursorIcon::Grabbing);
+                window.set_cursor(self.pan_cursor(true));
             }
-            self.pending_cursor_move = Some((self.cursor_x, self.cursor_y));
-            self.request_redraw(false);
             return false;
         }
         let model_picker_open = self.host.editor_state().editor_ui.chat_model_picker.open;
@@ -62,12 +67,12 @@ impl DesktopApp {
                     vh,
                 ) {
                     window.set_cursor(winit::window::CursorIcon::from(dir));
-                    self.pending_cursor_move = Some((self.cursor_x, self.cursor_y));
-                    self.request_redraw(false);
                     return false;
                 }
             }
-            if self.host.is_dragging_node() {
+            if self.host.dragging_frame_label() {
+                window.set_cursor(winit::window::CursorIcon::Move);
+            } else if self.host.is_dragging_node() {
                 window.set_cursor(winit::window::CursorIcon::Default);
             } else if over_layer_panel {
                 // Rows keep the arrow; only the Pages / Layers divider
@@ -96,7 +101,9 @@ impl DesktopApp {
                     self.host
                         .cursor_hint(self.cursor_x, self.cursor_y, viewport_w, viewport_h);
                 use op_host_native::CursorHint;
-                if matches!(hint, CursorHint::Rotate) {
+                if matches!(hint, CursorHint::Grab | CursorHint::Grabbing) {
+                    window.set_cursor(self.pan_cursor(matches!(hint, CursorHint::Grabbing)));
+                } else if matches!(hint, CursorHint::Rotate) {
                     if let Some(c) = self.rotate_cursor.as_ref() {
                         window.set_cursor(winit::window::Cursor::Custom(c.clone()));
                     } else {
@@ -108,23 +115,20 @@ impl DesktopApp {
                         CursorHint::Pointer => winit::window::CursorIcon::Pointer,
                         CursorHint::NotAllowed => winit::window::CursorIcon::NotAllowed,
                         CursorHint::Move => winit::window::CursorIcon::Move,
-                        CursorHint::Grab => winit::window::CursorIcon::Grab,
-                        CursorHint::Grabbing => winit::window::CursorIcon::Grabbing,
                         CursorHint::Crosshair => winit::window::CursorIcon::Crosshair,
                         CursorHint::Text => winit::window::CursorIcon::Text,
                         CursorHint::ResizeEw => winit::window::CursorIcon::EwResize,
                         CursorHint::ResizeNs => winit::window::CursorIcon::NsResize,
                         CursorHint::ResizeNwse => winit::window::CursorIcon::NwseResize,
                         CursorHint::ResizeNesw => winit::window::CursorIcon::NeswResize,
-                        CursorHint::Rotate => unreachable!(),
+                        CursorHint::Rotate | CursorHint::Grab | CursorHint::Grabbing => {
+                            unreachable!()
+                        }
                     };
                     window.set_cursor(icon);
                 }
             }
         }
-        // Coalesce cursor moves — apply once per redraw, not per 1000 Hz input event.
-        self.pending_cursor_move = Some((self.cursor_x, self.cursor_y));
-        self.request_redraw(false);
         true
     }
 
@@ -243,6 +247,9 @@ impl DesktopApp {
             self.viewport_width,
             self.viewport_height,
         );
+        if self.host.is_panning_canvas() || self.host.dragging_frame_label() {
+            self.refresh_pointer_cursor();
+        }
         // Press may focus/blur an input or reposition its caret.
         // Publish the anchor before enabling composition.
         self.sync_native_ime();
@@ -422,6 +429,7 @@ impl DesktopApp {
         // Middle-button drag pans regardless of the active
         // tool (TS parity: e.button === 1 starts a pan).
         if self.host.apply_pan_press(self.cursor_x, self.cursor_y) {
+            self.refresh_pointer_cursor();
             self.request_redraw(true);
         }
     }
@@ -433,6 +441,7 @@ impl DesktopApp {
         let consumed = self
             .host
             .apply_release_with_viewport(self.viewport_width, self.viewport_height);
+        self.refresh_pointer_cursor();
         if consumed {
             self.request_redraw(true);
         }
@@ -445,6 +454,11 @@ impl DesktopApp {
     /// so leaving it open would starve a queued action (an admission approval,
     /// for example) until some later unrelated click happened to close it.
     pub(super) fn on_focus_lost(&mut self) {
+        self.host.set_space_pan(false);
+        if self.host.is_panning_canvas() {
+            self.host
+                .apply_release_with_viewport(self.viewport_width, self.viewport_height);
+        }
         #[cfg(target_os = "windows")]
         {
             self.title_bar_press = None;
@@ -481,9 +495,13 @@ impl DesktopApp {
         if self.drain_pending_cursor_move() {
             self.redraw_dirty = true;
         }
+        let refresh = self.host.is_panning_canvas() || self.host.dragging_frame_label();
         let consumed = self
             .host
             .apply_release_with_viewport(self.viewport_width, self.viewport_height);
+        if refresh {
+            self.refresh_pointer_cursor();
+        }
         self.collab_runtime.finish_local_edit(&mut self.host);
         self.sync_native_ime();
         // The redraw pass defers collaboration actions queued mid-gesture

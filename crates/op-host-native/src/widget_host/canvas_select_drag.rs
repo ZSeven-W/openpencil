@@ -66,6 +66,7 @@ impl WidgetHostNative {
         self.editor_state.commit_history();
         self.canvas_drop_index = None;
         self.option_drag_source_ids.clear();
+        self.drag_from_frame_label = false;
         self.node_drag = Some(NodeDragState::at(x, y));
     }
 

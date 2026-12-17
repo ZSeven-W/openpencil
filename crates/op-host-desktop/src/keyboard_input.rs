@@ -110,6 +110,7 @@ impl DesktopApp {
                 // Transient space-pan (TS parity) — released in the
                 // app handler's KeyboardInput Released arm.
                 self.host.set_space_pan(true);
+                self.refresh_pointer_cursor();
                 consumed = true;
             }
             Key::Named(NamedKey::Escape) if !self.zoom_modifier => {

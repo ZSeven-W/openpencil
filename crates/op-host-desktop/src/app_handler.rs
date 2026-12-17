@@ -182,6 +182,8 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
 
         let dpi = window.scale_factor() as f32;
         self.dpi = dpi;
+        #[cfg(target_os = "windows")]
+        self.init_pan_cursors(event_loop);
         // Build the curved-arrow rotate cursor once and cache it.
         let (rgba, w, h, hx, hy) = cursor_icon::make_rotate_cursor_rgba();
         match winit::window::CustomCursor::from_rgba(rgba, w, h, hx, hy) {
@@ -496,7 +498,10 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
             WindowEvent::HoveredFileCancelled => self.on_hovered_file_cancelled(),
             WindowEvent::DroppedFile(path) => self.on_dropped_file(path),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.on_scale_factor_changed(scale_factor)
+                self.on_scale_factor_changed(scale_factor);
+                #[cfg(target_os = "windows")]
+                self.init_pan_cursors(event_loop);
+                self.refresh_pointer_cursor();
             }
             WindowEvent::RedrawRequested if !self.on_redraw_requested(event_loop) => return,
             WindowEvent::MouseInput {
