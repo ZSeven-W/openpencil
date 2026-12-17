@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/qoder-openpencil-win32-arm64",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Atomic OpenPencil Rust editor runtime (win32-arm64) for @zseven-w/qoder-openpencil.",
   "license": "MIT",
   "repository": {

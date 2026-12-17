@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/qoder-openpencil",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OpenPencil design plugin, interactive Rust MCP App canvas, and local MCP connector for Qoder.",
   "license": "MIT",
   "keywords": [
@@ -63,11 +63,11 @@
     "verify:install": "node scripts/verify-selective-install.mjs"
   },
   "optionalDependencies": {
-    "@zseven-w/qoder-openpencil-darwin-arm64": "0.1.0",
-    "@zseven-w/qoder-openpencil-darwin-x64": "0.1.0",
-    "@zseven-w/qoder-openpencil-linux-arm64": "0.1.0",
-    "@zseven-w/qoder-openpencil-linux-x64": "0.1.0",
-    "@zseven-w/qoder-openpencil-win32-arm64": "0.1.0",
-    "@zseven-w/qoder-openpencil-win32-x64": "0.1.0"
+    "@zseven-w/qoder-openpencil-darwin-arm64": "0.1.1",
+    "@zseven-w/qoder-openpencil-darwin-x64": "0.1.1",
+    "@zseven-w/qoder-openpencil-linux-arm64": "0.1.1",
+    "@zseven-w/qoder-openpencil-linux-x64": "0.1.1",
+    "@zseven-w/qoder-openpencil-win32-arm64": "0.1.1",
+    "@zseven-w/qoder-openpencil-win32-x64": "0.1.1"
   }
 }

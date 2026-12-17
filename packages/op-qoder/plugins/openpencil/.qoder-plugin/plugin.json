@@ -1,6 +1,6 @@
 {
   "name": "openpencil",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "OpenPencil",
   "description": "Editable Rust OpenPencil UI design canvas (MCP App with Global and Thread Sidebar entrypoints), native .op design tools, and code handoff for Qoder.",
   "author": {
