@@ -54,6 +54,7 @@ impl DesktopApp {
         // End transient space-pan (the press side lives in
         // `keyboard_input.rs`).
         self.host.set_space_pan(false);
+        self.refresh_pointer_cursor();
     }
 
     pub(super) fn on_key_pressed(&mut self, logical_key: &Key, text: Option<&str>) {

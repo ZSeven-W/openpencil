@@ -170,6 +170,8 @@ impl DesktopApp {
             last_painted_page: None,
             clock_start: Instant::now(),
             rotate_cursor: None,
+            #[cfg(target_os = "windows")]
+            pan_cursors: [None, None],
             current_path: None,
             save_session: save_session::SaveSession::new(),
             collab_fork_saves: Vec::new(),

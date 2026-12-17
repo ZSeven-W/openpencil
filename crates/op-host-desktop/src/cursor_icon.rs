@@ -115,3 +115,47 @@ fn point_to_segment_dist(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -
     let cy = ay + aby * t;
     ((px - cx).powi(2) + (py - cy).powi(2)).sqrt()
 }
+
+impl crate::DesktopApp {
+    #[cfg(target_os = "windows")]
+    pub(crate) fn init_pan_cursors(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
+        let size = (32.0 * self.dpi).round().clamp(32.0, 128.0) as u16;
+        let hotspot = (13.0 * f32::from(size) / 32.0).round() as u16;
+        let images: [&[u8]; 2] = [
+            include_bytes!("../assets/pan-open.png"),
+            include_bytes!("../assets/pan-closed.png"),
+        ];
+        self.pan_cursors = images.map(|bytes| {
+            let image = image::load_from_memory(bytes).ok()?;
+            let rgba = image.into_rgba8();
+            let scaled = image::imageops::resize(
+                &rgba,
+                size.into(),
+                size.into(),
+                image::imageops::FilterType::Triangle,
+            );
+            let source = winit::window::CustomCursor::from_rgba(
+                scaled.into_raw(),
+                size,
+                size,
+                hotspot,
+                hotspot,
+            )
+            .ok()?;
+            Some(event_loop.create_custom_cursor(source))
+        });
+    }
+
+    pub(crate) fn pan_cursor(&self, closed: bool) -> winit::window::Cursor {
+        use winit::window::{Cursor, CursorIcon};
+        #[cfg(target_os = "windows")]
+        if let Some(cursor) = &self.pan_cursors[usize::from(closed)] {
+            return Cursor::Custom(cursor.clone());
+        }
+        Cursor::Icon(if closed {
+            CursorIcon::Grabbing
+        } else {
+            CursorIcon::Grab
+        })
+    }
+}

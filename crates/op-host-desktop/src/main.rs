@@ -245,6 +245,8 @@ struct DesktopApp {
     /// reused for every CursorHint::Rotate to avoid re-decoding
     /// the bitmap every move. None until the event loop is ready.
     rotate_cursor: Option<winit::window::CustomCursor>,
+    #[cfg(target_os = "windows")]
+    pan_cursors: [Option<winit::window::CustomCursor>; 2],
     /// Path of the currently-open .pen/.op document; None when unsaved.
     current_path: Option<PathBuf>,
     /// At most one background document serialization / atomic write. Keeping

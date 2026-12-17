@@ -237,8 +237,9 @@ impl WidgetHostNative {
         }
         let canvas = CanvasViewport::from_editor(&self.editor_state, &self.layout_scene);
         if let Some(node_id) = canvas.frame_label_at_point(canvas_rect, Point2D::new(x, y)) {
+            let movable = self.movable_frame_label(&node_id);
             let ec_id = op_editor_core::NodeId::new(&node_id);
-            return self.apply_canvas_node_press(
+            let handled = self.apply_canvas_node_press(
                 vec![ec_id],
                 x,
                 y,
@@ -246,6 +247,8 @@ impl WidgetHostNative {
                 viewport_width,
                 viewport_height,
             );
+            self.drag_from_frame_label = movable && self.is_dragging_node();
+            return handled;
         }
         if let Some(hit_path) = self
             .layout_scene
