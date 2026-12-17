@@ -11,15 +11,16 @@ fn the_composer_card_header_pins_the_chat_into_the_agent_rail() {
     let before = host
         .ai_chat_rect(viewport_w, viewport_h)
         .expect("composer card visible");
-    let x = before.origin.x + before.size.x - 16.0 - 50.0 + 9.0;
+    // The right-hand glyph; the left one collapses the card into a button.
+    let x = before.origin.x + before.size.x - 23.0;
     let y = before.origin.y + 17.0;
 
     assert!(host.apply_click(x, y, viewport_w, viewport_h));
 
     // RETIRED BEHAVIOUR (maximize): the old floating panel's maximize
     // glyph blew the panel up over the canvas region. On the rail-merge
-    // contract the composer card has no maximize — both header glyphs
-    // mean "open the conversation", and the conversation's one home is
+    // contract the composer card has no maximize — its expand glyph
+    // means "open the conversation", and the conversation's one home is
     // the rail's Agent tab. What "expands" means now: the rail switches
     // to the Agent tab and the chat rect becomes the rail body — the
     // `PinnedChat::At` branch — which is strictly taller than the card.
