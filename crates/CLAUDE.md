@@ -270,6 +270,7 @@ Native (`openpencil-desktop`) + web (`shell-web`) both dispatch the following P1
 | `Delete`                  | `apply_delete`        | `delete_selected()` regardless of which non-text overlay is open.                                                                  |
 | `Cmd/Ctrl+D`              | `apply_duplicate`     | `duplicate_selected(&mut next_node_id, 10.0)` and selects the clone.                                                               |
 | `ArrowUp/Down/Left/Right` | `apply_nudge(dx, dy)` | Translates selection by 1 doc px, or 10 with `Shift`.                                                                              |
+| `ArrowUp/Down`            | `apply_slides_step`   | After a slide click (`slides_panel.owns_arrow_keys`), steps the deck ahead of `apply_nudge`; any other press clears it.            |
 | `[`                       | `apply_reorder(Down)` | Swap with previous sibling (back in z-order).                                                                                      |
 | `]`                       | `apply_reorder(Up)`   | Swap with next sibling (forward in z-order).                                                                                       |
 | `Escape`                  | `apply_escape`        | One layer per press, in priority order: property-focus → locale picker → shape picker → fill-type picker → chat focus → selection. |
