@@ -96,8 +96,7 @@ pub struct EditorUiState {
     // --- File menu --------------------------------------------------
     /// File-menu dropdown open (anchored under folder + chevron).
     pub file_menu_open: bool,
-    /// Shared file-menu interaction state; `hover = None` means no
-    /// actionable row hovered.
+    /// Shared file-menu interaction state; `hover = None` means no actionable row hovered.
     pub file_menu: jian_widgets::components::menu::MenuState,
     /// TopBar export quick-menu dropdown open (anchored under the
     /// download button in the right cluster). Shares the file menu's
@@ -151,8 +150,7 @@ pub struct EditorUiState {
     /// select popup is open. Mutually exclusive with
     /// `export_format_picker_open` — opening one closes the other.
     pub export_scale_picker_open: bool,
-    /// Property-panel Export section: the format dropdown's inline
-    /// select popup is open.
+    /// Property-panel Export section: the format dropdown's inline select popup is open.
     pub export_format_picker_open: bool,
     /// Row index the cursor is over in the open Export select popup
     /// (drives the row hover highlight). `None` when no popup is
@@ -176,8 +174,7 @@ pub struct EditorUiState {
     /// (Pages) section — that section has a bounded height, so a
     /// long page list scrolls within it.
     pub layer_pages_scroll: jian_core::scroll::ScrollState,
-    /// Vertical scroll offset (px, ≥ 0) of the LayerPanel's 图层
-    /// (Layers) section row viewport.
+    /// Vertical scroll offset (px, ≥ 0) of the LayerPanel's 图层 (Layers) section row viewport.
     pub layer_layers_scroll: jian_core::scroll::ScrollState,
     /// Horizontal scroll offset (px, ≥ 0) of the LayerPanel's 页面
     /// row content. The row chrome stays fixed; only tree content shifts.
@@ -252,8 +249,7 @@ pub struct EditorUiState {
     pub agent_settings_open: bool,
     pub agent_settings: crate::agent_settings::AgentSettings,
     pub agent_settings_drag: Option<crate::agent_settings::AgentSettingsDrag>,
-    /// Draft, caret, selection, and blink state for the focused
-    /// settings-modal input.
+    /// Draft, caret, selection, and blink state for the focused settings-modal input.
     pub settings_input: jian_core::text_input::TextInputState,
 
     // --- Account (platform + zseven-sso user system) ---------------
@@ -321,8 +317,7 @@ pub struct EditorUiState {
     // --- AI chat model picker --------------------------------------
     /// AI chat model-picker dropdown interaction state.
     pub chat_model_picker: jian_widgets::components::select::SelectState,
-    /// Text filter, caret, selection, and blink state for the chat
-    /// model-picker search box.
+    /// Text filter, caret, selection, and blink state for the chat model-picker search box.
     pub chat_model_picker_input: jian_core::text_input::TextInputState,
     /// Hovered chat design JSON card `(message_index, block_index)`;
     /// drives the TS-style hover reveal of the card's copy affordance.
@@ -465,8 +460,7 @@ pub struct EditorUiState {
     /// popover highlights the row under the cursor like the other
     /// property-panel dropdowns.
     pub effect_add_menu_hover: Option<usize>,
-    /// Whether the Interactions section's Navigate/Back/Remove popover
-    /// is open. `false` = closed.
+    /// Whether the Interactions section's Navigate/Back/Remove popover is open. `false` = closed.
     pub interaction_menu_open: bool,
     /// Which Interactions dropdown is open (`Some` iff `interaction_menu_open`).
     pub interaction_menu_target: Option<crate::interaction_edit_apply::InteractionMenuTarget>,
@@ -499,8 +493,7 @@ pub struct EditorUiState {
     /// does for entry rows. The host tracks it on cursor-move when the picker
     /// is open; reset whenever `font_picker.hover` is (close / search edit).
     pub font_picker_import_hover: bool,
-    /// Live type-ahead filter for the font-family picker (TS
-    /// FontPicker search input).
+    /// Live type-ahead filter for the font-family picker (TS FontPicker search input).
     pub font_picker_search: String,
     /// Host-enumerated system font families (sorted, deduped against
     /// the bundled set). Empty until a host enumerates; the picker
