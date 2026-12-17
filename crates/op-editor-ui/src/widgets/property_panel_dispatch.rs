@@ -708,6 +708,11 @@ pub fn apply_property_action(
                 Some(op_editor_core::editor_ui_state::FileAction::PickFillImage);
             Handled
         }
+        A::TogglePrototypeConnections => {
+            state.editor_ui.close_interaction_menu();
+            state.editor_ui.toggle_prototype_connections();
+            Handled
+        }
         A::ToggleInteractionMenu(target) => {
             let ui = &mut state.editor_ui;
             ui.toggle_interaction_menu(target.clone());

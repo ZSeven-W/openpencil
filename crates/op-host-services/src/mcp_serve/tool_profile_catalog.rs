@@ -176,6 +176,36 @@ pub const TOOL_PROFILES: &[ToolProfile] = &[
         ToolSurface::InMemory,
     ),
     ToolProfile::new("export_item", ToolAccess::Read, ToolSurface::InMemory),
+    ToolProfile::new(
+        "get_prototype_connections",
+        ToolAccess::Read,
+        ToolSurface::InMemory,
+    ),
+    ToolProfile::new(
+        "validate_prototype",
+        ToolAccess::Read,
+        ToolSurface::InMemory,
+    ),
+    ToolProfile::new(
+        "set_prototype_connection",
+        ToolAccess::Write,
+        ToolSurface::InMemory,
+    ),
+    ToolProfile::new(
+        "remove_prototype_connection",
+        ToolAccess::Write,
+        ToolSurface::InMemory,
+    ),
+    ToolProfile::new(
+        "upsert_flow_annotation",
+        ToolAccess::Write,
+        ToolSurface::InMemory,
+    ),
+    ToolProfile::new(
+        "remove_flow_annotation",
+        ToolAccess::Write,
+        ToolSurface::InMemory,
+    ),
     ToolProfile::new("get_motion", ToolAccess::Read, ToolSurface::InMemory),
     ToolProfile::new(
         "set_node_animation",

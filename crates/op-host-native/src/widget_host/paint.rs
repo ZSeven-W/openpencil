@@ -360,6 +360,7 @@ impl WidgetHostNative {
             let status = StatusBar::for_editor(&self.editor_state);
             let mut cx = PaintCx { backend: frame };
             status.paint(&mut cx, status_rect);
+            status.paint_connection_hint(&mut cx, &self.editor_state, status_rect, self.now_ms);
         }
 
         if workspace_visible {

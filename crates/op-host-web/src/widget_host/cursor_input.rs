@@ -20,6 +20,13 @@ impl WidgetHost {
     /// layer / chat / overlay drags, and the chrome hover washes.
     pub fn apply_cursor_move(&mut self, x: f32, y: f32) -> bool {
         let changed = self.route_cursor_move(x, y);
+        let flow_changed = op_editor_ui::widgets::canvas_prototype_connections::tooltip::update(
+            &mut self.editor_state,
+            &self.layout_scene,
+            Point2D::new(self.last_viewport_w, self.last_viewport_h),
+            Point2D::new(x, y),
+            self.now_ms,
+        );
         op_editor_ui::widgets::control_tooltip::update(
             &mut self.editor_state,
             Point2D::new(x, y),
@@ -27,12 +34,21 @@ impl WidgetHost {
             None,
             self.layer_panel_owner,
             self.now_ms,
-        ) || changed
+        ) || flow_changed
+            || changed
     }
 
     fn route_cursor_move(&mut self, x: f32, y: f32) -> bool {
         self.last_cursor_x = x;
         self.last_cursor_y = y;
+        if op_editor_ui::widgets::canvas_prototype_connections::move_drag(
+            &mut self.editor_state,
+            x,
+            y,
+        ) {
+            self.mark_dirty();
+            return true;
+        }
         // Session-switch owner rotation before the cursor_probe resolve stores
         // the canonical build (mirrors native).
         self.rotate_chat_owner_if_session_changed();
@@ -469,12 +485,12 @@ impl WidgetHost {
         // before the model picker truncates LayerPanel / toolbar / base UI.
         if let Some(status_rect) = self.status_bar_rect(self.last_viewport_w, self.last_viewport_h)
         {
-            let over_status = !over_topmost && status_rect.contains(point);
+            let status = op_editor_ui::widgets::StatusBar::for_editor(&self.editor_state);
+            let over_status = !over_topmost && status.contains(status_rect, point);
             let new_hover = if over_topmost {
                 None
             } else {
-                op_editor_ui::widgets::StatusBar::for_editor(&self.editor_state)
-                    .control_at(status_rect, point)
+                status.control_at(status_rect, point)
             };
             if new_hover != self.editor_state.editor_ui.statusbar_hover {
                 self.editor_state.editor_ui.statusbar_hover = new_hover;

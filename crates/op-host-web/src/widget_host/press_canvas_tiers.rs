@@ -62,6 +62,20 @@ impl WidgetHost {
             return Some(true);
         }
         if matches!(self.editor_state.tool, op_editor_core::Tool::Select) {
+            if self.editor_state.editor_ui.prototype_connections_visible() {
+                self.refresh_layout_scene();
+                let (left, top, width, height) =
+                    self.canvas_region(viewport_width, viewport_height);
+                if op_editor_ui::widgets::canvas_prototype_connections::press(
+                    &mut self.editor_state,
+                    &self.layout_scene,
+                    Rect::xywh(left, top, width, height),
+                    Point2D::new(x, y),
+                ) {
+                    self.mark_dirty();
+                    return Some(true);
+                }
+            }
             return Some(self.press_canvas_select_tier(&CanvasPressCtx {
                 x,
                 y,

@@ -25,7 +25,8 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
     paint_dropdown, paint_input_with_prefix_focused_state, paint_section_divider,
-    paint_section_label, INPUT_HEIGHT, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    paint_section_label, section_add_target, INPUT_HEIGHT, PAD_X, SECTION_GAP,
+    SECTION_HEADER_HEIGHT,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::PaintCx;
@@ -212,6 +213,10 @@ pub fn push_interaction_action_rects(
     y: f32,
     width: f32,
 ) {
+    out.push((
+        PropertyPanelAction::TogglePrototypeConnections,
+        section_add_target(x, y, width, false),
+    ));
     for g in row_geometry(summary, x, y, width) {
         match g.row {
             Row::Screen => {}
@@ -352,6 +357,7 @@ pub(crate) fn kind_label(
 pub fn paint_interactions_section(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
+    show_connections: bool,
     summary: &InteractionSummary,
     ctx: &InteractionContext,
     edit: &EditContext<'_>,
@@ -369,6 +375,13 @@ pub fn paint_interactions_section(
         y,
         width,
     );
+    let toggle = section_add_target(x, y, width, false);
+    if show_connections {
+        cx.backend.fill_round_rect(toggle, 5.0, theme.secondary);
+        paint_icon_button(cx, theme, toggle, Icon::Eye);
+    } else {
+        paint_icon_button(cx, theme, toggle, Icon::EyeOff);
+    }
     let geometry = row_geometry(summary, x, start_y, width);
     for g in &geometry {
         match &g.row {

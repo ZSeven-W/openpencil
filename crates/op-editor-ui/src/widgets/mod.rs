@@ -216,6 +216,7 @@ pub mod canvas_overlay_transform;
 pub mod canvas_paint_scene;
 pub mod canvas_pan_layer;
 mod canvas_path_overlay;
+pub mod canvas_prototype_connections;
 mod canvas_selection_overlay;
 pub mod canvas_text_edit;
 mod canvas_text_kinsoku;

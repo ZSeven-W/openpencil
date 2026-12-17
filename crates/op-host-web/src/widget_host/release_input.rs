@@ -35,6 +35,13 @@ impl WidgetHost {
     /// pan-drag.
     pub fn apply_release_with_viewport(&mut self, viewport_w: f32, viewport_h: f32) -> bool {
         self.editor_state.editor_ui.hint_pointer_down = false;
+        if op_editor_ui::widgets::canvas_prototype_connections::release(
+            &mut self.editor_state,
+            &self.layout_scene,
+        ) {
+            self.mark_dirty();
+            return true;
+        }
         self.last_viewport_w = viewport_w;
         self.last_viewport_h = viewport_h;
         if let Some(consumed) = self.try_release_web_kit_primary() {
@@ -153,6 +160,13 @@ impl WidgetHost {
     #[allow(dead_code)]
     pub fn apply_release(&mut self) -> bool {
         self.editor_state.editor_ui.hint_pointer_down = false;
+        if op_editor_ui::widgets::canvas_prototype_connections::release(
+            &mut self.editor_state,
+            &self.layout_scene,
+        ) {
+            self.mark_dirty();
+            return true;
+        }
         let pressed_released = self.release_pressed_feedback();
         // The workspace dock-width drag ends here.
         if self.release_workspace_drag() {

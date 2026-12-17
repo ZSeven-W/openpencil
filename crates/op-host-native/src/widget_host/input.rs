@@ -402,6 +402,13 @@ impl WidgetHostNative {
 
     fn apply_cursor_move_inner(&mut self, x: f32, y: f32) -> bool {
         let changed = self.route_cursor_move(x, y);
+        let flow_changed = op_editor_ui::widgets::canvas_prototype_connections::tooltip::update(
+            &mut self.editor_state,
+            &self.layout_scene,
+            op_editor_ui::Point2D::new(self.last_viewport_w, self.last_viewport_h),
+            op_editor_ui::Point2D::new(x, y),
+            self.now_ms,
+        );
         let git = self.git_panel_rect(self.last_viewport_w, self.last_viewport_h);
         op_editor_ui::widgets::control_tooltip::update(
             &mut self.editor_state,
@@ -410,10 +417,19 @@ impl WidgetHostNative {
             git,
             self.layer_panel_owner,
             self.now_ms,
-        ) || changed
+        ) || flow_changed
+            || changed
     }
 
     fn route_cursor_move(&mut self, x: f32, y: f32) -> bool {
+        if op_editor_ui::widgets::canvas_prototype_connections::move_drag(
+            &mut self.editor_state,
+            x,
+            y,
+        ) {
+            self.mark_dirty();
+            return true;
+        }
         if let Some(changed) = self.update_agent_settings_touch_gesture(x, y) {
             return changed;
         }

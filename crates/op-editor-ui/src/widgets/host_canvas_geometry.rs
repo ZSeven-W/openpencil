@@ -583,7 +583,7 @@ pub fn toolbar_rect_for(state: &EditorState) -> Rect {
 pub fn status_bar_rect(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Option<Rect> {
     let (canvas_left, canvas_top, canvas_w, canvas_h) =
         canvas_region(state, viewport_w, viewport_h);
-    let width = crate::widgets::status_bar::status_bar_width(state);
+    let width = crate::widgets::status_bar::fitted_width(state, canvas_w - STATUS_INSET * 2.0);
     if canvas_w <= width + STATUS_INSET * 2.0 {
         return None;
     }

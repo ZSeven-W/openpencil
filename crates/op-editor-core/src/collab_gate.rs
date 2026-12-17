@@ -292,6 +292,24 @@ impl From<&CollabUiState> for CollabGatePolicy {
 }
 
 impl CollabGatePolicy {
+    pub(crate) fn check_document_access(self) -> Result<(), CollabGateReason> {
+        if matches!(
+            self.phase,
+            CollabConnectionPhase::Idle | CollabConnectionPhase::Discovering
+        ) {
+            return Ok(());
+        }
+        if self.phase != CollabConnectionPhase::Active
+            || !matches!(self.role, Some(CollabUiRole::Owner | CollabUiRole::Editor))
+        {
+            return Err(CollabGateReason::ReadOnly);
+        }
+        if self.pending_edit.blocks_another_edit() {
+            return Err(CollabGateReason::PendingEdit);
+        }
+        Ok(())
+    }
+
     pub fn check(
         self,
         action: CollabGateAction,
@@ -339,14 +357,7 @@ impl CollabGatePolicy {
                 }
             }
             CollabGateAction::Document(mutation) => {
-                if self.phase != CollabConnectionPhase::Active
-                    || !matches!(self.role, Some(CollabUiRole::Owner | CollabUiRole::Editor))
-                {
-                    return Err(CollabGateReason::ReadOnly);
-                }
-                if self.pending_edit.blocks_another_edit() {
-                    return Err(CollabGateReason::PendingEdit);
-                }
+                self.check_document_access()?;
                 if matches!(source, CollabEditSource::Ai | CollabEditSource::Mcp) {
                     return Err(CollabGateReason::AiMcpDisabled);
                 }

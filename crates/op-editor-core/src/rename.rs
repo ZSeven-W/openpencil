@@ -25,6 +25,11 @@ impl EditorState {
         let Some(node) = crate::walkers::find_node(self.active_children(), &id) else {
             return false;
         };
+        if !self.editor_ui.can_edit_prototype_connections()
+            && crate::prototype::is_flow_annotation(node)
+        {
+            return false;
+        }
         let draft = node.base().name.clone().unwrap_or_default();
         self.ui.layer_rename = Some(LayerRenameState {
             target: LayerContextTarget::Layer(id),
@@ -126,7 +131,11 @@ impl EditorState {
                 }
             }
             LayerContextTarget::Layer(id) => {
+                let can_edit_links = self.editor_ui.can_edit_prototype_connections();
                 if let Some(node) = find_node_mut(self.active_children_mut(), &id) {
+                    if !can_edit_links && crate::prototype::is_flow_annotation(node) {
+                        return true;
+                    }
                     let base = node.base_mut();
                     if base.name.as_deref() != Some(draft.as_str()) {
                         base.name = Some(draft);

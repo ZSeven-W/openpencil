@@ -12,6 +12,10 @@ use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 impl WidgetHost {
     /// Escape — handles one layer per press.
     pub fn apply_escape(&mut self) -> bool {
+        if op_editor_ui::widgets::canvas_prototype_connections::cancel(&mut self.editor_state) {
+            self.mark_dirty();
+            return true;
+        }
         if self.editor_state.editor_ui.escape_missing_fonts() {
             self.mark_dirty();
             return true;

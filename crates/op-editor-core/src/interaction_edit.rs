@@ -306,18 +306,26 @@ pub(crate) fn events_map(events: Option<&EventHandlers>) -> Map<String, Value> {
 /// Strip a Tier-1 string-literal expression (`"x"` / `'x'`) back to its
 /// text; any other expression is shown verbatim.
 pub fn unquote_literal(src: &str) -> String {
+    string_literal(src).unwrap_or_else(|| src.trim().to_string())
+}
+
+fn string_literal(src: &str) -> Option<String> {
     let s = src.trim();
     if s.len() >= 2 {
         if s.starts_with('"') && s.ends_with('"') {
-            if let Ok(Value::String(text)) = serde_json::from_str::<Value>(s) {
-                return text;
-            }
+            return serde_json::from_str(s).ok();
         }
         if s.starts_with('\'') && s.ends_with('\'') && !s[1..s.len() - 1].contains('\'') {
-            return s[1..s.len() - 1].to_string();
+            return Some(s[1..s.len() - 1].to_string());
         }
     }
-    s.to_string()
+    None
+}
+
+pub fn static_navigation_path(action: &Value) -> Option<String> {
+    let fields = action.as_object().filter(|fields| fields.len() == 1)?;
+    let body = fields.get("push").or_else(|| fields.get("replace"))?;
+    string_literal(str_or_field(body, "path"))
 }
 
 /// Encode text as a Tier-1 string-literal expression source.

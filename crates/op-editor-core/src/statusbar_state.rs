@@ -19,4 +19,10 @@ pub enum StatusBarButton {
     ZoomIn,
     /// Film — opens or closes the motion timeline.
     Timeline,
+    Connections,
+    ConnectionMenu,
+    ShowJumps,
+    ShowNotes,
+    ShowAll,
+    HideAll,
 }

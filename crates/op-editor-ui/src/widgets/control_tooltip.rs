@@ -217,6 +217,12 @@ fn target(
                 StatusBarButton::ZoomIn => ("statusbar.zoomIn", None),
                 StatusBarButton::ZoomOut => ("statusbar.zoomOut", None),
                 StatusBarButton::Timeline => ("motion.timeline.toggle", desktop("M", "M")),
+                StatusBarButton::Connections
+                | StatusBarButton::ConnectionMenu
+                | StatusBarButton::ShowJumps
+                | StatusBarButton::ShowNotes
+                | StatusBarButton::ShowAll
+                | StatusBarButton::HideAll => return None,
             };
             return Some(hint(HintGroup::Status, anchor, key, shortcut));
         }

@@ -46,6 +46,9 @@ pub fn find_node_mut<'a>(children: &'a mut [PenNode], id: &NodeId) -> Option<&'a
         if child.id_str() == id.as_str() {
             return Some(child);
         }
+        if child.children().is_none() {
+            continue;
+        }
         if let Some(grand) = child.children_mut() {
             if let Some(hit) = find_node_mut(grand, id) {
                 return Some(hit);

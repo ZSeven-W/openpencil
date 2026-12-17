@@ -344,12 +344,12 @@ impl WidgetHostNative {
         if let Some(status_rect) = self.status_bar_rect(self.last_viewport_w, self.last_viewport_h)
         {
             let point = Point2D::new(x, y);
-            let over_status = !over_topmost && status_rect.contains(point);
+            let status = op_editor_ui::widgets::StatusBar::for_editor(&self.editor_state);
+            let over_status = !over_topmost && status.contains(status_rect, point);
             let new_hover = if over_topmost {
                 None
             } else {
-                op_editor_ui::widgets::StatusBar::for_editor(&self.editor_state)
-                    .control_at(status_rect, point)
+                status.control_at(status_rect, point)
             };
             let status_hover_changed = new_hover != self.editor_state.editor_ui.statusbar_hover;
             if status_hover_changed {

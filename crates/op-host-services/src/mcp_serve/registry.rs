@@ -84,6 +84,11 @@ pub(super) fn rebuild_registry(
         "export_item",
         export_item_snapshot(doc).with_audio_mixing(!profile.deny_unshareable_tools)
     );
+    for tool in op_mcp::prototype_tools::PrototypeTool::ALL {
+        if should_register(requested_tool, tool.name()) {
+            r.register(Box::new(tool.snapshot(doc)));
+        }
+    }
     for tool in op_mcp::motion_tools::MotionTool::ALL {
         if should_register(requested_tool, tool.name()) {
             r.register(Box::new(tool.snapshot(doc)));

@@ -468,12 +468,13 @@ pub struct EditorUiState {
     /// Whether the Interactions section's Navigate/Back/Remove popover
     /// is open. `false` = closed.
     pub interaction_menu_open: bool,
-    /// Which Interactions dropdown is open (`Some` iff
-    /// `interaction_menu_open`).
+    /// Which Interactions dropdown is open (`Some` iff `interaction_menu_open`).
     pub interaction_menu_target: Option<crate::interaction_edit_apply::InteractionMenuTarget>,
-    /// Row index hovered in the open Interactions popover (`None` =
-    /// none).
+    /// Row index hovered in the open Interactions popover (`None` = none).
     pub interaction_menu_hover: Option<usize>,
+    pub editor_connections: crate::prototype::ConnectionVisibility,
+    pub viewer_connections: crate::prototype::ConnectionVisibility,
+    pub prototype: crate::prototype::PrototypeUi,
     /// Fill/stroke colour-variable dropdown currently open in the
     /// PropertyPanel; `None` means closed.
     pub property_color_variable_picker_open: Option<crate::ui_draft::ColorTarget>,

@@ -362,6 +362,7 @@ impl PropertyPanel {
             corner_expand_open,
             effect_add_picker_open: ui.effect_add_picker_open,
             interaction_menu_open: ui.interaction_menu_open,
+            show_prototype_connections: ui.prototype_connections_visible(),
             interaction_menu_hover: ui.interaction_menu_hover,
             interaction_menu_target: ui.interaction_menu_target.clone(),
             interaction_ctx: if caps_interactions_needed(state) {
