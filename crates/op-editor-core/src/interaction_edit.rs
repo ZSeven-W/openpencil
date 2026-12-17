@@ -322,7 +322,7 @@ fn string_literal(src: &str) -> Option<String> {
     None
 }
 
-pub(crate) fn static_navigation_path(action: &Value) -> Option<String> {
+pub fn static_navigation_path(action: &Value) -> Option<String> {
     let fields = action.as_object().filter(|fields| fields.len() == 1)?;
     let body = fields.get("push").or_else(|| fields.get("replace"))?;
     string_literal(str_or_field(body, "path"))

@@ -7,6 +7,26 @@ use super::*;
 use op_editor_core::pen_node_ext::PenNodeExt;
 
 #[test]
+fn prototype_read_only_scope_allows_inspection_but_not_edits() {
+    use tool_profile::{McpAccessProfile, McpScopes};
+    let profile = McpAccessProfile::online(McpScopes::READ_ONLY);
+    for name in ["get_prototype_connections", "validate_prototype"] {
+        assert!(profile.refuse(name).is_none());
+    }
+    for name in [
+        "set_prototype_connection",
+        "remove_prototype_connection",
+        "upsert_flow_annotation",
+        "remove_flow_annotation",
+    ] {
+        assert!(profile.refuse(name).is_some());
+        assert!(McpAccessProfile::online(McpScopes::FULL)
+            .refuse(name)
+            .is_none());
+    }
+}
+
+#[test]
 fn tools_list_response_includes_all_registered_tools() {
     // Debug gating is passed explicitly (no process-global env mutation,
     // so this test can't race other tests' env access).
@@ -24,7 +44,7 @@ fn tools_list_response_includes_all_registered_tools() {
     // TOOL_SCHEMAS without being added to the list below.
     assert_eq!(
         TOOL_SCHEMAS.len(),
-        160,
+        166,
         "tools/list catalog count must match the registered tools — add the new tool to this test"
     );
     // Production catalog excludes debug tools (we removed the
@@ -112,6 +132,12 @@ fn tools_list_response_includes_all_registered_tools() {
         "ToolSearch",
         "get_screenshot",
         "export_item",
+        "get_prototype_connections",
+        "validate_prototype",
+        "set_prototype_connection",
+        "remove_prototype_connection",
+        "upsert_flow_annotation",
+        "remove_flow_annotation",
         "get_motion",
         "set_node_animation",
         "remove_node_animation",
