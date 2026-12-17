@@ -38,6 +38,7 @@ impl WidgetHostNative {
     }
 
     fn apply_release_with_viewport_inner(&mut self, viewport_w: f32, viewport_h: f32) -> bool {
+        self.editor_state.editor_ui.hint_pointer_down = false;
         if op_editor_ui::widgets::canvas_prototype_connections::release(
             &mut self.editor_state,
             &self.layout_scene,
@@ -105,7 +106,14 @@ impl WidgetHostNative {
         if self.release_motion_timeline() {
             return true;
         }
-        if self.variables_resize.take().is_some() {
+        if self
+            .editor_state
+            .editor_ui
+            .variables_column_drag
+            .take()
+            .is_some()
+            || self.variables_resize.take().is_some()
+        {
             return true;
         }
         if self.chat_resize.take().is_some() {
@@ -224,6 +232,7 @@ impl WidgetHostNative {
     }
 
     pub fn apply_release(&mut self) -> bool {
+        self.editor_state.editor_ui.hint_pointer_down = false;
         if op_editor_ui::widgets::canvas_prototype_connections::release(
             &mut self.editor_state,
             &self.layout_scene,
@@ -256,7 +265,14 @@ impl WidgetHostNative {
         if self.release_motion_timeline() {
             return true;
         }
-        if self.variables_resize.take().is_some() {
+        if self
+            .editor_state
+            .editor_ui
+            .variables_column_drag
+            .take()
+            .is_some()
+            || self.variables_resize.take().is_some()
+        {
             return true;
         }
         if self.chat_resize.take().is_some() {

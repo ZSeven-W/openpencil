@@ -590,6 +590,12 @@ impl WidgetHostNative {
         }
 
         self.paint_floating_panels(frame, viewport_width, viewport_height);
+        op_editor_ui::widgets::control_tooltip::paint(
+            &mut PaintCx { backend: frame },
+            &self.editor_state.editor_ui,
+            Point2D::new(viewport_width, viewport_height),
+            self.now_ms,
+        );
 
         if self.editor_state.editor_ui.file_drop_active {
             let drop_rect =

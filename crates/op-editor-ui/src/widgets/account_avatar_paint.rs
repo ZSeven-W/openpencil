@@ -2,35 +2,40 @@
 
 use crate::collab_avatar_runtime::account_avatar_image;
 use crate::theme::Theme;
-use crate::widgets::button::kit_theme;
 use crate::widgets::canvas_viewport_image::{note_pending_decode, required_raster_edge};
-use crate::widgets::PaintCx;
-use crate::{ImageDrawMode, Rect};
-use jian_kit::{paint_element_into, Avatar};
+use crate::widgets::{text_metrics, PaintCx};
+use crate::{ImageDrawMode, Point2D, Rect, TextLayout};
 use op_editor_core::AccountState;
 
-/// Paint the signed-in account's initials avatar via [`jian_kit::Avatar`] +
-/// [`paint_element_into`], then overlay a decoded profile image when ready.
-pub(super) fn paint_account_avatar_initials(
+pub(super) fn paint_top_bar_avatar(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     account: &AccountState,
     rect: Rect,
 ) {
-    let diameter = rect.size.x.min(rect.size.y).max(16.0);
+    if paint_account_avatar_image(cx, account, rect) {
+        return;
+    }
+    const FONT_SIZE: f32 = 10.0;
+    const WEIGHT: u16 = 700;
+    cx.backend.fill_oval(rect, theme.primary);
     let initial = account.initial().to_string();
-    let label = match account {
-        AccountState::SignedIn { display_name, .. } if !display_name.is_empty() => {
-            display_name.as_str()
-        }
-        _ => "Account",
-    };
-    let kt = kit_theme(theme);
-    let avatar = Avatar::new("top-bar-account-avatar", initial, label)
-        .size(diameter)
-        .background(theme.primary)
-        .theme(kt);
-    let _ = paint_element_into(cx.backend, rect, &kt, avatar);
+    let width = text_metrics::measure_chrome_weighted(cx.backend, &initial, FONT_SIZE, WEIGHT);
+    let label = TextLayout::single_run(
+        &initial,
+        text_metrics::CHROME_FONT_FAMILY,
+        FONT_SIZE,
+        theme.primary_foreground.to_jian(),
+        Point2D::ZERO,
+    )
+    .with_font_weight(WEIGHT);
+    cx.backend.draw_text(
+        &label,
+        Point2D::new(
+            rect.origin.x + (rect.size.x - width) / 2.0,
+            jian_widgets::centered_text_baseline_y(rect, FONT_SIZE),
+        ),
+    );
 }
 
 /// Overlay a ready account image on top of the caller's initials fallback.
@@ -79,12 +84,15 @@ mod tests {
         complete_collab_avatar_request, lock_collab_avatar_registry_for_tests,
         register_account_avatar_url, take_collab_avatar_requests,
     };
-    use crate::{Color, Point2D, RenderBackend, TextLayout};
+    use crate::{Color, RenderBackend};
 
     #[derive(Default)]
     struct AvatarBackend {
         image_ready: bool,
         image_draws: usize,
+        image_rect: Option<Rect>,
+        backgrounds: Vec<Rect>,
+        labels: usize,
         decode_edges: Vec<u32>,
         dpi_scale: f32,
     }
@@ -94,10 +102,14 @@ mod tests {
         fn end_frame(&mut self) {}
         fn fill_rect(&mut self, _: Rect, _: Color) {}
         fn stroke_rect(&mut self, _: Rect, _: Color, _: f32) {}
-        fn draw_text(&mut self, _: &TextLayout, _: Point2D) {}
+        fn draw_text(&mut self, _: &TextLayout, _: Point2D) {
+            self.labels += 1;
+        }
         fn clip_rect(&mut self, _: Rect) {}
         fn stroke_line(&mut self, _: Point2D, _: Point2D, _: Color, _: f32) {}
-        fn fill_round_rect(&mut self, _: Rect, _: f32, _: Color) {}
+        fn fill_round_rect(&mut self, rect: Rect, _: f32, _: Color) {
+            self.backgrounds.push(rect);
+        }
         fn stroke_round_rect(&mut self, _: Rect, _: f32, _: Color, _: f32) {}
         fn stroke_svg_path(&mut self, _: &str, _: Point2D, _: f32, _: Color, _: f32) {}
         fn image_decoded(&mut self, _: u64, _: &[u8], max_edge_px: u32) -> bool {
@@ -107,8 +119,9 @@ mod tests {
         fn image_resident(&mut self, _: u64) -> bool {
             self.image_ready
         }
-        fn draw_image_with_mode(&mut self, _: Rect, _: u64, _: &[u8], mode: ImageDrawMode) {
+        fn draw_image_with_mode(&mut self, rect: Rect, _: u64, _: &[u8], mode: ImageDrawMode) {
             assert_eq!(mode, ImageDrawMode::Crop);
+            self.image_rect = Some(rect);
             self.image_draws += 1;
         }
         fn save(&mut self) {}
@@ -135,6 +148,46 @@ mod tests {
         bytes[16..20].copy_from_slice(&16_u32.to_be_bytes());
         bytes[20..24].copy_from_slice(&16_u32.to_be_bytes());
         bytes
+    }
+
+    #[test]
+    fn top_bar_avatar_uses_one_centered_slot_before_and_after_decode() {
+        let _guard = lock_collab_avatar_registry_for_tests();
+        assert!(register_account_avatar_url(Some(
+            "https://cdn.example/account.png"
+        )));
+        let request = take_collab_avatar_requests(1).pop().unwrap();
+        assert!(complete_collab_avatar_request(&request, Some(png_header())));
+        let slot = Rect::xywh(104.0, 10.0, 20.0, 20.0);
+        for dpi_scale in [1.0, 1.5, 2.0] {
+            for image_ready in [false, true] {
+                let mut backend = AvatarBackend {
+                    image_ready,
+                    dpi_scale,
+                    ..Default::default()
+                };
+                crate::widgets::top_bar_paint::paint_account_button(
+                    &mut PaintCx {
+                        backend: &mut backend,
+                    },
+                    &Theme::dark(),
+                    &account(),
+                    100.0,
+                    20.0,
+                    false,
+                    false,
+                );
+                if image_ready {
+                    assert_eq!(backend.image_rect, Some(slot));
+                    assert!(backend.backgrounds.is_empty());
+                    assert_eq!(backend.labels, 0);
+                } else {
+                    assert_eq!(backend.backgrounds, [slot]);
+                    assert_eq!(backend.labels, 1);
+                    assert_eq!(backend.image_draws, 0);
+                }
+            }
+        }
     }
 
     #[test]

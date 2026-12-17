@@ -95,7 +95,12 @@ impl TopBar {
 /// [`TopBar::window_control_at`]'s hit zones for the same rect. Shared by
 /// the canvas TopBar and Home's own header, so the borderless window keeps
 /// its close / minimise / maximise controls on every screen (issue #268).
-pub fn paint_window_control_dots(cx: &mut PaintCx<'_>, bar_rect: Rect, hover: bool) {
+pub fn paint_window_control_dots(
+    cx: &mut PaintCx<'_>,
+    bar_rect: Rect,
+    hover: bool,
+    maximized: bool,
+) {
     let rect = bar_rect;
     let center_y = rect.origin.y + rect.size.y / 2.0;
     let traffic = [
@@ -131,8 +136,6 @@ pub fn paint_window_control_dots(cx: &mut PaintCx<'_>, bar_rect: Rect, hover: bo
             .rounded(TRAFFIC_DOT / 2.0)
             .bg(color);
         let _ = jian_kit::paint_element_into(cx.backend, dot_rect, &kit_theme, dot_el);
-        // Hovering the cluster reveals each dot's glyph
-        // (macOS-style): ✕ close, − minimise, + maximise.
         if hover {
             let glyph = Color {
                 r: 0.0,
@@ -164,6 +167,32 @@ pub fn paint_window_control_dots(cx: &mut PaintCx<'_>, bar_rect: Rect, hover: bo
                         glyph,
                         lw,
                     );
+                }
+                _ if cfg!(target_os = "windows") => {
+                    let left = dot_cx - r;
+                    let top = center_y - r;
+                    let side = 2.0 * r;
+                    let offset = if maximized { 2.0 } else { 0.0 };
+                    cx.backend.stroke_rect(
+                        Rect::xywh(left, top + offset, side - offset, side - offset),
+                        glyph,
+                        1.0,
+                    );
+                    if maximized {
+                        let corner = Point2D::new(left + side, top);
+                        cx.backend.stroke_line(
+                            Point2D::new(left + offset, top),
+                            corner,
+                            glyph,
+                            1.0,
+                        );
+                        cx.backend.stroke_line(
+                            corner,
+                            Point2D::new(left + side, top + side - offset),
+                            glyph,
+                            1.0,
+                        );
+                    }
                 }
                 _ => {
                     cx.backend.stroke_line(

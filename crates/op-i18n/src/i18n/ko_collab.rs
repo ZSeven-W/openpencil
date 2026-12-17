@@ -691,6 +691,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "화면 전환 링크 삭제",
         "flow.dragNote" => "레이어로 드래그하여 주석 추가",
         "flow.dragJump" => "프레임으로 드래그하여 화면 전환 링크 만들기",
+        "tooltip.align.centerH" => "가로 가운데 정렬",
+        "tooltip.align.centerV" => "세로 가운데 정렬",
+        "tooltip.align.top" => "위쪽 정렬",
+        "tooltip.align.bottom" => "아래쪽 정렬",
+        "tooltip.align.distributeH" => "가로 간격 동일하게",
+        "tooltip.align.distributeV" => "세로 간격 동일하게",
         _ => return None,
     })
 }

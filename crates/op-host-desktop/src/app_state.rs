@@ -156,6 +156,8 @@ impl DesktopApp {
             pending_initial_blank_frame_fit: fit_blank_frame,
             cursor_x: 0.0,
             cursor_y: 0.0,
+            #[cfg(target_os = "windows")]
+            title_bar_press: None,
             dpi: 1.0,
             ime_window_sync: ime_window::ImeWindowSync::default(),
             zoom_modifier: false,

@@ -45,17 +45,6 @@ impl WidgetHost {
         true
     }
 
-    pub(in crate::widget_host) fn try_scroll_variables_panel(
-        &mut self,
-        x: f32,
-        y: f32,
-        delta_y: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        self.try_scroll_variables_panel_shared(x, y, delta_y, viewport_width, viewport_height)
-    }
-
     pub(in crate::widget_host) fn try_scroll_locale_picker(
         &mut self,
         x: f32,

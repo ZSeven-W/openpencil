@@ -56,6 +56,115 @@ fn intrinsic_height_grows_with_rows_and_chips() {
 }
 
 #[test]
+fn freshly_loaded_document_shows_and_switches_the_default_axis_value() {
+    use crate::widgets::variables_panel_flow::apply_hit;
+    let document = jian_ops_schema::load_str(
+        r##"{
+            "version":"0.8.5",
+            "themes":{"Mode":["Light","Dark"]},
+            "variables":{"ink":{"type":"color","value":[
+                {"theme":{"Mode":"Light"},"value":"#111111"},
+                {"theme":{"Mode":"Dark"},"value":"#eeeeee"}
+            ]}},
+            "children":[]
+        }"##,
+    )
+    .unwrap()
+    .value;
+    let mut state = EditorState::from_document(document);
+    let rect = Rect::xywh(0.0, 0.0, VARIABLES_PANEL_WIDTH, 480.0);
+    let panel = VariablesPanel::for_editor(&state);
+    let chip = panel.chip_rect(rect);
+    let mut backend = TextCaptureBackend::default();
+    panel.paint(
+        &mut PaintCx {
+            backend: &mut backend,
+        },
+        rect,
+    );
+    assert!(backend
+        .texts
+        .iter()
+        .zip(&backend.origins)
+        .any(|(text, origin)| text == "Light" && chip.contains(*origin)));
+    assert!(state.ui.variables.active_theme.is_empty());
+    let point = Point2D::new(chip.origin.x + 10.0, chip.origin.y + 12.0);
+    apply_hit(&mut state, panel.hit_test(rect, point).unwrap(), 0);
+    assert_eq!(state.editor_ui.axis_dropdown_open.as_deref(), Some("Mode"));
+    assert!(state.ui.variables.active_theme.is_empty());
+    let open = VariablesPanel::for_editor(&state);
+    let dark = Point2D::new(
+        point.x,
+        chip.origin.y + chip.size.y + 4.0 + 1.5 * DROPDOWN_ROW_HEIGHT,
+    );
+    apply_hit(&mut state, open.hit_test(rect, dark).unwrap(), 1);
+    assert_eq!(state.ui.variables.active_theme["Mode"], "Dark");
+    assert_eq!(
+        state.resolve_variable("ink"),
+        Some(&VariableScalar::Str("#eeeeee".into()))
+    );
+}
+
+#[test]
+fn axis_picker_switches_values_above_search_and_preserves_other_axes() {
+    use crate::widgets::variables_panel_flow::apply_hit;
+    let mut state = state_with_three_vars();
+    for index in 0..4 {
+        state.create_variable(
+            &format!("gap-{index}"),
+            VariableKind::Number,
+            VariableScalar::Num(1.0),
+        );
+    }
+    let themes = state.doc.themes.get_or_insert_with(Default::default);
+    themes.insert("density".into(), vec!["sm".into(), "lg".into()]);
+    themes.insert("mode".into(), vec!["light".into(), "dark".into()]);
+    state
+        .ui
+        .variables
+        .active_theme
+        .insert("density".into(), "lg".into());
+    state.editor_ui.variables_current_axis = Some("mode".into());
+    let rect = Rect {
+        origin: Point2D::new(40.0, 80.0),
+        size: Point2D::new(VARIABLES_PANEL_MIN_WIDTH, 360.0),
+    };
+    for (index, expected) in ["light", "dark"].iter().enumerate() {
+        let panel = VariablesPanel::for_editor(&state);
+        assert!(panel.search_visible());
+        let chip = panel.chip_rect(rect);
+        let mut backend = TextCaptureBackend::default();
+        panel.paint(
+            &mut PaintCx {
+                backend: &mut backend,
+            },
+            rect,
+        );
+        assert!(backend
+            .texts
+            .iter()
+            .zip(&backend.origins)
+            .any(|(text, origin)| {
+                text == &state.ui.variables.active_theme["mode"] && chip.contains(*origin)
+            }));
+        let point = Point2D::new(chip.origin.x + 10.0, chip.origin.y + 12.0);
+        let hit = panel.hit_test(rect, point).unwrap();
+        assert_eq!(hit, VariablesPanelHit::AxisChip(1));
+        apply_hit(&mut state, hit, 0);
+        let open = VariablesPanel::for_editor(&state);
+        let row = Point2D::new(
+            point.x,
+            chip.origin.y + chip.size.y + 4.0 + (index as f32 + 0.5) * DROPDOWN_ROW_HEIGHT,
+        );
+        apply_hit(&mut state, open.hit_test(rect, row).unwrap(), 1);
+        assert_eq!(state.ui.variables.active_theme["mode"], *expected);
+        assert_eq!(state.ui.variables.active_theme["density"], "lg");
+        assert!(state.editor_ui.axis_dropdown_open.is_none());
+        assert!(!state.editor_ui.variables_search_focus);
+    }
+}
+
+#[test]
 fn axis_dropdown_hit_routes_to_named_value() {
     let mut s = state_with_three_vars();
     s.doc.themes.get_or_insert_with(Default::default).insert(
@@ -68,7 +177,7 @@ fn axis_dropdown_hit_routes_to_named_value() {
         origin: Point2D::new(0.0, 0.0),
         size: Point2D::new(VARIABLES_PANEL_WIDTH, p.intrinsic_height()),
     };
-    let chip = p.chip_rect(rect, 0);
+    let chip = p.chip_rect(rect);
     let menu_y = chip.origin.y + chip.size.y + 4.0;
     let click_y = menu_y + DROPDOWN_ROW_HEIGHT * 0.5;
     let click_x = chip.origin.x + 10.0;
@@ -131,7 +240,7 @@ fn hit_test_returns_variant_menu_for_column_header_click() {
         origin: Point2D::new(0.0, 0.0),
         size: Point2D::new(VARIABLES_PANEL_WIDTH, p.intrinsic_height()),
     };
-    let y = HEADER_HEIGHT + 8.0 + CHIP_HEIGHT / 2.0;
+    let y = HEADER_HEIGHT + COLUMN_HEADER_HEIGHT / 2.0;
     match p.hit_test(rect, Point2D::new(value_column_x(rect) + 4.0, y)) {
         Some(VariablesPanelHit::ToggleVariantMenu(value)) => assert_eq!(value, "Default"),
         other => panic!("expected ToggleVariantMenu(Default), got {other:?}"),

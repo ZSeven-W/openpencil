@@ -245,6 +245,10 @@ impl Toolbar {
     /// Returns `None` for a click outside any button or on a
     /// separator gap.
     pub fn hit_test(&self, rect: Rect, point: Point2D) -> Option<ToolbarHit> {
+        self.button_at(rect, point).map(|(hit, _)| hit)
+    }
+
+    pub(super) fn button_at(&self, rect: Rect, point: Point2D) -> Option<(ToolbarHit, Rect)> {
         if point.x < rect.origin.x
             || point.x > rect.origin.x + rect.size.x
             || point.y < rect.origin.y
@@ -272,7 +276,7 @@ impl Toolbar {
                         size: Point2D::new(BUTTON_SIZE, BUTTON_SIZE),
                     };
                     if button_rect.contains(point) {
-                        return Some(ToolbarHit::Tool(*tool));
+                        return Some((ToolbarHit::Tool(*tool), button_rect));
                     }
                     y += BUTTON_SIZE;
                     prev_was_item = true;
@@ -286,7 +290,7 @@ impl Toolbar {
                         size: Point2D::new(BUTTON_SIZE, BUTTON_SIZE),
                     };
                     if button_rect.contains(point) {
-                        return Some(ToolbarHit::Action(*action));
+                        return Some((ToolbarHit::Action(*action), button_rect));
                     }
                     y += BUTTON_SIZE;
                     prev_was_item = true;
@@ -303,7 +307,7 @@ impl Toolbar {
                         size: Point2D::new(BUTTON_SIZE, BUTTON_SIZE + SHAPE_SLOT_BOTTOM_EXTRA),
                     };
                     if button_rect.contains(point) {
-                        return Some(ToolbarHit::ToggleShapePicker);
+                        return Some((ToolbarHit::ToggleShapePicker, button_rect));
                     }
                     y += BUTTON_SIZE + SHAPE_SLOT_BOTTOM_EXTRA;
                     prev_was_item = true;

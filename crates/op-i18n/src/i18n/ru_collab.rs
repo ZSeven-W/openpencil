@@ -705,6 +705,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "Удалить переход",
         "flow.dragNote" => "Перетащите на слой, чтобы добавить аннотацию",
         "flow.dragJump" => "Перетащите на фрейм, чтобы создать переход",
+        "tooltip.align.centerH" => "По центру по горизонтали",
+        "tooltip.align.centerV" => "По центру по вертикали",
+        "tooltip.align.top" => "По верхнему краю",
+        "tooltip.align.bottom" => "По нижнему краю",
+        "tooltip.align.distributeH" => "Распределить по горизонтали",
+        "tooltip.align.distributeV" => "Распределить по вертикали",
         _ => return None,
     })
 }

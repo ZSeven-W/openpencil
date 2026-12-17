@@ -520,6 +520,7 @@ fn icon_only_git_button_centers_glyph_in_hover_rect() {
 
 #[derive(Default)]
 struct SvgColorCapture {
+    outlines: Vec<Rect>,
     svgs: Vec<Color>,
     fills: Vec<(String, Point2D, f32, f32, Color)>,
 }
@@ -528,7 +529,9 @@ impl crate::RenderBackend for SvgColorCapture {
     fn begin_frame(&mut self) {}
     fn end_frame(&mut self) {}
     fn fill_rect(&mut self, _: Rect, _: Color) {}
-    fn stroke_rect(&mut self, _: Rect, _: Color, _: f32) {}
+    fn stroke_rect(&mut self, rect: Rect, _: Color, _: f32) {
+        self.outlines.push(rect);
+    }
     fn draw_text(&mut self, _: &crate::TextLayout, _: Point2D) {}
     fn clip_rect(&mut self, _: Rect) {}
     fn stroke_line(&mut self, _: Point2D, _: Point2D, _: Color, _: f32) {}
@@ -547,6 +550,39 @@ impl crate::RenderBackend for SvgColorCapture {
     fn resize(&mut self, _: u32, _: u32) {}
     fn dpi_scale(&self) -> f32 {
         1.0
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn green_control_shows_the_next_window_action_only_on_hover() {
+    let bounds = Rect::xywh(0.0, 0.0, 960.0, TOP_BAR_HEIGHT);
+    let center = PAD + TRAFFIC_DOT / 2.0 + TRAFFIC_STEP * 2.0;
+    let mut ui = EditorUiState::default();
+    for (hover, maximized, side) in [
+        (false, false, None),
+        (true, false, Some(6.0)),
+        (true, true, Some(4.0)),
+    ] {
+        ui.window_maximized = maximized;
+        ui.topbar_traffic_hover = hover;
+        let bar = TopBar::for_editor_ui(&ui);
+        let mut backend = SvgColorCapture::default();
+        bar.paint(
+            &mut PaintCx {
+                backend: &mut backend,
+            },
+            bounds,
+        );
+        let outline = backend
+            .outlines
+            .iter()
+            .find(|rect| nearly_eq(rect.origin.x, center - 3.0));
+        assert_eq!(outline.map(|rect| rect.size.x), side);
+        assert_eq!(
+            bar.window_control_at(bounds, Point2D::new(center, TOP_BAR_HEIGHT / 2.0)),
+            Some(crate::widgets::WindowControl::Maximize)
+        );
     }
 }
 

@@ -20,13 +20,22 @@ impl WidgetHost {
     /// layer / chat / overlay drags, and the chrome hover washes.
     pub fn apply_cursor_move(&mut self, x: f32, y: f32) -> bool {
         let changed = self.route_cursor_move(x, y);
-        op_editor_ui::widgets::canvas_prototype_connections::tooltip::update(
+        let flow_changed = op_editor_ui::widgets::canvas_prototype_connections::tooltip::update(
             &mut self.editor_state,
             &self.layout_scene,
             Point2D::new(self.last_viewport_w, self.last_viewport_h),
             Point2D::new(x, y),
             self.now_ms,
-        ) || changed
+        );
+        op_editor_ui::widgets::control_tooltip::update(
+            &mut self.editor_state,
+            Point2D::new(x, y),
+            Point2D::new(self.last_viewport_w, self.last_viewport_h),
+            None,
+            self.layer_panel_owner,
+            self.now_ms,
+        ) || flow_changed
+            || changed
     }
 
     fn route_cursor_move(&mut self, x: f32, y: f32) -> bool {

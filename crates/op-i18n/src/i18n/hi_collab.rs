@@ -679,6 +679,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "नेविगेशन लिंक हटाएँ",
         "flow.dragNote" => "टिप्पणी जोड़ने के लिए परत पर खींचें",
         "flow.dragJump" => "लिंक बनाने के लिए फ़्रेम पर खींचें",
+        "tooltip.align.centerH" => "क्षैतिज केंद्र में संरेखित करें",
+        "tooltip.align.centerV" => "लंबवत केंद्र में संरेखित करें",
+        "tooltip.align.top" => "ऊपर संरेखित करें",
+        "tooltip.align.bottom" => "नीचे संरेखित करें",
+        "tooltip.align.distributeH" => "क्षैतिज रूप से वितरित करें",
+        "tooltip.align.distributeV" => "लंबवत वितरित करें",
         _ => return None,
     })
 }

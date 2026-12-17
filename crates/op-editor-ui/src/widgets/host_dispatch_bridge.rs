@@ -239,8 +239,20 @@ pub trait VariablesHostExt: VariablesHostSurface {
             return true;
         }
         let now_ms = self.host_now_ms();
+        let added = matches!(hit, super::variables_panel::VariablesPanelHit::AddVariant);
         match vars_panel_flow::apply_hit(self.host_editor_state_mut(), hit, now_ms) {
             VariablesPanelDispatch::Handled => {
+                if added {
+                    let state = self.host_editor_state_mut();
+                    state.editor_ui.variables_scroll_x =
+                        VariablesPanel::for_editor(state).columns(vars_rect).max;
+                }
+                self.host_mark_dirty();
+                true
+            }
+            VariablesPanelDispatch::StartColumnDrag => {
+                vars.columns(vars_rect)
+                    .start_drag(self.host_editor_state_mut(), x);
                 self.host_mark_dirty();
                 true
             }

@@ -64,6 +64,7 @@ pub(super) fn paint_panel(panel: &VariablesPanel, cx: &mut PaintCx<'_>, rect: Re
     paint_variant_header(panel, cx, rect, &labels);
     paint_search_row(panel, cx, rect, &labels);
     paint_rows(panel, cx, rect, &labels);
+    panel.columns(rect).paint_scrollbar(cx, &theme);
     paint_footer(panel, cx, rect, footer_top, &labels);
     menus::paint_menus(panel, cx, rect, &labels);
 }
@@ -259,11 +260,17 @@ fn paint_variant_header(
         header_bottom + 23.0,
     );
 
-    let value_x = value_column_x(rect);
+    header::paint_axis_picker(panel, cx, rect);
+    let columns = panel.columns(rect);
+    cx.backend.save();
+    cx.backend.clip_rect(columns.viewport);
     let variants = panel.variant_column_labels();
-    let col_w = variant_column_width(rect, variants.len());
+    let col_w = columns.width;
     for (idx, variant) in variants.iter().enumerate() {
-        let x = value_x + col_w * idx as f32;
+        if !columns.visible(idx) {
+            continue;
+        }
+        let x = columns.origin() + col_w * idx as f32;
         if panel.renaming_variant.as_deref() == Some(*variant) {
             let input_state = panel.rename_text_input(RenameTarget::Variant(variant));
             let value = input_state.map(|input| input.text()).unwrap_or(variant);
@@ -320,6 +327,7 @@ fn paint_variant_header(
             );
         }
     }
+    cx.backend.restore();
     paint_feedback(
         panel,
         cx,
@@ -367,6 +375,7 @@ fn paint_rows(
     cx.backend.clip_rect(viewport);
     let variants = panel.variant_column_labels();
     let active_axis = panel.active_axis_label();
+    let columns = panel.columns(rect);
     let scroll = panel.effective_scroll(rect);
     for (idx, var) in panel.rows.iter().enumerate() {
         let y = viewport.origin.y - scroll + ROW_HEIGHT * idx as f32;
@@ -396,11 +405,17 @@ fn paint_rows(
             );
         }
         paint_variable_name_cell(panel, cx, rect, var, idx, y);
+        cx.backend.save();
+        cx.backend.clip_rect(columns.viewport);
         for (variant_idx, variant) in variants.iter().enumerate() {
+            if !columns.visible(variant_idx) {
+                continue;
+            }
             let scalar = panel.variant_scalar_for(var, active_axis, variant);
             let cell_rect = panel.value_cell_rect_at(rect, idx, variant_idx, variants.len().max(1));
             paint_value_cell(panel, cx, var, (source, variant_idx), scalar, cell_rect);
         }
+        cx.backend.restore();
         // `⋯` overflow button — TS shows it on row hover only
         // (`opacity-0 group-hover:opacity-100`); it also stays while
         // its menu is open.

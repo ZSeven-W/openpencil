@@ -691,6 +691,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "画面遷移を削除",
         "flow.dragNote" => "レイヤーにドラッグして注釈を追加",
         "flow.dragJump" => "フレームにドラッグして画面遷移を作成",
+        "tooltip.align.centerH" => "水平方向中央揃え",
+        "tooltip.align.centerV" => "垂直方向中央揃え",
+        "tooltip.align.top" => "上揃え",
+        "tooltip.align.bottom" => "下揃え",
+        "tooltip.align.distributeH" => "水平方向に均等配置",
+        "tooltip.align.distributeV" => "垂直方向に均等配置",
         _ => return None,
     })
 }

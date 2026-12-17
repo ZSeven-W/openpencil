@@ -675,6 +675,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "Navigationslink löschen",
         "flow.dragNote" => "Für eine Anmerkung auf eine Ebene ziehen",
         "flow.dragJump" => "Für einen Link auf einen Rahmen ziehen",
+        "tooltip.align.centerH" => "Horizontal zentrieren",
+        "tooltip.align.centerV" => "Vertikal zentrieren",
+        "tooltip.align.top" => "Oben ausrichten",
+        "tooltip.align.bottom" => "Unten ausrichten",
+        "tooltip.align.distributeH" => "Horizontal verteilen",
+        "tooltip.align.distributeV" => "Vertikal verteilen",
         _ => return None,
     })
 }

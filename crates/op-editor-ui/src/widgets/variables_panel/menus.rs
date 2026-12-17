@@ -155,35 +155,12 @@ pub(super) fn paint_menus(
 
 fn paint_axis_dropdown(panel: &VariablesPanel, cx: &mut PaintCx<'_>, rect: Rect) {
     let theme = panel.theme;
-    let Some(open_axis) = panel.dropdown_open.as_deref() else {
+    let Some((chip, values, menu_rect)) = panel.axis_dropdown(rect) else {
         return;
-    };
-    let Some((chip_idx, _)) = panel
-        .chips
-        .iter()
-        .enumerate()
-        .find(|(_, c)| c.axis == open_axis)
-    else {
-        return;
-    };
-    let Some(values) = panel.axis_values(open_axis) else {
-        return;
-    };
-    let chip_rect = panel.chip_rect(rect, chip_idx);
-    let menu_y = chip_rect.origin.y + chip_rect.size.y + 4.0;
-    let menu_rect = Rect {
-        origin: Point2D::new(chip_rect.origin.x, menu_y),
-        size: Point2D::new(DROPDOWN_WIDTH, DROPDOWN_ROW_HEIGHT * (values.len() as f32)),
     };
     paint_popover_card(cx, &theme, menu_rect, 12.0);
-    let active_value = panel
-        .chips
-        .iter()
-        .find(|c| c.axis == open_axis)
-        .map(|c| c.value.clone())
-        .unwrap_or_default();
     for (i, v) in values.iter().enumerate() {
-        let row_y = menu_y + (i as f32) * DROPDOWN_ROW_HEIGHT;
+        let row_y = menu_rect.origin.y + (i as f32) * DROPDOWN_ROW_HEIGHT;
         paint_feedback(
             panel,
             cx,
@@ -194,7 +171,7 @@ fn paint_axis_dropdown(panel: &VariablesPanel, cx: &mut PaintCx<'_>, rect: Rect)
             },
             8.0,
         );
-        if *v == active_value {
+        if *v == chip.value {
             let highlight = Rect {
                 origin: Point2D::new(menu_rect.origin.x + 4.0, row_y + 3.0),
                 size: Point2D::new(menu_rect.size.x - 8.0, DROPDOWN_ROW_HEIGHT - 6.0),

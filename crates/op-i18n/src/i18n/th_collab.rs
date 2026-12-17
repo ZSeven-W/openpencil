@@ -677,6 +677,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "ลบลิงก์นำทาง",
         "flow.dragNote" => "ลากไปยังเลเยอร์เพื่อเพิ่มคำอธิบายประกอบ",
         "flow.dragJump" => "ลากไปยังเฟรมเพื่อสร้างลิงก์นำทาง",
+        "tooltip.align.centerH" => "จัดกึ่งกลางแนวนอน",
+        "tooltip.align.centerV" => "จัดกึ่งกลางแนวตั้ง",
+        "tooltip.align.top" => "จัดชิดด้านบน",
+        "tooltip.align.bottom" => "จัดชิดด้านล่าง",
+        "tooltip.align.distributeH" => "กระจายตามแนวนอน",
+        "tooltip.align.distributeV" => "กระจายตามแนวตั้ง",
         _ => return None,
     })
 }

@@ -148,10 +148,14 @@ pub fn base_animation_deadline_ms(
     {
         next = earliest(next, deadline);
     }
-    if let Some(deadline) = crate::widgets::canvas_prototype_connections::tooltip::deadline(
-        &state.editor_ui,
-    )
-    .filter(|due| *due > now_ms)
+    if let Some(deadline) =
+        crate::widgets::canvas_prototype_connections::tooltip::deadline(&state.editor_ui)
+            .filter(|due| *due > now_ms)
+    {
+        next = earliest(next, deadline);
+    }
+    if let Some(deadline) =
+        crate::widgets::control_tooltip::next_deadline_ms(&state.editor_ui, now_ms)
     {
         next = earliest(next, deadline);
     }

@@ -400,13 +400,23 @@ impl WidgetHostNative {
 
     fn apply_cursor_move_inner(&mut self, x: f32, y: f32) -> bool {
         let changed = self.route_cursor_move(x, y);
-        op_editor_ui::widgets::canvas_prototype_connections::tooltip::update(
+        let flow_changed = op_editor_ui::widgets::canvas_prototype_connections::tooltip::update(
             &mut self.editor_state,
             &self.layout_scene,
             op_editor_ui::Point2D::new(self.last_viewport_w, self.last_viewport_h),
             op_editor_ui::Point2D::new(x, y),
             self.now_ms,
-        ) || changed
+        );
+        let git = self.git_panel_rect(self.last_viewport_w, self.last_viewport_h);
+        op_editor_ui::widgets::control_tooltip::update(
+            &mut self.editor_state,
+            op_editor_ui::Point2D::new(x, y),
+            op_editor_ui::Point2D::new(self.last_viewport_w, self.last_viewport_h),
+            git,
+            self.layer_panel_owner,
+            self.now_ms,
+        ) || flow_changed
+            || changed
     }
 
     fn route_cursor_move(&mut self, x: f32, y: f32) -> bool {

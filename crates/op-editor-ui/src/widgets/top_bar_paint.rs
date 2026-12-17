@@ -45,7 +45,7 @@ impl TopBar {
         // `decorations(false)` window ships none. The desktop
         // runner wires custom-dot clicks via `window_control_at`.
         if self.show_traffic_controls && !cfg!(target_os = "macos") {
-            paint_window_control_dots(cx, rect, self.traffic_hover);
+            paint_window_control_dots(cx, rect, self.traffic_hover, self.maximized);
         }
         // ── Left cluster ───────────────────────────────────────
         // sidebar toggle │ file-menu │ Figma │ Home — each group split
@@ -588,14 +588,9 @@ pub(crate) fn paint_account_button(
                 origin: Point2D::new(x + (ICON_BUTTON - AVATAR) / 2.0, center_y - AVATAR / 2.0),
                 size: Point2D::new(AVATAR, AVATAR),
             };
-            crate::widgets::account_avatar_paint::paint_account_avatar_initials(
+            crate::widgets::account_avatar_paint::paint_top_bar_avatar(
                 cx,
                 theme,
-                account,
-                avatar_rect,
-            );
-            crate::widgets::account_avatar_paint::paint_account_avatar_image(
-                cx,
                 account,
                 avatar_rect,
             );

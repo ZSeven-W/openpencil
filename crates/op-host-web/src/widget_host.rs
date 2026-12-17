@@ -554,6 +554,14 @@ impl WidgetHost {
         {
             return true;
         }
+        if op_editor_ui::widgets::control_tooltip::next_deadline_ms(
+            &self.editor_state.editor_ui,
+            self.now_ms,
+        )
+        .is_some()
+        {
+            return true;
+        }
         op_editor_ui::widgets::top_bar_tooltip::next_deadline_ms(
             &self.editor_state.editor_ui,
             self.now_ms,

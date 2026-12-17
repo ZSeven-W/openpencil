@@ -31,7 +31,7 @@ pub fn scroll_variables_panel(
     state: &mut EditorState,
     panel_rect: Option<Rect>,
     point: Point2D,
-    delta_y: f32,
+    delta: Point2D,
 ) -> Option<bool> {
     if !state.editor_ui.variables_panel_open {
         return None;
@@ -41,12 +41,21 @@ pub fn scroll_variables_panel(
         return None;
     }
     use crate::widgets::variables_panel::VariablesPanel;
-    let max = VariablesPanel::for_editor(state).max_scroll(panel_rect);
-    Some(scroll_by_max(
+    let panel = VariablesPanel::for_editor(state);
+    let columns = panel.columns(panel_rect);
+    let offset = (columns.offset - delta.x).clamp(0.0, columns.max);
+    let moved = offset != columns.offset;
+    state.editor_ui.variables_scroll_x = offset;
+    if moved {
+        state.editor_ui.variables_variant_menu_value = None;
+        state.editor_ui.axis_dropdown_open = None;
+    }
+    let vertical = scroll_by_max(
         &mut state.editor_ui.variables_scroll,
-        -delta_y,
-        max,
-    ))
+        -delta.y,
+        panel.max_scroll(panel_rect),
+    );
+    Some(moved || vertical)
 }
 
 /// Scroll the floating Design-MD panel body.

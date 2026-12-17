@@ -38,6 +38,23 @@ fn button_centre(host: &WidgetHostNative, button: TopBarButton) -> Point2D {
 }
 
 #[test]
+fn vertical_toolbar_tooltip_wakes_and_clears_on_exit() {
+    let mut host = hosted();
+    let rect = host.toolbar_rect(VIEWPORT_W, VIEWPORT_H);
+    host.set_now_ms(1000);
+    host.apply_cursor_move(rect.origin.x + rect.size.x / 2.0, rect.origin.y + 16.0);
+    assert!(host.editor_state().editor_ui.toolbar_hover.is_some());
+    assert_eq!(
+        host.next_animation_deadline_ms(),
+        Some(1000 + TOOLTIP_DWELL_MS)
+    );
+    host.set_now_ms(1000 + TOOLTIP_DWELL_MS);
+    assert!(host.top_bar_tooltip_showing());
+    host.apply_cursor_move(750.0, 420.0);
+    assert!(!host.top_bar_tooltip_showing());
+}
+
+#[test]
 fn hovering_a_chrome_button_starts_the_dwell_clock() {
     let mut host = hosted();
     host.set_now_ms(1_000);

@@ -675,6 +675,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "Eliminar enlace de navegación",
         "flow.dragNote" => "Arrastra a una capa para añadir una anotación",
         "flow.dragJump" => "Arrastra a un marco para crear un enlace",
+        "tooltip.align.centerH" => "Centrar horizontalmente",
+        "tooltip.align.centerV" => "Centrar verticalmente",
+        "tooltip.align.top" => "Alinear arriba",
+        "tooltip.align.bottom" => "Alinear abajo",
+        "tooltip.align.distributeH" => "Distribuir horizontalmente",
+        "tooltip.align.distributeV" => "Distribuir verticalmente",
         _ => return None,
     })
 }

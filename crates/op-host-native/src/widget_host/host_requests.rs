@@ -154,6 +154,12 @@ impl WidgetHostNative {
         {
             return true;
         }
+        if op_editor_ui::widgets::control_tooltip::visible(
+            &self.editor_state.editor_ui,
+            self.now_ms,
+        ) {
+            return true;
+        }
         op_editor_ui::widgets::top_bar_tooltip::visible_button(
             &self.editor_state.editor_ui,
             self.now_ms,

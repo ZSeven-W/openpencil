@@ -675,6 +675,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "Hapus tautan navigasi",
         "flow.dragNote" => "Seret ke lapisan untuk menambahkan anotasi",
         "flow.dragJump" => "Seret ke bingkai untuk membuat tautan navigasi",
+        "tooltip.align.centerH" => "Tengahkan secara horizontal",
+        "tooltip.align.centerV" => "Tengahkan secara vertikal",
+        "tooltip.align.top" => "Ratakan atas",
+        "tooltip.align.bottom" => "Ratakan bawah",
+        "tooltip.align.distributeH" => "Distribusikan secara horizontal",
+        "tooltip.align.distributeV" => "Distribusikan secara vertikal",
         _ => return None,
     })
 }

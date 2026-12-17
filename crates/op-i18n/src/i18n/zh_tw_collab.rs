@@ -675,6 +675,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "刪除頁面跳轉",
         "flow.dragNote" => "拖曳至圖層以新增流程標註",
         "flow.dragJump" => "拖曳至畫板以建立頁面跳轉",
+        "tooltip.align.centerH" => "水平置中對齊",
+        "tooltip.align.centerV" => "垂直置中對齊",
+        "tooltip.align.top" => "頂端對齊",
+        "tooltip.align.bottom" => "底端對齊",
+        "tooltip.align.distributeH" => "水平分佈",
+        "tooltip.align.distributeV" => "垂直分佈",
         _ => return None,
     })
 }

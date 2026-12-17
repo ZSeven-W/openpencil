@@ -89,7 +89,10 @@ fn prototype_tooltip_handles_and_annotation_controls_follow_the_current_style() 
         }
     }
     let names: Vec<_> = buttons.iter().map(|button| button.1).collect();
-    assert_eq!(names, ["flow.edit", "flow.solid", "flow.dot", "flow.deleteNote"]);
+    assert_eq!(
+        names,
+        ["flow.edit", "flow.solid", "flow.dot", "flow.deleteNote"]
+    );
     assert!(wire::press(&mut state, &scene, canvas, buttons[1].0));
     assert_eq!(label(&state, buttons[1].0), Some("flow.dashed"));
     assert!(wire::press(&mut state, &scene, canvas, buttons[2].0));

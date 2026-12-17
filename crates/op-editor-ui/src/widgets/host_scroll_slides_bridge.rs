@@ -30,11 +30,41 @@ pub trait ScrollHostSurface: EditorHostSurface {
 }
 
 pub trait ScrollHostExt: ScrollHostSurface {
+    fn scroll_variables_wheel(
+        &mut self,
+        point: Point2D,
+        dy: f32,
+        shift: bool,
+        viewport: (f32, f32),
+    ) -> bool {
+        let delta = if shift {
+            Point2D::new(dy, 0.0)
+        } else {
+            Point2D::new(0.0, dy)
+        };
+        self.try_scroll_variables_panel_shared(point.x, point.y, delta, viewport.0, viewport.1)
+    }
+
+    fn drag_variable_columns(&mut self, x: f32, vw: f32, vh: f32) -> bool {
+        let Some(grab) = self.host_editor_state().editor_ui.variables_column_drag else {
+            return false;
+        };
+        let Some(rect) = self.scroll_variables_panel_rect(vw, vh) else {
+            self.host_editor_state_mut().editor_ui.variables_column_drag = None;
+            return false;
+        };
+        let state = self.host_editor_state_mut();
+        let panel = super::variables_panel::VariablesPanel::for_editor(state);
+        panel.columns(rect).drag(state, x, grab);
+        self.host_mark_dirty();
+        true
+    }
+
     fn try_scroll_variables_panel_shared(
         &mut self,
         x: f32,
         y: f32,
-        dy: f32,
+        delta: Point2D,
         vw: f32,
         vh: f32,
     ) -> bool {
@@ -43,7 +73,7 @@ pub trait ScrollHostExt: ScrollHostSurface {
             self.host_editor_state_mut(),
             panel_rect,
             Point2D::new(x, y),
-            dy,
+            delta,
         ) else {
             return false;
         };

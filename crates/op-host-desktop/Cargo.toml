@@ -336,6 +336,7 @@ accesskit_macos = "0.26"
 # Scaffolded + compiled here; on-device Narrator verification is pending.
 [target.'cfg(target_os = "windows")'.dependencies]
 accesskit_windows = "0.33"
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 # Accessibility (#67) — Linux AT-SPI (D-Bus) bridge. The Unix adapter is
 # windowless (`Adapter::new` takes only the handler trio, no window

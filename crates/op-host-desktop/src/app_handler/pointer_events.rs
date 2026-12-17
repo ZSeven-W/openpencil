@@ -115,6 +115,8 @@ impl DesktopApp {
     }
 
     pub(super) fn on_left_press(&mut self, event_loop: &ActiveEventLoop) -> bool {
+        #[cfg(target_os = "windows")]
+        let previous = self.title_bar_press.take();
         // Drain queued cursor move so hover state is current before press lands.
         if self.drain_pending_cursor_move() {
             self.redraw_dirty = true;
@@ -200,6 +202,18 @@ impl DesktopApp {
                 && tb.hit_test(tb_rect, p).is_none()
             {
                 if let Some(w) = self.window.as_ref() {
+                    #[cfg(target_os = "windows")]
+                    if w.fullscreen().is_none() && w.is_resizable() {
+                        let press = crate::windows_title_bar::Press::new(
+                            self.cursor_x * self.dpi,
+                            self.cursor_y * self.dpi,
+                        );
+                        if press.is_double_click(previous) {
+                            w.set_maximized(!w.is_maximized());
+                            return false;
+                        }
+                        self.title_bar_press = Some(press);
+                    }
                     let _ = w.drag_window();
                 }
                 return false;
@@ -417,6 +431,10 @@ impl DesktopApp {
     /// so leaving it open would starve a queued action (an admission approval,
     /// for example) until some later unrelated click happened to close it.
     pub(super) fn on_focus_lost(&mut self) {
+        #[cfg(target_os = "windows")]
+        {
+            self.title_bar_press = None;
+        }
         if !self.collab_runtime.local_edit_in_flight() {
             return;
         }

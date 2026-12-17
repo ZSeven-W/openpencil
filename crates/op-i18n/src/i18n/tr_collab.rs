@@ -675,6 +675,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "Gezinme bağlantısını sil",
         "flow.dragNote" => "Açıklama eklemek için bir katmana sürükleyin",
         "flow.dragJump" => "Bağlantı oluşturmak için bir çerçeveye sürükleyin",
+        "tooltip.align.centerH" => "Yatay ortala",
+        "tooltip.align.centerV" => "Dikey ortala",
+        "tooltip.align.top" => "Üste hizala",
+        "tooltip.align.bottom" => "Alta hizala",
+        "tooltip.align.distributeH" => "Yatay dağıt",
+        "tooltip.align.distributeV" => "Dikey dağıt",
         _ => return None,
     })
 }

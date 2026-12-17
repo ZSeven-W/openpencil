@@ -163,6 +163,7 @@ pub struct EditorUiState {
     /// `theme.button_hover` wash. Stable per frame (same VisibleSections
     /// + fill-picker state feed paint + the host hover update).
     pub property_action_hover: Option<usize>,
+    pub property_hint_key: Option<&'static str>,
     /// PropertyPanel Design / Code tab currently under the cursor. Drives a
     /// visible pill on inactive tabs.
     pub property_tab_hover: Option<PropertyTab>,
@@ -294,6 +295,8 @@ pub struct EditorUiState {
     /// Toolbar button currently hovered — drives the per-button
     /// `theme.button_hover` wash on the vertical tool column.
     pub toolbar_hover: Option<crate::toolbar_state::ToolbarHover>,
+    pub control_hint: Option<crate::toolbar_state::ControlHint>,
+    pub hint_pointer_down: bool,
     /// Last-selected shape tool — drives the toolbar shape slot's
     /// icon. Always one of Rect / Ellipse / Polygon / Line / Pen.
     pub shape_tool: Tool,
@@ -384,6 +387,7 @@ pub struct EditorUiState {
     /// Window is in fullscreen. macOS hides the native traffic
     /// lights then, so the TopBar drops its left-edge reservation.
     pub window_fullscreen: bool,
+    pub window_maximized: bool,
     /// Raised when the TopBar fullscreen button is clicked. The host
     /// runner (which owns the window) consumes it next frame to toggle
     /// the actual window fullscreen, then clears it.
@@ -464,11 +468,9 @@ pub struct EditorUiState {
     /// Whether the Interactions section's Navigate/Back/Remove popover
     /// is open. `false` = closed.
     pub interaction_menu_open: bool,
-    /// Which Interactions dropdown is open (`Some` iff
-    /// `interaction_menu_open`).
+    /// Which Interactions dropdown is open (`Some` iff `interaction_menu_open`).
     pub interaction_menu_target: Option<crate::interaction_edit_apply::InteractionMenuTarget>,
-    /// Row index hovered in the open Interactions popover (`None` =
-    /// none).
+    /// Row index hovered in the open Interactions popover (`None` = none).
     pub interaction_menu_hover: Option<usize>,
     pub editor_connections: crate::prototype::ConnectionVisibility,
     pub viewer_connections: crate::prototype::ConnectionVisibility,
@@ -655,6 +657,8 @@ pub struct EditorUiState {
     pub variables_search_focus: bool,
     /// Vertical scroll offset (px) of the variables row list.
     pub variables_scroll: jian_core::scroll::ScrollState,
+    pub variables_scroll_x: f32,
+    pub variables_column_drag: Option<f32>,
     /// Variable row whose `⋯` overflow menu (Rename / Delete) is open.
     /// Indexes the UNFILTERED `doc.variables` order.
     pub variables_row_menu: Option<usize>,

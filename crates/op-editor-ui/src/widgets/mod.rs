@@ -399,6 +399,7 @@ pub mod comment_popover;
 pub mod component_browser_flow;
 mod component_browser_kits;
 pub mod component_browser_panel;
+pub mod control_tooltip;
 pub mod deck_boards;
 pub(crate) mod design_md_line_cache;
 pub mod design_md_markdown;

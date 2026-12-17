@@ -12,6 +12,7 @@ use op_editor_core::prototype::PrototypeHover;
 
 fn eligible(ui: &EditorUiState) -> bool {
     !ui.touch_chrome()
+        && !ui.hint_pointer_down
         && !ui.prototype.menu_open
         && !ui.preview.mode
         && !ui.workspace.visible

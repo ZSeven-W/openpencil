@@ -675,6 +675,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "flow.deleteJump" => "Supprimer le lien de navigation",
         "flow.dragNote" => "Glisser vers un calque pour l’annoter",
         "flow.dragJump" => "Glisser vers un cadre pour créer un lien",
+        "tooltip.align.centerH" => "Centrer horizontalement",
+        "tooltip.align.centerV" => "Centrer verticalement",
+        "tooltip.align.top" => "Aligner en haut",
+        "tooltip.align.bottom" => "Aligner en bas",
+        "tooltip.align.distributeH" => "Répartir horizontalement",
+        "tooltip.align.distributeV" => "Répartir verticalement",
         _ => return None,
     })
 }

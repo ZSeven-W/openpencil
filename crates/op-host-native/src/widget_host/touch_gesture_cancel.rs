@@ -142,6 +142,12 @@ impl WidgetHostNative {
         cancelled |= self.text_edit_selection_drag.take().is_some();
         cancelled |= self.panel_resize.take().is_some();
         cancelled |= self.variables_resize.take().is_some();
+        cancelled |= self
+            .editor_state
+            .editor_ui
+            .variables_column_drag
+            .take()
+            .is_some();
         cancelled |= self.node_drag.take().is_some();
         cancelled |= self.handle_drag.take().is_some();
         cancelled |= self.rotate_drag.take().is_some();

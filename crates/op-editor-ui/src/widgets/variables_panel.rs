@@ -6,6 +6,7 @@ use jian_ops_schema::variable::{VariableKind, VariableScalar, VariableValue};
 use op_editor_core::editor_ui_state::VariableRowFocus;
 use op_editor_core::{ButtonPressTarget, EditorState, Locale, VariablesPanelButton};
 
+mod columns;
 mod empty_state;
 mod geometry;
 mod header;
@@ -20,7 +21,6 @@ const ROW_HEIGHT: f32 = 44.0;
 const HEADER_HEIGHT: f32 = 44.0;
 const COLUMN_HEADER_HEIGHT: f32 = 36.0;
 const FOOTER_HEIGHT: f32 = 40.0;
-const CHIP_HEIGHT: f32 = 20.0;
 const PAD_X: f32 = 16.0;
 const SWATCH_SIZE: f32 = 18.0;
 const NAME_COLUMN_WIDTH: f32 = 220.0;
@@ -67,6 +67,7 @@ pub enum VariablesPanelHit {
     AddTheme,
     TogglePresetMenu,
     AddVariant,
+    ColumnScrollbar,
     ToggleVariantMenu(String),
     VariantMenuRename(String),
     VariantMenuDelete(String),
@@ -144,6 +145,7 @@ pub struct VariablesPanel {
     search_focus: bool,
     search_input: jian_core::text_input::TextInputState,
     scroll: f32,
+    scroll_x: f32,
     /// Open `⋯` row menu, keyed by UNFILTERED row index.
     row_menu_open: Option<usize>,
     hover: Option<VariablesPanelButton>,
@@ -194,16 +196,13 @@ impl VariablesPanel {
                     .collect()
             })
             .unwrap_or_default();
-        let chips: Vec<AxisChip> = state
-            .ui
-            .variables
-            .active_theme
-            .iter()
-            .map(|(axis, value)| AxisChip {
-                axis: axis.clone(),
-                value: value.clone(),
-            })
-            .collect();
+        let chips = op_editor_core::variables_resolve::effective_theme(
+            &state.doc,
+            &state.ui.variables.active_theme,
+        )
+        .into_iter()
+        .map(|(axis, value)| AxisChip { axis, value })
+        .collect();
         // Theme axes + their value lists.
         let mut themes: Vec<(String, Vec<String>)> = state
             .doc
@@ -254,6 +253,7 @@ impl VariablesPanel {
             search_focus: state.editor_ui.variables_search_focus,
             search_input,
             scroll: state.editor_ui.variables_scroll.offset,
+            scroll_x: state.editor_ui.variables_scroll_x,
             row_menu_open: state.editor_ui.variables_row_menu,
             hover: state.editor_ui.variables_panel_hover,
             pressed: match state.editor_ui.pressed_button {
@@ -316,7 +316,8 @@ impl VariablesPanel {
     }
 
     pub fn variant_column_count(&self) -> usize {
-        self.variant_column_labels().len()
+        self.axis_values(self.active_axis_label())
+            .map_or(1, |values| values.len().max(1))
     }
 
     fn variant_scalar_for<'a>(
@@ -403,7 +404,7 @@ impl VariablesPanel {
     /// The clip viewport the rows scroll within.
     pub(in crate::widgets) fn rows_viewport(&self, rect: Rect) -> Rect {
         let top = self.rows_start_y(rect);
-        let bottom = rect.origin.y + rect.size.y - FOOTER_HEIGHT;
+        let bottom = rect.origin.y + rect.size.y - FOOTER_HEIGHT - self.scrollbar_height(rect);
         Rect {
             origin: Point2D::new(rect.origin.x, top),
             size: Point2D::new(rect.size.x, (bottom - top).max(0.0)),
@@ -493,33 +494,41 @@ impl VariablesPanel {
             .map(|(_, values)| values.as_slice())
     }
 
-    /// Anchor rect of the chip at index `i` within `rect`. Mirrors
-    /// the paint walk in `paint` so hit-test + dropdown anchoring
-    /// stay aligned without re-measuring.
-    fn chip_rect(&self, rect: Rect, idx: usize) -> Rect {
-        let Some(chip) = self.chips.get(idx) else {
-            return Rect {
-                origin: Point2D::new(value_column_x(rect), rect.origin.y + HEADER_HEIGHT + 5.0),
-                size: Point2D::new(0.0, CHIP_HEIGHT),
-            };
-        };
-        let col_x = value_column_x(rect);
-        let labels = self.variant_column_labels_for_axis(&chip.axis);
-        let value_idx = labels
+    fn active_chip(&self) -> Option<(usize, &AxisChip)> {
+        let axis = self.active_axis_label();
+        if self.axis_values(axis)?.len() < 2 {
+            return None;
+        }
+        self.chips
             .iter()
-            .position(|label| *label == chip.value.as_str())
-            .unwrap_or(0);
-        let col_w = variant_column_width(rect, labels.len());
+            .enumerate()
+            .find(|(_, chip)| chip.axis == axis)
+    }
+
+    fn chip_rect(&self, rect: Rect) -> Rect {
+        let width = (name_column_width(rect) - PAD_X).min(120.0);
         Rect {
             origin: Point2D::new(
-                col_x + col_w * value_idx as f32,
+                value_column_x(rect) - width - PAD_X,
                 rect.origin.y + HEADER_HEIGHT + 5.0,
             ),
-            size: Point2D::new(
-                (label_width(&chip.value, 13.0) + 22.0).min(col_w - 8.0),
-                26.0,
-            ),
+            size: Point2D::new(width, 26.0),
         }
+    }
+
+    fn axis_dropdown(&self, rect: Rect) -> Option<(&AxisChip, &[String], Rect)> {
+        let axis = self.dropdown_open.as_deref()?;
+        let (_, chip) = self.active_chip()?;
+        if chip.axis != axis {
+            return None;
+        }
+        let values = self.axis_values(axis)?;
+        let anchor = self.chip_rect(rect);
+        let menu = Rect {
+            origin: Point2D::new(anchor.origin.x, anchor.origin.y + anchor.size.y + 4.0),
+            size: Point2D::new(DROPDOWN_WIDTH, DROPDOWN_ROW_HEIGHT * values.len() as f32),
+        };
+        Some((chip, values, menu))
     }
 
     fn add_theme_rect(&self, rect: Rect) -> Rect {
@@ -598,11 +607,11 @@ impl VariablesPanel {
     }
 
     fn variant_header_rect(&self, rect: Rect, idx: usize) -> Rect {
-        let variants = self.variant_column_labels();
-        let col_w = variant_column_width(rect, variants.len());
+        let columns = self.columns(rect);
+        let col_w = columns.width;
         Rect {
             origin: Point2D::new(
-                value_column_x(rect) + col_w * idx as f32 - 6.0,
+                columns.origin() + col_w * idx as f32 - 6.0,
                 rect.origin.y + HEADER_HEIGHT + 4.0,
             ),
             size: Point2D::new(col_w.min(176.0), 30.0),
@@ -631,10 +640,13 @@ impl VariablesPanel {
         let anchor = self.variant_header_rect(rect, idx);
         Rect {
             origin: Point2D::new(
-                anchor.origin.x + 6.0,
+                (anchor.origin.x + 6.0).clamp(
+                    rect.origin.x + PAD_X,
+                    rect.origin.x + rect.size.x - PAD_X - DROPDOWN_WIDTH,
+                ),
                 rect.origin.y + HEADER_HEIGHT + COLUMN_HEADER_HEIGHT + 4.0,
             ),
-            size: Point2D::new(176.0, menu_rows_height(variants.len())),
+            size: Point2D::new(DROPDOWN_WIDTH, menu_rows_height(variants.len())),
         }
     }
 
@@ -680,7 +692,7 @@ impl VariablesPanel {
         let y = self.row_y(rect, display_idx);
         Rect {
             origin: Point2D::new(rect.origin.x + PAD_X + 28.0, y + 7.0),
-            size: Point2D::new(NAME_COLUMN_WIDTH - 36.0, 30.0),
+            size: Point2D::new(name_column_width(rect) - 36.0, 30.0),
         }
     }
 
@@ -695,7 +707,7 @@ impl VariablesPanel {
         let width = variant_column_width(rect, variant_count);
         Rect {
             origin: Point2D::new(
-                value_column_x(rect) + width * variant as f32,
+                self.columns(rect).origin() + width * variant as f32,
                 self.row_y(rect, display_idx),
             ),
             size: Point2D::new(width, ROW_HEIGHT),
