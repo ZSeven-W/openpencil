@@ -61,6 +61,7 @@ serde_json = { workspace = true }
 resvg = { version = "0.48", default-features = false }
 
 [dev-dependencies]
+op-collab = { path = "../op-collab" }
 # Enable jian-scene's find-visit instrumentation so the canvas-viewport
 # paint tests can assert scene-traversal visit counts.
 jian-scene = { path = "../../vendor/jian/crates/jian-scene", features = ["test-support"] }

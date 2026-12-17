@@ -465,6 +465,7 @@ impl EditorState {
             }
         }
         if removed_any {
+            self.remove_detached_annotations();
             self.selection.set = kept;
             self.selection.anchor = self.selection.set.last().cloned().unwrap_or(NodeId::NONE);
             true

@@ -4943,6 +4943,7 @@ dependencies = [
  "jian-ui",
  "jian-widgets",
  "op-ai-skills",
+ "op-collab",
  "op-editor-core",
  "op-i18n",
  "op-util",

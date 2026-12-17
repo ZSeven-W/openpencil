@@ -425,6 +425,7 @@ impl WidgetHost {
                 backend: &mut *backend,
             };
             status.paint(&mut cx, status_rect);
+            status.paint_connection_hint(&mut cx, &self.editor_state, status_rect, self.now_ms);
         }
 
         // Workspace deck strip previews, canvas banners and the quality

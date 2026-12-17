@@ -710,8 +710,7 @@ pub fn apply_property_action(
         }
         A::TogglePrototypeConnections => {
             state.editor_ui.close_interaction_menu();
-            state.editor_ui.show_prototype_connections =
-                !state.editor_ui.show_prototype_connections;
+            state.editor_ui.toggle_prototype_connections();
             Handled
         }
         A::ToggleInteractionMenu(target) => {

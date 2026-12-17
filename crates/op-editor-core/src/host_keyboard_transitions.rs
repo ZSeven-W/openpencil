@@ -665,6 +665,9 @@ pub fn delete_owned_by_chrome_input(state: &EditorState) -> bool {
 
 /// Delete the selection, pushing the pre-delete snapshot onto history.
 pub fn delete_selection_with_history(state: &mut EditorState) -> bool {
+    if state.delete_prototype_selection() {
+        return true;
+    }
     if state.selection.is_empty() {
         return false;
     }

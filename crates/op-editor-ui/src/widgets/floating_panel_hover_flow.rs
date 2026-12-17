@@ -193,9 +193,42 @@ pub fn press_status_bar(
     point: Point2D,
 ) -> Option<StatusBarPressOutcome> {
     let bar = StatusBar::for_editor(state);
-    let btn = bar.control_at(rect, point)?;
+    let hit = bar.control_at(rect, point);
+    if state.editor_ui.prototype.menu_open && hit.is_none() {
+        if !bar.contains(rect, point) {
+            state.editor_ui.prototype.menu_open = false;
+        }
+        return Some(StatusBarPressOutcome::Handled);
+    }
+    let btn = hit?;
+    let was_open = std::mem::take(&mut state.editor_ui.prototype.menu_open);
     state.editor_ui.pressed_button = Some(ButtonPressTarget::StatusBar(btn));
     Some(match btn {
+        StatusBarButton::Connections => {
+            state.editor_ui.toggle_prototype_connections();
+            StatusBarPressOutcome::Handled
+        }
+        StatusBarButton::ConnectionMenu => {
+            state.editor_ui.prototype.menu_open = !was_open;
+            StatusBarPressOutcome::Handled
+        }
+        StatusBarButton::ShowJumps
+        | StatusBarButton::ShowNotes
+        | StatusBarButton::ShowAll
+        | StatusBarButton::HideAll => {
+            use op_editor_core::prototype::ConnectionVisibility;
+            let mut visibility = state.editor_ui.connection_visibility();
+            match btn {
+                StatusBarButton::ShowJumps => visibility.jumps = !visibility.jumps,
+                StatusBarButton::ShowNotes => visibility.notes = !visibility.notes,
+                StatusBarButton::ShowAll => visibility = ConnectionVisibility::ALL,
+                _ => visibility = ConnectionVisibility::NONE,
+            }
+            state.editor_ui.set_connection_visibility(visibility);
+            state.editor_ui.prototype.menu_open =
+                matches!(btn, StatusBarButton::ShowJumps | StatusBarButton::ShowNotes);
+            StatusBarPressOutcome::Handled
+        }
         StatusBarButton::Search => StatusBarPressOutcome::ZoomToFit,
         StatusBarButton::ZoomOut => StatusBarPressOutcome::ZoomOut,
         StatusBarButton::ZoomIn => StatusBarPressOutcome::ZoomIn,

@@ -147,6 +147,13 @@ impl WidgetHostNative {
     /// deadline alone would wake up, find nothing pending, and go back
     /// to sleep without ever drawing the tooltip.
     pub fn top_bar_tooltip_showing(&self) -> bool {
+        if op_editor_ui::widgets::canvas_prototype_connections::tooltip::deadline(
+            &self.editor_state.editor_ui,
+        )
+        .is_some_and(|due| due <= self.now_ms)
+        {
+            return true;
+        }
         op_editor_ui::widgets::top_bar_tooltip::visible_button(
             &self.editor_state.editor_ui,
             self.now_ms,

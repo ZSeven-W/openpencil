@@ -15,7 +15,12 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Color, Point2D, Rect, TextLayout};
 use jian_kit::{Badge, BadgeVariant, StatusBar as KitStatusBar};
+use op_editor_core::prototype::ConnectionVisibility;
 use op_editor_core::StatusBarButton;
+
+#[path = "prototype_status.rs"]
+mod prototype_status;
+use prototype_status::{ConnectionControls, CONNECTION_WIDTH};
 
 /// Width of the pill without the timeline toggle.
 pub const STATUS_BAR_WIDTH: f32 = 134.0;
@@ -37,14 +42,31 @@ const SEARCH_SECTION_W: f32 = 38.0;
 const ZOOM_HIT_HALF: f32 = 12.0;
 /// What the timeline toggle adds to the pill: a section gap and its glyph.
 const TIMELINE_SECTION_W: f32 = SECTION_GAP + ICON_SIZE;
+const FULL_WIDTH: f32 = STATUS_BAR_WIDTH + TIMELINE_SECTION_W + CONNECTION_WIDTH;
 
 /// The pill's width for this editor: wider by the timeline toggle where
 /// the timeline can show.
 pub fn status_bar_width(state: &op_editor_core::EditorState) -> f32 {
-    if crate::widgets::host_canvas_geometry::motion_timeline_available(state) {
-        STATUS_BAR_WIDTH + TIMELINE_SECTION_W
+    preferred_width(
+        crate::widgets::host_canvas_geometry::motion_timeline_available(state),
+        !state.editor_ui.workspace.visible,
+    )
+}
+
+fn preferred_width(timeline: bool, connections: bool) -> f32 {
+    match (timeline, connections) {
+        (false, _) => STATUS_BAR_WIDTH,
+        (true, false) => STATUS_BAR_WIDTH + TIMELINE_SECTION_W,
+        (true, true) => FULL_WIDTH,
+    }
+}
+
+pub(super) fn fitted_width(state: &op_editor_core::EditorState, available: f32) -> f32 {
+    let width = status_bar_width(state);
+    if width == FULL_WIDTH && width >= available {
+        width - CONNECTION_WIDTH
     } else {
-        STATUS_BAR_WIDTH
+        width
     }
 }
 
@@ -58,6 +80,7 @@ pub struct StatusBar {
     pub pressed: Option<StatusBarButton>,
     /// `Some(open)` when the pill carries the timeline toggle.
     pub timeline: Option<bool>,
+    connections: Option<ConnectionControls>,
 }
 
 impl StatusBar {
@@ -69,6 +92,7 @@ impl StatusBar {
             hover: None,
             pressed: None,
             timeline: None,
+            connections: None,
         }
     }
 
@@ -93,6 +117,7 @@ impl StatusBar {
             },
             timeline: crate::widgets::host_canvas_geometry::motion_timeline_available(state)
                 .then_some(state.editor_ui.motion_timeline.open),
+            connections: ConnectionControls::for_editor(state),
         }
     }
 
@@ -119,6 +144,13 @@ impl StatusBar {
     /// is the generous left band; the zoom minus / plus are square
     /// targets around their glyphs.
     pub fn control_at(&self, rect: Rect, point: Point2D) -> Option<StatusBarButton> {
+        if let Some(hit) = self
+            .connections
+            .as_ref()
+            .and_then(|control| control.hit(rect, point))
+        {
+            return Some(hit);
+        }
         if point.x < rect.origin.x
             || point.x > rect.origin.x + rect.size.x
             || point.y < rect.origin.y
@@ -174,7 +206,10 @@ impl Widget for StatusBar {
         LayoutBox {
             rect: Rect {
                 origin: Point2D::new(0.0, 0.0),
-                size: Point2D::new(STATUS_BAR_WIDTH, STATUS_BAR_HEIGHT),
+                size: Point2D::new(
+                    preferred_width(self.timeline.is_some(), self.connections.is_some()),
+                    STATUS_BAR_HEIGHT,
+                ),
             },
         }
     }
@@ -280,6 +315,9 @@ impl Widget for StatusBar {
                 1.4,
             );
         }
+        if let Some(control) = &self.connections {
+            control.paint(self, cx, rect);
+        }
     }
 
     fn access_node(&self) -> accesskit::Node {
@@ -366,7 +404,10 @@ mod tests {
     fn the_timeline_toggle_sits_at_the_right_end_where_it_can_show() {
         let mut state = op_editor_core::EditorState::new();
         let width = status_bar_width(&state);
-        assert_eq!(width, STATUS_BAR_WIDTH + TIMELINE_SECTION_W);
+        assert_eq!(
+            width,
+            STATUS_BAR_WIDTH + TIMELINE_SECTION_W + CONNECTION_WIDTH
+        );
         let rect = Rect {
             origin: Point2D::new(0.0, 0.0),
             size: Point2D::new(width, STATUS_BAR_HEIGHT),

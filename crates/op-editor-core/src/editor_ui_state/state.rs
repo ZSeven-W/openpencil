@@ -470,7 +470,9 @@ pub struct EditorUiState {
     /// Row index hovered in the open Interactions popover (`None` =
     /// none).
     pub interaction_menu_hover: Option<usize>,
-    pub show_prototype_connections: bool,
+    pub editor_connections: crate::prototype::ConnectionVisibility,
+    pub viewer_connections: crate::prototype::ConnectionVisibility,
+    pub prototype: crate::prototype::PrototypeUi,
     /// Fill/stroke colour-variable dropdown currently open in the
     /// PropertyPanel; `None` means closed.
     pub property_color_variable_picker_open: Option<crate::ui_draft::ColorTarget>,

@@ -322,18 +322,10 @@ fn string_literal(src: &str) -> Option<String> {
     None
 }
 
-pub fn static_navigation_paths(events: &EventHandlers) -> Vec<String> {
-    let handlers = events_map(Some(events));
-    handlers
-        .values()
-        .filter_map(Value::as_array)
-        .flatten()
-        .filter_map(|action| {
-            let fields = action.as_object().filter(|fields| fields.len() == 1)?;
-            let body = fields.get("push").or_else(|| fields.get("replace"))?;
-            string_literal(str_or_field(body, "path"))
-        })
-        .collect()
+pub(crate) fn static_navigation_path(action: &Value) -> Option<String> {
+    let fields = action.as_object().filter(|fields| fields.len() == 1)?;
+    let body = fields.get("push").or_else(|| fields.get("replace"))?;
+    string_literal(str_or_field(body, "path"))
 }
 
 /// Encode text as a Tier-1 string-literal expression source.
