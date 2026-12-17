@@ -1,6 +1,6 @@
 {
   "name": "openpencil",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OpenPencil design connector and embedded interactive Rust canvas for WorkBuddy — create, inspect, preview, edit, and export .op UI designs.",
   "author": {
     "name": "ZSeven-W",

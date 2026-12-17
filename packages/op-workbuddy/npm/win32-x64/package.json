@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/workbuddy-openpencil-win32-x64",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Atomic OpenPencil editor runtime for workbuddy-openpencil on Windows x64.",
   "license": "MIT",
   "repository": {

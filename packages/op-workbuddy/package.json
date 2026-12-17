@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/workbuddy-openpencil",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OpenPencil design connector, embedded interactive Rust canvas, and local MCP bridge for Tencent WorkBuddy.",
   "license": "MIT",
   "keywords": [
@@ -64,11 +64,11 @@
     "verify:install": "node scripts/verify-selective-install.mjs"
   },
   "optionalDependencies": {
-    "@zseven-w/workbuddy-openpencil-darwin-arm64": "0.1.0",
-    "@zseven-w/workbuddy-openpencil-darwin-x64": "0.1.0",
-    "@zseven-w/workbuddy-openpencil-linux-arm64": "0.1.0",
-    "@zseven-w/workbuddy-openpencil-linux-x64": "0.1.0",
-    "@zseven-w/workbuddy-openpencil-win32-arm64": "0.1.0",
-    "@zseven-w/workbuddy-openpencil-win32-x64": "0.1.0"
+    "@zseven-w/workbuddy-openpencil-darwin-arm64": "0.1.1",
+    "@zseven-w/workbuddy-openpencil-darwin-x64": "0.1.1",
+    "@zseven-w/workbuddy-openpencil-linux-arm64": "0.1.1",
+    "@zseven-w/workbuddy-openpencil-linux-x64": "0.1.1",
+    "@zseven-w/workbuddy-openpencil-win32-arm64": "0.1.1",
+    "@zseven-w/workbuddy-openpencil-win32-x64": "0.1.1"
   }
 }

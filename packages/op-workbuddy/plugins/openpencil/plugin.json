@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "openpencil",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Create, inspect, preview, and save editable OpenPencil designs in WorkBuddy.",
   "author": {
     "name": "ZSeven-W",

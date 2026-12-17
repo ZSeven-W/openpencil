@@ -8,7 +8,7 @@
     {
       "name": "openpencil",
       "source": "./plugins/openpencil",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Create, inspect, preview, and edit interactive .op UI designs in WorkBuddy with the local Rust OpenPencil canvas.",
       "category": "mcp-app",
       "keywords": [

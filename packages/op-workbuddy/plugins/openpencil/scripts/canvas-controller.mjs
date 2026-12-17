@@ -7,7 +7,7 @@ import { importCanvasImage } from './canvas-images.mjs';
 import { prepareCanvasBrowser, browserLaunchStatus } from './browser-launch.mjs';
 import { prepareCodegen, completeCodegen, pollCodegen, cancelCodegen, codegenSummary, frameworks } from './canvas-codegen.mjs';
 
-export const CANVAS_URI = 'ui://openpencil/canvas/v0.1.0.html';
+export const CANVAS_URI = 'ui://openpencil/canvas/v0.1.1.html';
 const schema = properties => ({ type: 'object', properties, additionalProperties: false });
 const filePath = { type: 'string', description: 'Absolute .op path; omit to create or reopen this session’s canvas.' };
 
@@ -256,7 +256,7 @@ export class CanvasController {
       if (message.method === 'initialize') {
         const result = upstream?.result || {
           protocolVersion: message.params?.protocolVersion || '2025-11-25',
-          serverInfo: { name: 'workbuddy-openpencil', version: '0.1.0' },
+          serverInfo: { name: 'workbuddy-openpencil', version: '0.1.1' },
         };
         result.capabilities = { ...result.capabilities, tools: { listChanged: true }, resources: {} };
         return reply(result);
