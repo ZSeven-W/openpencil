@@ -63,6 +63,9 @@ impl<'a> AIChatPlaceholder<'a> {
         point: Point2D,
         canonical: Option<&CanonicalTranscript>,
     ) -> Option<AIChatHit> {
+        if self.composer_collapsed {
+            return rect.contains(point).then_some(AIChatHit::ToggleCollapse);
+        }
         if let Some(hit) = self.open_model_picker_hit(rect, point) {
             return Some(hit);
         }
@@ -80,9 +83,6 @@ impl<'a> AIChatPlaceholder<'a> {
             return Some(AIChatHit::ToggleCollapse);
         }
         let can_use_model = !self.state.available_models.is_empty();
-        // Composer-only: nothing above the composer exists except the
-        // focused card's slim header, whose two glyphs both mean "take
-        // me to the Agent tab".
         if self.composer_only {
             if self.state.focused {
                 use crate::widgets::ai_chat_panel::COMPOSER_HEADER_HEIGHT;
@@ -91,6 +91,9 @@ impl<'a> AIChatPlaceholder<'a> {
                     size: Point2D::new(rect.size.x, COMPOSER_HEADER_HEIGHT),
                 };
                 if header.contains(point) {
+                    if super::ai_chat_panel_header::composer_collapse_rect(rect).contains(point) {
+                        return Some(AIChatHit::ToggleCollapse);
+                    }
                     return Some(AIChatHit::ToggleMaximize);
                 }
             }
@@ -416,7 +419,7 @@ impl<'a> AIChatPlaceholder<'a> {
     }
 
     pub fn resize_edge_at(&self, rect: Rect, point: Point2D) -> Option<ChatResizeEdge> {
-        if self.state.is_minimized() || self.state.maximized {
+        if self.composer_collapsed || self.state.is_minimized() || self.state.maximized {
             return None;
         }
         let left = rect.origin.x;
@@ -527,7 +530,7 @@ impl<'a> AIChatPlaceholder<'a> {
     /// `design_block_hover` to the design-hover update. Value-hashing stays the
     /// correctness anchor — there are no pointer / length shortcuts.
     pub fn cursor_probe(&self, rect: Rect, point: Point2D) -> ChatCursorProbe {
-        if self.state.messages.is_empty() {
+        if self.composer_collapsed || self.state.messages.is_empty() {
             // No transcript to resolve — the hit-test still handles the header,
             // input and overlays, and there is no design block to hover.
             return ChatCursorProbe {
@@ -569,7 +572,7 @@ impl<'a> AIChatPlaceholder<'a> {
     /// acceptable because the very next paint stores a build. Net on this path:
     /// zero transcript fingerprints.
     pub fn hit_test_current_build(&self, rect: Rect, point: Point2D) -> Option<AIChatHit> {
-        if self.state.messages.is_empty() {
+        if self.composer_collapsed || self.state.messages.is_empty() {
             // No transcript region — the non-transcript hits (header / input /
             // overlays) don't consult a canonical build, so this stays hash-free.
             return self.hit_test_with_canonical(rect, point, None);
@@ -590,7 +593,7 @@ impl<'a> AIChatPlaceholder<'a> {
         rect: Rect,
         point: Point2D,
     ) -> Option<op_editor_core::ChatFooterButton> {
-        if self.state.is_minimized() || self.model_picker.open {
+        if self.composer_collapsed || self.state.is_minimized() || self.model_picker.open {
             return None;
         }
         let input_rect = self.input_rect(rect);
@@ -655,7 +658,11 @@ impl<'a> AIChatPlaceholder<'a> {
     pub fn example_hover_at(&self, rect: Rect, point: Point2D) -> Option<usize> {
         // Examples are hoverable/clickable regardless of model connection (#43);
         // gate only on messages-empty / not-streaming / not-collapsed.
-        if !self.state.messages.is_empty() || self.is_streaming() || self.state.is_minimized() {
+        if self.composer_collapsed
+            || !self.state.messages.is_empty()
+            || self.is_streaming()
+            || self.state.is_minimized()
+        {
             return None;
         }
         // Same visibility predicate as paint: a pill dropped because it
@@ -672,7 +679,7 @@ impl<'a> AIChatPlaceholder<'a> {
     /// store in `EditorUiState.chat_tab_hover`). Returns `None` when the
     /// panel is collapsed or the cursor is not in the tab row zone.
     pub fn tab_hover_at(&self, rect: Rect, point: Point2D) -> Option<usize> {
-        if self.state.is_minimized() {
+        if self.composer_collapsed || self.state.is_minimized() {
             return None;
         }
         let tab_count = self.tabs_snapshot.len();
@@ -690,7 +697,8 @@ impl<'a> AIChatPlaceholder<'a> {
     /// outside the picker rect. Used by the host to update
     /// `EditorUiState::parallel_agents_picker_hover`.
     pub fn parallel_agents_picker_hover_at(&self, rect: Rect, point: Point2D) -> Option<u32> {
-        if !self.parallel_agents_picker_open || self.state.is_minimized() {
+        if self.composer_collapsed || !self.parallel_agents_picker_open || self.state.is_minimized()
+        {
             return None;
         }
         let input_rect = self.input_rect(rect);

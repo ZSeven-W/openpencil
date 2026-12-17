@@ -1,8 +1,7 @@
 //! The retired minimized AI chat bar. On desktop the conversation has
 //! ONE home — the rail's Agent tab — and everywhere else the chat is
 //! the composer card docked at the canvas floor, so `chat.minimize()`
-//! no longer has a form to take. These tests pin that retirement, and
-//! the floor-docked card that took the bar's place.
+//! no longer has a form to take.
 
 use super::WidgetHostNative;
 use op_editor_core::LeftPanelTab;
@@ -114,6 +113,47 @@ fn a_stale_drag_position_cannot_move_the_composer_card_off_the_canvas_floor() {
     assert_ne!(card.origin.x, 600.0, "the stale dragged x must be ignored");
 }
 
+#[test]
+fn composer_button_collapses_restores_and_opens_agent() {
+    let mut host = WidgetHostNative::new();
+    let (width, height) = VIEWPORT;
+    host.editor_state_mut().chat.set_input_text("保留这条草稿");
+    host.editor_state_mut().chat.focus_input_at_end(0);
+    let card = host.ai_chat_rect(width, height).unwrap();
+    let right = card.origin.x + card.size.x;
+    let top = card.origin.y + 15.0;
+    assert!(host.apply_click(right - 47.0, top, width, height));
+    let button = host.ai_chat_rect(width, height).unwrap();
+    assert_eq!(button.size, Point2D::new(36.0, 36.0));
+    assert!(!host.editor_state().chat.focused);
+    assert!(host.editor_state().editor_ui.chat_composer_only());
+    let panel = AIChatPlaceholder::from_editor(host.editor_state());
+    let previous = Point2D::new(right - 47.0, top);
+    assert_eq!(panel.hit_test(button, previous), None);
+    assert_eq!(panel.footer_hover_at(button, previous), None);
+    assert!(host.apply_click(
+        button.origin.x + 18.0,
+        button.origin.y + 18.0,
+        width,
+        height
+    ));
+    assert_eq!(host.ai_chat_rect(width, height), Some(card));
+    assert!(host.editor_state().chat.focused);
+    assert_eq!(host.editor_state().chat.input.text(), "保留这条草稿");
+    assert!(host.apply_click(right - 23.0, top, width, height));
+    assert!(host.editor_state().editor_ui.chat_pinned());
+}
+
+#[test]
+fn composer_button_shortcut_reopens_input_without_switching_tabs() {
+    let mut host = WidgetHostNative::new();
+    host.editor_state_mut().editor_ui.composer_collapsed = true;
+    assert!(host.apply_toggle_chat());
+    assert!(host.editor_state().chat.focused);
+    assert!(!host.editor_state().editor_ui.composer_collapsed);
+    assert!(host.editor_state().editor_ui.chat_composer_only());
+}
+
 /// RETIRED BEHAVIOUR (expand-on-click): clicking the minimized bar used
 /// to expand the panel and hand over the caret, because the bar read as
 /// an input. The caret half of that promise lives on in the card: a
@@ -143,8 +183,6 @@ fn clicking_the_composer_cards_input_hands_over_the_caret() {
         "focusing the composer must not enter the chat tab"
     );
     // The focused card grows its header; the unfocused one does not.
-    // Focused, the header's two glyphs both route to the Agent tab
-    // (the old maximize glyph's spot is one of them).
     let focused = host
         .ai_chat_rect(VIEWPORT.0, VIEWPORT.1)
         .expect("focused card placed");
@@ -156,7 +194,7 @@ fn clicking_the_composer_cards_input_hands_over_the_caret() {
     assert_eq!(
         AIChatPlaceholder::from_editor(host.editor_state()).hit_test(focused, header_point),
         Some(AIChatHit::ToggleMaximize),
-        "the focused card's header glyphs are the launcher, not a window control"
+        "the session title opens the Agent tab"
     );
     // The same absolute point is ABOVE the unfocused card: no header,
     // no launcher — the glyph only exists once the card is focused.

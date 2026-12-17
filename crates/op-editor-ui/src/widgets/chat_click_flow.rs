@@ -132,9 +132,14 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             if state.editor_ui.chat_pinned() {
                 return ChatClickStep::Dirty;
             }
-            // Same for the composer card's minimize glyph.
             if state.editor_ui.chat_composer_only() {
-                state.editor_ui.enter_chat_tab();
+                state.editor_ui.composer_collapsed = !state.editor_ui.composer_collapsed;
+                if state.editor_ui.composer_collapsed {
+                    state.chat.blur_input(now_ms);
+                } else {
+                    state.chat.focus_input_at_end(now_ms);
+                }
+                state.editor_ui.chat_header_hover = None;
                 state.editor_ui.close_chat_model_picker();
                 return ChatClickStep::Dirty;
             }
@@ -171,9 +176,6 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             if state.editor_ui.chat_pinned() {
                 return ChatClickStep::Dirty;
             }
-            // Composer-only: both glyphs on the card's header mean "open
-            // the conversation", and the conversation's one home is the
-            // rail's Agent tab. There is no floating panel to maximize.
             if state.editor_ui.chat_composer_only() {
                 state.editor_ui.enter_chat_tab();
                 state.editor_ui.close_chat_model_picker();

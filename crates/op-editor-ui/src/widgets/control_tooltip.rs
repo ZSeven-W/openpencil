@@ -193,7 +193,13 @@ fn target(
     }
     if let Some(button) = ui.chat_header_hover {
         let key = match button {
+            ChatHeaderButton::ToggleCollapse
+                if ui.chat_composer_only() && ui.composer_collapsed =>
+            {
+                "ai.restore"
+            }
             ChatHeaderButton::ToggleCollapse => "ai.collapse",
+            ChatHeaderButton::ToggleMaximize if ui.chat_composer_only() => "leftPanel.tab.chat",
             ChatHeaderButton::ToggleMaximize if state.chat.maximized => "ai.restore",
             ChatHeaderButton::ToggleMaximize => "ai.maximize",
             ChatHeaderButton::NewChat => return None,

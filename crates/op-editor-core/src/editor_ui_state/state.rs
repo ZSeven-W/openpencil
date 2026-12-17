@@ -26,6 +26,7 @@ pub struct EditorUiState {
     /// Whether this session's Chat-tab width bump has run (`CHAT_TAB_MIN_WIDTH`).
     /// Transient; the user's own drag is never overridden after the first bump.
     pub chat_tab_width_bumped: bool,
+    pub composer_collapsed: bool,
     /// Transient host ownership of chat; hides the internal Agent tab.
     pub host_owns_chat: bool,
     /// Responsive layout: live size class, touch density (≥44pt targets,
