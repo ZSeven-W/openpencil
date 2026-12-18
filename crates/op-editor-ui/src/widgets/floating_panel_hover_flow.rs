@@ -212,6 +212,11 @@ pub fn press_status_bar(
             state.editor_ui.prototype.menu_open = !was_open;
             StatusBarPressOutcome::Handled
         }
+        StatusBarButton::ScaleFlowLabels => {
+            state.editor_ui.scale_flow_labels = !state.editor_ui.scale_flow_labels;
+            state.editor_ui.prototype.menu_open = true;
+            StatusBarPressOutcome::Handled
+        }
         StatusBarButton::ShowJumps
         | StatusBarButton::ShowNotes
         | StatusBarButton::ShowAll

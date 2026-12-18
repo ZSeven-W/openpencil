@@ -66,7 +66,7 @@ impl WidgetHostNative {
         if self.is_panning_canvas() {
             return CursorHint::Grabbing;
         }
-        if self.dragging_frame_label() {
+        if self.dragging_frame_label() || self.editor_state.editor_ui.prototype.moving_label() {
             return CursorHint::Move;
         }
         // Modal overlays — keep the pointer the OS default.

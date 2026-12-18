@@ -12,6 +12,9 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 pub const FLOW_ROLE: &str = "openpencil.flow.v1";
+mod routing;
+use routing::ROUTING;
+pub use routing::{Anchor, Routing};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConnectionVisibility {
@@ -42,8 +45,18 @@ impl ConnectionVisibility {
 pub struct PrototypeUi {
     pub menu_open: bool,
     pub selected: Option<Link>,
+    pub selected_waypoint: Option<usize>,
     pub drag: Option<LinkDrag>,
     pub hover: Option<PrototypeHover>,
+    pub last_click: Option<(Adjustment, u64, (f32, f32))>,
+}
+
+impl PrototypeUi {
+    pub fn moving_label(&self) -> bool {
+        self.drag
+            .as_ref()
+            .is_some_and(|drag| matches!(drag.adjustment, Some((Adjustment::Label, ..))))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,8 +66,18 @@ pub struct PrototypeHover {
     pub since_ms: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Adjustment {
+    Label,
+    MoveWaypoint(usize),
+    InsertWaypoint(usize),
+    Source,
+}
+
 #[derive(Clone, Debug)]
 pub struct LinkDrag {
+    pub pressed_at: (f32, f32),
+    pub adjustment: Option<(Adjustment, f32, f32)>,
     pub source: NodeId,
     pub annotation: bool,
     pub original: Option<Link>,
@@ -65,6 +88,7 @@ pub struct LinkDrag {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Link {
+    pub routing: Routing,
     pub source: NodeId,
     pub target: NodeId,
     pub kind: LinkKind,
@@ -92,6 +116,8 @@ pub struct FlowStyle {
 
 #[derive(Serialize, Deserialize)]
 struct Binding {
+    #[serde(default, skip_serializing_if = "Routing::automatic")]
+    routing: Routing,
     from: String,
     to: String,
     style: FlowStyle,
@@ -124,7 +150,7 @@ fn binding(node: &PenNode) -> Option<Binding> {
     serde_json::from_str(base.explain.as_deref()?).ok()
 }
 
-pub(crate) fn is_flow_annotation(node: &PenNode) -> bool {
+pub fn is_flow_annotation(node: &PenNode) -> bool {
     binding(node).is_some()
 }
 
@@ -150,6 +176,11 @@ pub fn connections(roots: &[PenNode]) -> Vec<Link> {
                 (NodeId::new_opt(note.from), NodeId::new_opt(note.to))
             {
                 links.push(Link {
+                    routing: if note.routing.valid() {
+                        note.routing
+                    } else {
+                        Routing::default()
+                    },
                     source,
                     target,
                     kind: LinkKind::Annotation {
@@ -173,7 +204,9 @@ pub fn connections(roots: &[PenNode]) -> Vec<Link> {
                 continue;
             };
             let mut seen = HashMap::<&str, usize>::new();
-            for (trigger, actions) in events_map(Some(events)) {
+            let mut handlers = events_map(Some(events));
+            let routes = handlers.remove(ROUTING).unwrap_or_default();
+            for (trigger, actions) in handlers {
                 let Some(actions) = actions.as_array() else {
                     continue;
                 };
@@ -195,6 +228,11 @@ pub fn connections(roots: &[PenNode]) -> Vec<Link> {
                     }
                     seen.insert(target, links.len());
                     links.push(Link {
+                        routing: routes
+                            .get(&trigger)
+                            .and_then(|value| serde_json::from_value(value.clone()).ok())
+                            .filter(Routing::valid)
+                            .unwrap_or_default(),
                         source: NodeId::new(node.id_str()),
                         target: NodeId::new(target),
                         kind: LinkKind::Jump {
@@ -280,11 +318,30 @@ impl EditorState {
         original: Option<&Link>,
         destination: Option<&NodeId>,
     ) -> Option<EditorCommand> {
-        if !self.editor_ui.can_edit_prototype_connections() || !self.is_editable(source) {
+        self.routed_jump_command(source, original, destination, None, None)
+    }
+
+    pub fn routed_jump_command(
+        &self,
+        source: &NodeId,
+        original: Option<&Link>,
+        destination: Option<&NodeId>,
+        routing: Option<Routing>,
+        action: Option<&str>,
+    ) -> Option<EditorCommand> {
+        if !matches!(action, None | Some("push" | "replace")) {
             return None;
         }
-        let roots = self.active_children();
+        let (owner, child) = self.prototype_owner(source)?;
+        if !self.editor_ui.can_edit_prototype_connections() || !self.is_editable(&owner) {
+            return None;
+        }
+        let resolved = self.prototype_roots();
+        let roots = resolved.as_ref();
         let node = walkers::find_node(roots, source)?;
+        if node.base().locked == Some(true) || node.base().visible == Some(false) {
+            return None;
+        }
         let mut handlers = events_map(node.events());
         let path = if let Some(target) = destination {
             let root = roots.iter().find(|root| root.id_str() == target.as_str())?;
@@ -301,10 +358,7 @@ impl EditorState {
             None
         };
         if let Some(link) = original {
-            if link.source != *source
-                || Some(&link.target) == destination
-                || !connections(roots).contains(link)
-            {
+            if link.source != *source || !connections(roots).contains(link) {
                 return None;
             }
             let LinkKind::Jump {
@@ -320,14 +374,31 @@ impl EditorState {
                     .get_mut(trigger)
                     .and_then(|list| list.get_mut(*index))
                     .and_then(Value::as_object_mut)?;
-                let body = fields.values_mut().next()?;
+                let current = if fields.contains_key("push") {
+                    "push"
+                } else {
+                    "replace"
+                };
+                let next = action.unwrap_or(current);
+                if next == current
+                    && Some(&link.target) == destination
+                    && routing.as_ref().is_none_or(|route| route == &link.routing)
+                {
+                    return None;
+                }
+                let mut body = fields.remove(current)?;
                 if body.is_object() {
                     body["path"] = path;
                 } else {
-                    *body = path;
+                    body = path;
+                }
+                fields.insert(next.into(), body);
+                if routing.is_some() {
+                    routing::set_route(&mut handlers, trigger, routing);
                 }
             } else {
                 handlers.remove(trigger);
+                routing::set_route(&mut handlers, trigger, None);
             }
         } else {
             let path = path?;
@@ -337,16 +408,30 @@ impl EditorState {
             {
                 return None;
             }
-            handlers.insert("onTap".into(), json!([{"push": path}]));
+            handlers.insert("onTap".into(), json!([{(action.unwrap_or("push")): path}]));
+            routing::set_route(&mut handlers, "onTap", routing);
         }
-        let events = if handlers.is_empty() {
+        let events = if handlers.is_empty() && child.is_none() {
             Value::Null
         } else {
             Value::Object(handlers)
         };
+        let patch = if let Some(child) = child {
+            let instance = walkers::find_node(self.active_children(), &owner)?;
+            let mut overrides = serde_json::to_value(instance).ok()?;
+            if !overrides["descendants"][&child].is_null()
+                && !overrides["descendants"][&child].is_object()
+            {
+                return None;
+            }
+            overrides["descendants"][&child]["events"] = events;
+            json!({"descendants":overrides["descendants"]})
+        } else {
+            json!({"events":events})
+        };
         Some(EditorCommand::PatchNodeData {
-            node_id: source.clone(),
-            patch_json: json!({"events":events}).to_string(),
+            node_id: owner,
+            patch_json: patch.to_string(),
             page_id: None,
         })
     }
@@ -375,14 +460,32 @@ impl EditorState {
         style: FlowStyle,
         label: Option<&str>,
     ) -> Option<(NodeId, EditorCommand)> {
+        self.routed_annotation_command(source, target, original, style, label, None)
+    }
+
+    pub fn routed_annotation_command(
+        &self,
+        source: &NodeId,
+        target: &NodeId,
+        original: Option<&Link>,
+        style: FlowStyle,
+        label: Option<&str>,
+        routing: Option<Routing>,
+    ) -> Option<(NodeId, EditorCommand)> {
+        let roots = self.prototype_roots();
         if !self.editor_ui.can_edit_prototype_connections()
             || source == target
-            || !self.is_editable(source)
-            || walkers::find_node(self.active_children(), target).is_none()
+            || !self.is_editable(&self.prototype_owner(source)?.0)
+            || walkers::find_node(&roots, source).is_none()
+            || walkers::find_node(&roots, target).is_none()
         {
             return None;
         }
+        let routing = routing
+            .or_else(|| original.map(|link| link.routing.clone()))
+            .unwrap_or_default();
         let data = serde_json::to_string(&Binding {
+            routing: routing.clone(),
             from: source.as_str().into(),
             to: target.as_str().into(),
             style,
@@ -398,9 +501,13 @@ impl EditorState {
                 return None;
             };
             let name = label.unwrap_or(prior_label);
-            if &link.source != source
+            if !self.is_editable(&self.prototype_owner(&link.source)?.0)
                 || !self.is_subtree_unlocked(id)
-                || (&link.target == target && *prior == style && prior_label == name)
+                || (&link.source == source
+                    && &link.target == target
+                    && *prior == style
+                    && prior_label == name
+                    && routing == link.routing)
                 || !connections(self.active_children()).contains(link)
             {
                 return None;
@@ -427,6 +534,7 @@ impl EditorState {
     }
 
     pub fn delete_prototype_selection(&mut self) -> bool {
+        let waypoint = self.editor_ui.prototype.selected_waypoint.take();
         let Some(link) = self.editor_ui.prototype.selected.take() else {
             return false;
         };
@@ -439,6 +547,13 @@ impl EditorState {
             || self.editor_ui.preview.mode
         {
             return false;
+        }
+        if let Some(index) = waypoint {
+            self.editor_ui.prototype.drag = None;
+            self.editor_ui.prototype.last_click = None;
+            self.editor_ui.prototype.hover = None;
+            self.remove_connection_waypoint(&link, index);
+            return true;
         }
         if let LinkKind::Annotation { id, .. } = &link.kind {
             if connections(self.active_children()).contains(&link) && self.is_subtree_unlocked(id) {
@@ -453,7 +568,10 @@ impl EditorState {
 
     pub(crate) fn remove_detached_annotations(&mut self) {
         let mut ids = std::collections::HashSet::new();
-        walkers::collect_ids(self.active_children(), &mut ids);
+        if !self.active_children().iter().any(is_flow_annotation) {
+            return;
+        }
+        walkers::collect_ids(&self.prototype_roots(), &mut ids);
         self.active_children_mut().retain(|node| {
             binding(node).is_none_or(|link| {
                 [link.from, link.to]

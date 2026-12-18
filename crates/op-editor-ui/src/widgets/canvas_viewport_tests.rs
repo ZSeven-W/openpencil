@@ -63,6 +63,7 @@ enum Op {
 
 #[derive(Default)]
 struct RecordingBackend {
+    round_fills: Vec<(Rect, Color)>,
     ops: Vec<Op>,
     rects: usize,
     strokes: usize,
@@ -138,7 +139,8 @@ impl crate::RenderBackend for RecordingBackend {
         self.stroke_lines.push((from, to, color));
         self.ops.push(Op::Stroke);
     }
-    fn fill_round_rect(&mut self, rect: Rect, _: f32, _: Color) {
+    fn fill_round_rect(&mut self, rect: Rect, _: f32, color: Color) {
+        self.round_fills.push((rect, color));
         self.fill_rects.push(rect);
         self.rects += 1;
         self.ops.push(Op::Fill);

@@ -5,10 +5,11 @@ use op_editor_core::{EditorState, StatusBarButton as Button};
 pub(super) const CONNECTION_WIDTH: f32 = 54.;
 const MENU_WIDTH: f32 = 208.;
 const ROW_HEIGHT: f32 = 30.;
-const MENU_HEIGHT: f32 = 134.;
-const ACTIONS: [Button; 4] = [
+const MENU_HEIGHT: f32 = ROW_HEIGHT * ACTIONS.len() as f32 + 14.;
+const ACTIONS: [Button; 5] = [
     Button::ShowJumps,
     Button::ShowNotes,
+    Button::ScaleFlowLabels,
     Button::ShowAll,
     Button::HideAll,
 ];
@@ -16,7 +17,8 @@ const ACTIONS: [Button; 4] = [
 pub(super) struct ConnectionControls {
     visibility: ConnectionVisibility,
     open: bool,
-    labels: [&'static str; 4],
+    scale_labels: bool,
+    labels: [&'static str; ACTIONS.len()],
 }
 
 fn centers(rect: Rect) -> [Point2D; 2] {
@@ -38,7 +40,7 @@ fn menu(rect: Rect) -> Rect {
 }
 
 fn row(panel: Rect, index: usize) -> Rect {
-    let offset = if index >= 2 { 6. } else { 0. };
+    let offset = if index >= 3 { 6. } else { 0. };
     Rect::xywh(
         panel.origin.x + 4.,
         panel.origin.y + 4. + ROW_HEIGHT * index as f32 + offset,
@@ -58,8 +60,15 @@ impl ConnectionControls {
         Some(Self {
             visibility: ui.connection_visibility(),
             open: ui.prototype.menu_open,
-            labels: ["flow.jumps", "flow.notes", "flow.showAll", "flow.hideAll"]
-                .map(|key| translate(ui, key)),
+            scale_labels: ui.scale_flow_labels,
+            labels: [
+                "flow.jumps",
+                "flow.notes",
+                "flow.scaleLabels",
+                "flow.showAll",
+                "flow.hideAll",
+            ]
+            .map(|key| translate(ui, key)),
         })
     }
 
@@ -133,7 +142,7 @@ impl ConnectionControls {
         cx.backend.fill_rect(
             Rect::xywh(
                 panel.origin.x + 8.,
-                panel.origin.y + 66.,
+                panel.origin.y + 3. * ROW_HEIGHT + 6.,
                 MENU_WIDTH - 16.,
                 1.,
             ),
@@ -154,16 +163,22 @@ impl ConnectionControls {
                 };
                 cx.backend
                     .fill_oval(Rect::xywh(left + 10., middle - 4., 8., 8.), ink);
-                if self.visibility.shows(index == 1) {
-                    draw_icon(
-                        cx.backend,
-                        Icon::Check,
-                        Point2D::new(left + item.size.x - 22., middle - 7.),
-                        14.,
-                        theme.foreground,
-                        1.8,
-                    );
-                }
+            }
+            let checked = match action {
+                Button::ShowJumps => self.visibility.jumps,
+                Button::ShowNotes => self.visibility.notes,
+                Button::ScaleFlowLabels => self.scale_labels,
+                _ => false,
+            };
+            if checked {
+                draw_icon(
+                    cx.backend,
+                    Icon::Check,
+                    Point2D::new(left + item.size.x - 22., middle - 7.),
+                    14.,
+                    theme.foreground,
+                    1.8,
+                );
             }
             let label = TextLayout::single_run(
                 self.labels[index],
@@ -302,13 +317,20 @@ mod tests {
             ConnectionVisibility::NONE
         );
         click(&mut state, item(2));
+        assert!(state.editor_ui.scale_flow_labels);
+        assert!(state.editor_ui.prototype.menu_open);
+        assert!(!state.editor_ui.prototype_connections_visible());
+        click(&mut state, item(3));
         assert_eq!(
             state.editor_ui.connection_visibility(),
             ConnectionVisibility::ALL
         );
         assert!(!state.editor_ui.prototype.menu_open);
         click(&mut state, arrow);
-        click(&mut state, item(3));
+        assert!(state.editor_ui.scale_flow_labels);
+        click(&mut state, item(2));
+        assert!(!state.editor_ui.scale_flow_labels);
+        click(&mut state, item(4));
         assert!(!state.editor_ui.prototype_connections_visible());
         click(&mut state, arrow);
         click(&mut state, Point2D::new(20., 20.));

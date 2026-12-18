@@ -2,10 +2,14 @@ use super::{draw_icon, text_metrics, CanvasNodeDragOverlay, CanvasViewport, Icon
 use crate::layout_scene::{LayoutScene, SceneNode};
 use crate::{Color, Point2D, Rect, TextLayout};
 use op_editor_core::pen_node_ext::PenNodeExt;
-use op_editor_core::prototype::{connections, screens, FlowStyle, Link, LinkDrag, LinkKind};
+use op_editor_core::prototype::{
+    connections, screens, Adjustment, FlowStyle, Link, LinkDrag, LinkKind,
+};
 use op_editor_core::{EditorState, LayerContextTarget, NodeId, Tool};
 use std::collections::HashMap;
 mod curve;
+mod layout;
+pub use layout::Overlay;
 pub mod tooltip;
 use curve::{center, Curve};
 
@@ -26,6 +30,8 @@ fn square(point: Point2D, radius: f32) -> Rect {
 
 #[derive(Default)]
 struct Geometry<'a> {
+    origin: Point2D,
+    zoom: f32,
     rects: HashMap<&'a str, Rect>,
     order: Vec<&'a str>,
 }
@@ -51,6 +57,11 @@ impl<'a> Geometry<'a> {
         offset: Point2D,
         zoom: f32,
     ) {
+        let top = self.order.is_empty();
+        if top {
+            self.origin = offset;
+            self.zoom = zoom;
+        }
         for node in nodes.iter().filter(|node| !node.hidden) {
             let bounds = node.aggregate_bounds();
             let mut origin = offset;
@@ -70,13 +81,6 @@ impl<'a> Geometry<'a> {
             self.order.push(&node.id);
             self.collect(node.visible_children(), drag, origin, zoom);
         }
-    }
-
-    fn path(&self, link: &Link) -> Option<Curve> {
-        Curve::between(
-            *self.rects.get(link.source.as_str())?,
-            *self.rects.get(link.target.as_str())?,
-        )
     }
 
     fn handles(&self, state: &EditorState) -> Option<impl Iterator<Item = (Point2D, bool)>> {
@@ -136,19 +140,45 @@ impl<'a> Geometry<'a> {
     }
 }
 
-fn tools(link: &Link, path: &Curve) -> Vec<(Point2D, Icon)> {
-    let icons = if link.annotation() {
+fn label_scale(state: &EditorState, zoom: f32) -> f32 {
+    if state.editor_ui.scale_flow_labels {
+        zoom
+    } else {
+        1.
+    }
+}
+
+fn tools(link: &Link, path: &Curve, canvas: Rect, scale: f32) -> Vec<(Point2D, Icon)> {
+    let mut icons = if link.annotation() {
         vec![Icon::Pencil, Icon::Minus, Icon::ArrowRight, Icon::Trash]
     } else {
         vec![Icon::Trash]
     };
-    let start = path.middle.x - 14. * (icons.len() - 1) as f32;
+    if link.routing.custom_curve() {
+        icons.insert(icons.len() - 1, Icon::RotateCw);
+    }
+    let half = 14. * (icons.len() - 1) as f32;
+    let left = canvas.origin.x + half + 14.;
+    let right = (canvas.origin.x + canvas.size.x - half - 14.).max(left);
+    let start = path.middle.x.clamp(left, right) - half;
+    let top = canvas.origin.y + 14.;
+    let bottom = (canvas.origin.y + canvas.size.y - 14.).max(top);
+    let gap = if link.annotation() {
+        20. + 12. * scale
+    } else {
+        32.
+    };
+    let row = if path.middle.y - gap < top {
+        path.middle.y + gap
+    } else {
+        path.middle.y - gap
+    };
     icons
         .into_iter()
         .enumerate()
         .map(|(index, icon)| {
             (
-                Point2D::new(start + index as f32 * 28., path.middle.y - 32.),
+                Point2D::new(start + index as f32 * 28., row.clamp(top, bottom)),
                 icon,
             )
         })
@@ -197,15 +227,28 @@ pub(super) fn paint(
     canvas: Rect,
 ) {
     let geometry = Geometry::new(view, canvas);
+    let scale = label_scale(state, geometry.zoom);
     let theme = view.theme;
     let ui = &state.editor_ui.prototype;
     let editable = enabled(state);
-    let links = connections(state.active_children());
+    let mut links = connections(&state.prototype_roots());
+    if let Some(drag) = ui.drag.as_ref().filter(|drag| drag.adjustment.is_some()) {
+        if let Some(link) = links
+            .iter_mut()
+            .find(|link| Some(&**link) == drag.original.as_ref())
+        {
+            if let Some(routing) = geometry.adjust(drag, link) {
+                link.routing = routing;
+            }
+        }
+    }
+    let paths = geometry.paths(&links, state.editor_ui.connection_visibility());
     cx.backend.save();
     cx.backend.clip_rect(canvas);
     let mut labels = Vec::new();
     let mut controls = Vec::new();
-    for link in &links {
+    let mut hovered = None;
+    for (link, path) in paths {
         if !state
             .editor_ui
             .connection_visibility()
@@ -213,10 +256,14 @@ pub(super) fn paint(
         {
             continue;
         }
-        let Some(path) = geometry.path(link) else {
-            continue;
-        };
-        if editable && ui.drag.as_ref().and_then(|drag| drag.original.as_ref()) == Some(link) {
+        if editable
+            && ui
+                .drag
+                .as_ref()
+                .filter(|drag| drag.adjustment.is_none())
+                .and_then(|drag| drag.original.as_ref())
+                == Some(link)
+        {
             continue;
         }
         let selected = editable && state.selection.is_empty() && ui.selected.as_ref() == Some(link);
@@ -239,24 +286,54 @@ pub(super) fn paint(
                 (NOTE, *style)
             }
         };
-        path.paint(cx, color, style, selected);
+        let focused = ui
+            .selected_waypoint
+            .filter(|index| selected && *index < link.routing.via.len());
+        path.paint(cx, color, style, selected && focused.is_none());
         if selected && link.editable() {
-            controls = tools(link, &path);
+            for (index, handle) in layout::handles(link, &path).into_iter().enumerate() {
+                let active = ui.hover.filter(|hit| hit.center == (handle.x, handle.y));
+                hovered = hovered.or(active);
+                let radius = if active.is_some() { 7. } else { 5. };
+                if focused == Some(index) {
+                    cx.backend
+                        .fill_oval(square(handle, radius + 4.), Color::WHITE);
+                    cx.backend.fill_oval(square(handle, radius + 2.), color);
+                    cx.backend
+                        .fill_oval(square(handle, radius - 1.), Color::WHITE);
+                } else {
+                    cx.backend.fill_oval(square(handle, radius), Color::WHITE);
+                    cx.backend.fill_oval(square(handle, radius - 2.), color);
+                }
+            }
+            controls = tools(link, &path, canvas, scale);
         }
     }
     for (point, text, editing) in labels {
+        if scale != 1. {
+            cx.backend.save();
+            cx.backend.scale(Point2D::new(scale, scale), point);
+        }
         show_label(cx, point, &text, editing);
+        if scale != 1. {
+            cx.backend.restore();
+        }
     }
-    let mut hovered = None;
     for (point, icon) in controls {
         let active = ui.hover.filter(|hit| hit.center == (point.x, point.y));
         hovered = hovered.or(active);
-        let fill = if active.is_some() {
-            theme.button_hover
-        } else {
-            theme.popover
-        };
-        cx.backend.fill_round_rect(square(point, 13.), 6., fill);
+        let button = square(point, 13.);
+        cx.backend.fill_round_rect(
+            button,
+            6.,
+            Color {
+                a: 1.,
+                ..theme.popover
+            },
+        );
+        if active.is_some() {
+            cx.backend.fill_round_rect(button, 6., theme.button_hover);
+        }
         let ink = if icon == Icon::Trash {
             theme.destructive
         } else {
@@ -265,7 +342,7 @@ pub(super) fn paint(
         draw_icon(cx.backend, icon, square(point, 7.).origin, 14., ink, 1.6);
     }
     if editable {
-        if let Some(drag) = &ui.drag {
+        if let Some(drag) = ui.drag.as_ref().filter(|drag| drag.adjustment.is_none()) {
             let color = if drag.annotation { NOTE } else { theme.primary };
             let target = geometry
                 .destination(state, drag)
@@ -327,6 +404,21 @@ fn action(state: &mut EditorState, link: &Link, icon: Icon) {
         state.delete_prototype_selection();
         return;
     }
+    state.editor_ui.prototype.selected_waypoint = None;
+    if icon == Icon::RotateCw {
+        let routing = op_editor_core::prototype::Routing {
+            label_offset: link.routing.label_offset,
+            label_position: link.routing.label_position,
+            ..Default::default()
+        };
+        if state.adjust_connection(link, routing.clone()) {
+            state.editor_ui.prototype.selected = Some(Link {
+                routing,
+                ..link.clone()
+            });
+        }
+        return;
+    }
     if let LinkKind::Annotation { id, style, .. } = &link.kind {
         if icon == Icon::Pencil {
             rename(state, id.clone());
@@ -347,13 +439,33 @@ fn action(state: &mut EditorState, link: &Link, icon: Icon) {
     }
 }
 
-pub fn press(state: &mut EditorState, scene: &LayoutScene, canvas: Rect, point: Point2D) -> bool {
+#[cfg(test)]
+pub(crate) fn press(
+    state: &mut EditorState,
+    scene: &LayoutScene,
+    canvas: Rect,
+    point: Point2D,
+) -> bool {
+    press_at(state, scene, canvas, point, 0)
+}
+
+pub fn press_at(
+    state: &mut EditorState,
+    scene: &LayoutScene,
+    canvas: Rect,
+    point: Point2D,
+    now_ms: u64,
+) -> bool {
     state.editor_ui.prototype.hover = None;
+    let previous = state.editor_ui.prototype.last_click.take();
     if !enabled(state) {
         return false;
     }
     let geometry = Geometry::new(&CanvasViewport::from_editor(state, scene), canvas);
+    let revision = state.document_revision();
     let drag = |source: NodeId, annotation: bool, original: Option<Link>| LinkDrag {
+        pressed_at: (point.x, point.y),
+        adjustment: None,
         source,
         annotation,
         original,
@@ -364,7 +476,7 @@ pub fn press(state: &mut EditorState, scene: &LayoutScene, canvas: Rect, point: 
             canvas.size.x,
             canvas.size.y,
         ),
-        revision: state.document_revision(),
+        revision,
     };
     if let Some(handles) = geometry.handles(state) {
         for (handle, note) in handles {
@@ -372,33 +484,104 @@ pub fn press(state: &mut EditorState, scene: &LayoutScene, canvas: Rect, point: 
                 state.editor_ui.prototype.drag =
                     Some(drag(state.selection.anchor.clone(), note, None));
                 state.editor_ui.prototype.selected = None;
+                state.editor_ui.prototype.selected_waypoint = None;
                 return true;
             }
         }
     }
     let visibility = state.editor_ui.connection_visibility();
-    let mut links = connections(state.active_children());
-    links.retain(|link| visibility.shows(link.annotation()));
-    if let Some(selected) = state
+    let links = connections(&state.prototype_roots());
+    let paths = geometry.paths(&links, visibility);
+    let scale = label_scale(state, geometry.zoom);
+    let selected = state
         .editor_ui
         .prototype
         .selected
         .clone()
-        .filter(|link| state.selection.is_empty() && links.contains(link))
-    {
-        if let Some(path) = geometry.path(&selected) {
-            for (pos, icon) in tools(&selected, &path) {
+        .filter(|link| state.selection.is_empty() && link.editable() && links.contains(link));
+    if let Some(selected) = selected.as_ref() {
+        if let Some((_, path)) = paths.iter().find(|(link, _)| *link == selected) {
+            for (pos, icon) in tools(selected, path, canvas, scale) {
                 if square(pos, 13.).contains(point) {
-                    action(state, &selected, icon);
+                    action(state, selected, icon);
                     return true;
                 }
             }
         }
     }
-    for link in links.into_iter().rev() {
-        let Some(path) = geometry.path(&link) else {
+    state.editor_ui.prototype.selected_waypoint = None;
+    let double = |mode: Adjustment| {
+        previous.is_some_and(|(last, time, (left, top))| {
+            last == mode
+                && now_ms.saturating_sub(time)
+                    < op_editor_core::host_drag_transitions::CANVAS_DOUBLE_CLICK_MS
+                && (point.x - left).hypot(point.y - top) <= 5.
+        })
+    };
+    for (link, path) in paths.iter().rev() {
+        let LinkKind::Annotation { id, .. } = &link.kind else {
             continue;
         };
+        if !layout::label_rect(link, path.middle, scale).contains(point) {
+            continue;
+        }
+        if selected.as_ref() == Some(*link) && double(Adjustment::Label) {
+            rename(state, id.clone());
+            return true;
+        }
+        let midpoint = curve::at(&path.points, 0.5);
+        let mut adjustment = drag(link.source.clone(), true, Some((*link).clone()));
+        adjustment.adjustment = Some((
+            Adjustment::Label,
+            point.x - (path.middle.x - midpoint.x),
+            point.y - (path.middle.y - midpoint.y),
+        ));
+        state.clear_selection();
+        let ui = &mut state.editor_ui.prototype;
+        ui.selected = Some((*link).clone());
+        ui.last_click = Some((Adjustment::Label, now_ms, (point.x, point.y)));
+        ui.drag = Some(adjustment);
+        return true;
+    }
+    if let Some(selected) = selected {
+        if let Some((_, path)) = paths.iter().find(|(link, _)| **link == selected) {
+            let mode = if square(path.points[0], 8.).contains(point) {
+                Some(Adjustment::Source)
+            } else if let Some(index) = path
+                .waypoints(selected.routing.via.len())
+                .iter()
+                .position(|handle| square(*handle, 8.).contains(point))
+            {
+                let mode = Adjustment::MoveWaypoint(index);
+                if double(mode) {
+                    if let Some(updated) = state.remove_connection_waypoint(&selected, index) {
+                        state.editor_ui.prototype.selected = Some(updated);
+                    }
+                    return true;
+                }
+                state.editor_ui.prototype.selected_waypoint = Some(index);
+                state.editor_ui.prototype.last_click = Some((mode, now_ms, (point.x, point.y)));
+                Some(mode)
+            } else if path.hit(point) && !square(path.end, 11.).contains(point) {
+                Some(Adjustment::InsertWaypoint(
+                    path.insertion_index(point).min(selected.routing.via.len()),
+                ))
+            } else {
+                None
+            };
+            if let Some(mode) = mode {
+                let mut adjustment = drag(
+                    selected.source.clone(),
+                    selected.annotation(),
+                    Some(selected),
+                );
+                adjustment.adjustment = Some((mode, point.x, point.y));
+                state.editor_ui.prototype.drag = Some(adjustment);
+                return true;
+            }
+        }
+    }
+    for (link, path) in paths.into_iter().rev() {
         if !link.editable() {
             continue;
         }
@@ -408,13 +591,11 @@ pub fn press(state: &mut EditorState, scene: &LayoutScene, canvas: Rect, point: 
                 link.annotation(),
                 Some(link.clone()),
             ));
-        } else if !(path.hit(point)
-            || link.annotation() && square(path.middle, 12.).contains(point))
-        {
+        } else if !path.hit(point) {
             continue;
         }
         state.clear_selection();
-        state.editor_ui.prototype.selected = Some(link);
+        state.editor_ui.prototype.selected = Some(link.clone());
         return true;
     }
     state.editor_ui.prototype = Default::default();
@@ -426,6 +607,9 @@ pub fn move_drag(state: &mut EditorState, horizontal: f32, vertical: f32) -> boo
         return false;
     };
     drag.cursor = (horizontal, vertical);
+    if (horizontal - drag.pressed_at.0).hypot(vertical - drag.pressed_at.1) >= 3. {
+        state.editor_ui.prototype.last_click = None;
+    }
     true
 }
 
@@ -447,10 +631,45 @@ pub fn release(state: &mut EditorState, scene: &LayoutScene) -> bool {
         &CanvasViewport::from_editor(state, scene),
         Rect::xywh(left, top, width, height),
     );
+    if drag.original.is_some()
+        && (drag.cursor.0 - drag.pressed_at.0).hypot(drag.cursor.1 - drag.pressed_at.1) < 3.
+    {
+        return true;
+    }
+    if drag.adjustment.is_some() {
+        if let Some(link) = drag.original.as_ref() {
+            let Some(routing) = geometry.adjust(&drag, link) else {
+                return true;
+            };
+            if state.adjust_connection(link, routing.clone()) {
+                if let Some((Adjustment::InsertWaypoint(index), ..)) = drag.adjustment {
+                    state.editor_ui.prototype.selected_waypoint = Some(index);
+                }
+                state.editor_ui.prototype.selected = Some(Link {
+                    routing,
+                    ..link.clone()
+                });
+            }
+        }
+        return true;
+    }
     let Some(target) = geometry.destination(state, &drag) else {
         return true;
     };
     let original = drag.original.as_ref();
+    if let Some(link) = original.filter(|link| link.target == target) {
+        if let Some(rect) = geometry.rects.get(target.as_str()) {
+            let mut routing = link.routing.clone();
+            routing.target_anchor = layout::nearest_side(*rect, drag.cursor);
+            if state.adjust_connection(link, routing.clone()) {
+                state.editor_ui.prototype.selected = Some(Link {
+                    routing,
+                    ..link.clone()
+                });
+            }
+        }
+        return true;
+    }
     if drag.annotation {
         let style = match original.map(|link| &link.kind) {
             Some(LinkKind::Annotation { style, .. }) => *style,

@@ -23,6 +23,7 @@ pub enum StatusBarButton {
     ConnectionMenu,
     ShowJumps,
     ShowNotes,
+    ScaleFlowLabels,
     ShowAll,
     HideAll,
 }

@@ -94,7 +94,12 @@ pub(crate) fn hit(
         }
     }
     let link = selected?;
-    for (center, icon) in tools(link, &geometry.path(link)?) {
+    let geometry = Geometry::new(&view, canvas);
+    let links = op_editor_core::prototype::connections(&state.prototype_roots());
+    let paths = geometry.paths(&links, state.editor_ui.connection_visibility());
+    let (_, path) = paths.iter().find(|(item, _)| *item == link)?;
+    let scale = super::label_scale(state, geometry.zoom);
+    for (center, icon) in tools(link, path, canvas, scale) {
         if !square(center, 13.).contains(point) {
             continue;
         }
@@ -114,11 +119,26 @@ pub(crate) fn hit(
                 }
             }
             (_, Icon::Pencil) => "flow.edit",
+            (_, Icon::RotateCw) => "flow.resetCurve",
+            (_, Icon::Trash) if ui.prototype.selected_waypoint.is_some() => "flow.deleteWaypoint",
             (LinkKind::Annotation { .. }, Icon::Trash) => "flow.deleteNote",
             (_, Icon::Trash) => "flow.deleteJump",
             _ => return None,
         };
         return Some((center, label));
+    }
+    if link.annotation() && super::layout::label_rect(link, path.middle, scale).contains(point) {
+        return None;
+    }
+    for handle in super::layout::handles(link, path) {
+        if square(handle, 8.).contains(point) {
+            let hint = if link.routing.via.is_empty() {
+                "flow.addWaypoint"
+            } else {
+                "flow.moveWaypoint"
+            };
+            return Some((handle, hint));
+        }
     }
     None
 }
@@ -142,7 +162,9 @@ pub fn update(
     .map(|(center, label)| PrototypeHover {
         center: (center.x, center.y),
         label,
-        since_ms: previous.map_or(now_ms, |hover| hover.since_ms),
+        since_ms: previous
+            .filter(|hover| hover.label == label && hover.center == (center.x, center.y))
+            .map_or(now_ms, |hover| hover.since_ms),
     });
     state.editor_ui.prototype.hover = next;
     previous != next
