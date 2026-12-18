@@ -10,7 +10,11 @@ use op_editor_core::pen_node_ext::PenNodeExt;
 fn prototype_read_only_scope_allows_inspection_but_not_edits() {
     use tool_profile::{McpAccessProfile, McpScopes};
     let profile = McpAccessProfile::online(McpScopes::READ_ONLY);
-    for name in ["get_prototype_connections", "validate_prototype"] {
+    for name in [
+        "get_prototype_connections",
+        "validate_prototype",
+        "simulate_prototype",
+    ] {
         assert!(profile.refuse(name).is_none());
     }
     for name in [
@@ -44,7 +48,7 @@ fn tools_list_response_includes_all_registered_tools() {
     // TOOL_SCHEMAS without being added to the list below.
     assert_eq!(
         TOOL_SCHEMAS.len(),
-        166,
+        167,
         "tools/list catalog count must match the registered tools — add the new tool to this test"
     );
     // Production catalog excludes debug tools (we removed the
@@ -133,6 +137,7 @@ fn tools_list_response_includes_all_registered_tools() {
         "get_screenshot",
         "export_item",
         "get_prototype_connections",
+        "simulate_prototype",
         "validate_prototype",
         "set_prototype_connection",
         "remove_prototype_connection",

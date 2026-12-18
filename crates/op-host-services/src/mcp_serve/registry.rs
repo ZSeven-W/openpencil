@@ -81,12 +81,20 @@ pub(super) fn rebuild_registry(
     );
     register_tool!("get_screenshot", get_screenshot_snapshot(doc));
     register_tool!(
+        "simulate_prototype",
+        prototype_preview::Simulation(doc.clone())
+    );
+    register_tool!(
         "export_item",
         export_item_snapshot(doc).with_audio_mixing(!profile.deny_unshareable_tools)
     );
     for tool in op_mcp::prototype_tools::PrototypeTool::ALL {
         if should_register(requested_tool, tool.name()) {
-            r.register(Box::new(tool.snapshot(doc)));
+            if matches!(tool, op_mcp::prototype_tools::PrototypeTool::Validate) {
+                r.register(Box::new(prototype_preview::Validation(doc.clone())));
+            } else {
+                r.register(Box::new(tool.snapshot(doc)));
+            }
         }
     }
     for tool in op_mcp::motion_tools::MotionTool::ALL {

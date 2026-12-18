@@ -177,6 +177,11 @@ pub const TOOL_PROFILES: &[ToolProfile] = &[
     ),
     ToolProfile::new("export_item", ToolAccess::Read, ToolSurface::InMemory),
     ToolProfile::new(
+        "simulate_prototype",
+        ToolAccess::Read,
+        ToolSurface::InMemory,
+    ),
+    ToolProfile::new(
         "get_prototype_connections",
         ToolAccess::Read,
         ToolSurface::InMemory,
