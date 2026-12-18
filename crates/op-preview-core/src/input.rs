@@ -348,6 +348,7 @@ impl PreviewSession {
             t_ms,
         );
         scene_event.kind = kind;
+        self.track_hotspots(&scene_event, hit.as_deref());
         if self.handle_horizontal_drag(&scene_event) {
             return true;
         }
@@ -404,6 +405,7 @@ impl PreviewSession {
             (event.position.x, event.position.y),
             hit_node.as_deref(),
         );
+        self.track_hotspots(&event, hit_node.as_deref());
         if self.handle_horizontal_drag(&event) {
             return Vec::new();
         }

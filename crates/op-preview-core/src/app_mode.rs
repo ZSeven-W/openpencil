@@ -335,6 +335,8 @@ impl PreviewSession {
         // anchors since R4, so concurrent fingers cannot leak a stale
         // mapping across the switch).
         self.gesture_mappings.clear();
+        self.hotspots = Default::default();
+        self.interaction.clear_hover();
         app.page_idx = app.table.page_index(&app.current_path).unwrap_or(0);
         self.scene = op_pen_loader::pen_document_to_layout_scene_for_preview_with_measure(
             &app.promoted_doc,

@@ -322,19 +322,8 @@ impl PreviewSession {
         pinned_top: Option<&PinnedPaint>,
         now_ms: u64,
     ) {
-        let overlaid;
-        let scene = if self.runtime.widget_states.iter().next().is_none()
-            && !self.has_preview_widget_visuals()
-            && self.binding_sites.is_empty()
-            && !self.ui_actions.has_visual_state()
-            && !self.binding_overlay.has_visual_state()
-            && !self.scene_motion_needs_overlay()
-        {
-            &self.scene
-        } else {
-            overlaid = self.overlay_runtime_state(&self.scene);
-            &overlaid
-        };
+        let painted = self.scene_for_paint(fit);
+        let scene = painted.as_ref();
         let Some(page) = scene.active_page() else {
             return;
         };

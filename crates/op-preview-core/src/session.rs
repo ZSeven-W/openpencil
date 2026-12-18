@@ -164,6 +164,7 @@ pub struct PreviewSession {
     /// node, tracked by the dispatch paths in `input.rs` and exposed to
     /// paint via [`Self::interaction`].
     pub(crate) interaction: crate::interaction_state::InteractionState,
+    pub(crate) hotspots: crate::hotspots::Hotspots,
     /// The host-declared capability set (R4 `enter_with_capabilities`).
     /// Fail-closed: the legacy `enter` wrapper supplies an explicit
     /// all-false set, so an undeclared host capability can never read as
@@ -558,6 +559,7 @@ impl PreviewSession {
             transition: None,
             last_now_ms: now_ms,
             interaction: crate::interaction_state::InteractionState::default(),
+            hotspots: Default::default(),
             host_capabilities,
             effects,
             ui_actions,

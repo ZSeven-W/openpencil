@@ -30,10 +30,14 @@ impl DesktopApp {
     pub(super) fn on_cursor_moved(&mut self, position: PhysicalPosition<f64>) -> bool {
         self.cursor_x = position.x as f32 / self.dpi;
         self.cursor_y = position.y as f32 / self.dpi;
-        let handled = self.refresh_pointer_cursor();
+        let handled = self.defer_preview_cursor() || self.refresh_pointer_cursor();
         self.pending_cursor_move = Some((self.cursor_x, self.cursor_y));
         self.request_redraw(false);
         handled
+    }
+
+    pub(crate) fn defer_preview_cursor(&self) -> bool {
+        self.host.editor_state().editor_ui.preview.mode && !self.host.preview_slideshow_active()
     }
 
     pub(crate) fn refresh_pointer_cursor(&mut self) -> bool {

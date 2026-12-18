@@ -75,6 +75,7 @@ mod device_frame_tests;
 mod effect_delivery;
 mod effects;
 mod error;
+mod hotspots;
 mod input;
 mod input_event;
 mod input_paint_hit;

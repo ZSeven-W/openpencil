@@ -109,19 +109,7 @@ impl PreviewSession {
         // live state and no preview widgets. A widget scene must use the
         // overlay from its first frame because a static disabled flag or a
         // later hover can change its paint without changing geometry.
-        let overlaid;
-        let scene: &LayoutScene = if self.runtime.widget_states.iter().next().is_none()
-            && !self.has_preview_widget_visuals()
-            && self.binding_sites.is_empty()
-            && !self.ui_actions.has_visual_state()
-            && !self.binding_overlay.has_visual_state()
-            && !self.scene_motion_needs_overlay()
-        {
-            &self.scene
-        } else {
-            overlaid = self.overlay_runtime_state(&self.scene);
-            &overlaid
-        };
+        let scene = self.scene_for_paint(zoom);
         let Some(page) = scene.active_page() else {
             return;
         };
@@ -148,8 +136,27 @@ impl PreviewSession {
             };
             paint_scene_page_without_video_badge(&mut cx, page, viewport_origin, zoom, cull);
         }
-        self.paint_focus_caret(backend, scene, viewport_origin, zoom, now_ms);
+        self.paint_focus_caret(backend, &scene, viewport_origin, zoom, now_ms);
         backend.restore();
+    }
+
+    pub(crate) fn scene_for_paint(&self, zoom: f32) -> std::borrow::Cow<'_, LayoutScene> {
+        let alpha = self.hotspots.alpha(self.last_now_ms);
+        if alpha == 0.0
+            && self.runtime.widget_states.iter().next().is_none()
+            && !self.has_preview_widget_visuals()
+            && self.binding_sites.is_empty()
+            && !self.ui_actions.has_visual_state()
+            && !self.binding_overlay.has_visual_state()
+            && !self.scene_motion_needs_overlay()
+        {
+            return std::borrow::Cow::Borrowed(&self.scene);
+        }
+        let mut scene = self.overlay_runtime_state(&self.scene);
+        if alpha > 0.0 {
+            self.decorate_hotspots(&mut scene, zoom, alpha);
+        }
+        std::borrow::Cow::Owned(scene)
     }
 
     /// Clone the design scene and overlay each interactive widget's LIVE
@@ -304,7 +311,7 @@ impl PreviewSession {
         Some((states, disabled))
     }
 
-    fn json_node_disabled(&self, json: &serde_json::Value, id: &str) -> bool {
+    pub(crate) fn json_node_disabled(&self, json: &serde_json::Value, id: &str) -> bool {
         if json.get("disabled").and_then(serde_json::Value::as_bool) == Some(true) {
             return true;
         }

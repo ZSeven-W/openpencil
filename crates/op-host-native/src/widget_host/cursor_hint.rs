@@ -248,6 +248,17 @@ impl WidgetHostNative {
         if !self.over_canvas(x, y, viewport_w, viewport_h) {
             return CursorHint::Default;
         }
+        if let Some(preview) = self
+            .preview
+            .as_ref()
+            .filter(|_| !self.preview_slideshow_active())
+        {
+            return if preview.hovering_hotspot() {
+                CursorHint::Pointer
+            } else {
+                CursorHint::Default
+            };
+        }
         if self.space_pan {
             return CursorHint::Grab;
         }

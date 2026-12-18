@@ -192,6 +192,9 @@ impl DesktopApp {
             } else {
                 self.host.apply_cursor_move(cx, cy)
             };
+            if self.defer_preview_cursor() {
+                self.refresh_pointer_cursor();
+            }
             hover_changed || cursor_changed
         } else {
             false
