@@ -20,11 +20,13 @@ use op_editor_ui::layout_scene::LayoutScene;
 use op_mcp::{McpTool, ToolErrorCode, ToolOutcome};
 
 use crate::export::{render_node_raster_bytes, RasterFormat};
+mod capture;
 
 /// MCP tool struct — stores the layout-resolved scene (derived at
 /// registration time) and the first top-level node id on the active page
 /// for resolving the `"root"` alias at call time.
 pub struct GetScreenshot {
+    pub(super) state: Option<EditorState>,
     /// Layout-resolved scene snapshot — same derive the live canvas uses.
     scene: LayoutScene,
     /// Id of the first top-level node on the active page, used to resolve
@@ -43,6 +45,22 @@ impl McpTool for GetScreenshot {
         // before painting so brand icon_font nodes do not degrade to the
         // honest fallback dot during agent visual QA.
         let _ = op_editor_ui::set_brand_catalog(crate::web_static::ICONIFY_BRANDS_JSON);
+        if args.keys().any(|key| {
+            matches!(
+                key.as_str(),
+                "pageId"
+                    | "nodeIds"
+                    | "scale"
+                    | "maxWidth"
+                    | "maxHeight"
+                    | "includePrototypeConnections"
+                    | "includeFlowAnnotations"
+            )
+        }) {
+            return self.capture(args).unwrap_or_else(|message| {
+                ToolOutcome::Err(ToolErrorCode::InvalidArgument, message)
+            });
+        }
 
         // Parse nodeId argument.
         let raw_id = match args.get("nodeId").map(String::as_str) {
@@ -76,31 +94,35 @@ impl McpTool for GetScreenshot {
             Err(e) => return ToolOutcome::Err(ToolErrorCode::ToolFailed, e.to_string()),
         };
 
-        // Base64-encode using the same engine used elsewhere in this crate
-        // (see `export/screenshot.rs` and `export/tests.rs`).
-        let image_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        image(&bytes, node_id)
+    }
+}
 
-        let metadata = serde_json::json!({
-            "nodeId": node_id,
-            "format": "png",
-            // include image_base64 in metadata for the in-app chat agent path —
-            // the MCP path uses the `image` field on ToolResponse::Ok separately
-            "image_base64": image_base64,
-        });
-        ToolOutcome::OkImageContent {
-            image_base64,
-            mime_type: "image/png".into(),
-            metadata_json: Some(metadata.to_string()),
-        }
+fn image(bytes: &[u8], node_id: &str) -> ToolOutcome {
+    let image_base64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+
+    let metadata = serde_json::json!({
+        "nodeId": node_id,
+        "format": "png",
+        // include image_base64 in metadata for the in-app chat agent path —
+        // the MCP path uses the `image` field on ToolResponse::Ok separately
+        "image_base64": image_base64,
+    });
+    ToolOutcome::OkImageContent {
+        image_base64,
+        mime_type: "image/png".into(),
+        metadata_json: Some(metadata.to_string()),
     }
 }
 
 /// Snapshot constructor — derives the layout scene and resolves the root
 /// node id from the live editor state at registration time.
 pub fn get_screenshot_snapshot(state: &EditorState) -> GetScreenshot {
-    get_screenshot_from_scene(op_pen_loader::editor_state_to_active_page_layout_scene(
-        state,
-    ))
+    let mut tool = get_screenshot_from_scene(
+        op_pen_loader::editor_state_to_active_page_layout_scene(state),
+    );
+    tool.state = Some(state.clone());
+    tool
 }
 
 /// Build the tool over an already-derived scene, so a caller that needs the
@@ -109,6 +131,7 @@ pub fn get_screenshot_snapshot(state: &EditorState) -> GetScreenshot {
 pub(crate) fn get_screenshot_from_scene(scene: LayoutScene) -> GetScreenshot {
     let root_node_id = scene_root_node_id(&scene);
     GetScreenshot {
+        state: None,
         scene,
         root_node_id,
     }
@@ -145,6 +168,7 @@ mod tests {
             .and_then(|p| p.children.first())
             .map(|n| n.id.clone());
         GetScreenshot {
+            state: None,
             scene,
             root_node_id,
         }
@@ -193,6 +217,89 @@ mod tests {
             }
             other => panic!("expected OkImageContent, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn implicit_page_id_captures_proportionally_scaled_annotations() {
+        let doc = jian_ops_schema::load_str(r##"{"version":"1.2","children":[
+            {"id":"left","type":"frame","width":100,"height":100,"x":120,"y":200,"fill":[{"type":"solid","color":"#ffffff"}]},
+            {"id":"right","type":"frame","width":100,"height":100,"x":420,"y":200,"fill":[{"type":"solid","color":"#ffffff"}]}
+        ]}"##).unwrap().value;
+        let mut state = EditorState::from_document(doc);
+        let (_, command) = state
+            .annotation_command(
+                &op_editor_core::NodeId::new("left"),
+                &op_editor_core::NodeId::new("right"),
+                None,
+                op_editor_core::prototype::FlowStyle {
+                    dashed: false,
+                    arrow: false,
+                },
+                Some("Review"),
+            )
+            .unwrap();
+        assert!(state.apply(command));
+        let tool = get_screenshot_snapshot(&state);
+        let mut args = BTreeMap::from([
+            ("pageId".to_owned(), "0".to_owned()),
+            ("includeFlowAnnotations".into(), "true".into()),
+        ]);
+        for (width, height) in [(400, 24), (200, 12), (100, 6)] {
+            args.insert("maxWidth".into(), width.to_string());
+            let image_base64 = match tool.call(&args) {
+                ToolOutcome::OkImageContent { image_base64, .. } => image_base64,
+                other => panic!("failed to capture page 0: {other:?}"),
+            };
+            let bytes = decode_base64(&image_base64);
+            let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
+                .read_info()
+                .unwrap();
+            let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+            let info = reader.next_frame(&mut pixels).unwrap();
+            assert_eq!(info.width, width);
+            let rows = pixels[..info.buffer_size()]
+                .chunks_exact(width as usize * 4)
+                .filter(|row| {
+                    row.chunks_exact(4)
+                        .skip(width as usize * 2 / 5)
+                        .take(width as usize / 5)
+                        .any(|pixel| pixel[0] > 190 && pixel[2] < 100 && pixel[3] > 120)
+                })
+                .count() as i32;
+            assert!(
+                (rows - height).abs() <= 1,
+                "width {width}: {rows} orange rows"
+            );
+        }
+        args.insert("pageId".into(), "missing".into());
+        assert!(matches!(tool.call(&args), ToolOutcome::Err(..)));
+    }
+
+    #[test]
+    fn composite_shot_fits_both_limits_and_preserves_the_gap() {
+        let tool = tool_from_scene(scene_with(vec![
+            filled_rect("first", 0., 0., 100., 40., Color::BLACK),
+            filled_rect("last", 300., 0., 100., 40., Color::BLACK),
+        ]));
+        let mut args = BTreeMap::from([
+            ("nodeIds".to_string(), r#"["first","last"]"#.to_string()),
+            ("scale".into(), "2".into()),
+            ("maxWidth".into(), "100".into()),
+            ("maxHeight".into(), "32".into()),
+        ]);
+        let ToolOutcome::OkImageContent { image_base64, .. } = tool.call(&args) else {
+            panic!("no composite")
+        };
+        let bytes = decode_base64(&image_base64);
+        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
+            .read_info()
+            .unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        assert_eq!((info.width, info.height), (100, 10));
+        assert_eq!([pixels[43], pixels[203], pixels[363]], [255, 0, 255]);
+        args.insert("nodeId".into(), "first".into());
+        assert!(matches!(tool.call(&args), ToolOutcome::Err(..)));
     }
 
     #[test]

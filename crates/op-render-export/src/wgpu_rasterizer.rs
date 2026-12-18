@@ -141,13 +141,33 @@ impl WgpuSceneRasterizer {
         margin: f32,
         transparent: bool,
     ) -> Result<Rgba8Frame, WgpuRasterizerError> {
-        let scale = clamp_scale(scale);
+        self.render_with_overlay(
+            nodes,
+            bounds,
+            clamp_scale(scale),
+            margin,
+            transparent,
+            |_, _, _| {},
+        )
+    }
+
+    pub fn render_with_overlay(
+        &mut self,
+        nodes: &[SceneNode],
+        bounds: Rect,
+        scale: f32,
+        margin: f32,
+        transparent: bool,
+        overlay: impl FnOnce(&mut PaintCx<'_>, Point2D, f32),
+    ) -> Result<Rgba8Frame, WgpuRasterizerError> {
         let margin = if margin.is_finite() {
             margin.max(0.0)
         } else {
             0.0
         };
-        if !bounds.origin.x.is_finite()
+        if !scale.is_finite()
+            || scale <= 0.
+            || !bounds.origin.x.is_finite()
             || !bounds.origin.y.is_finite()
             || !bounds.size.x.is_finite()
             || !bounds.size.y.is_finite()
@@ -205,6 +225,7 @@ impl WgpuSceneRasterizer {
             for node in nodes.iter().rev() {
                 canvas_viewport_paint::paint_node(&mut cx, node, viewport_origin, scale, cull);
             }
+            overlay(&mut cx, viewport_origin, scale);
         })?;
 
         unpremultiply_rgba8(&mut frame.rgba8);

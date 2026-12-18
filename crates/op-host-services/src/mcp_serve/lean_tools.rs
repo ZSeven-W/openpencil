@@ -131,6 +131,7 @@ impl McpTool for LeanEditorState {
 /// Lean `get_screenshot`: an inline PNG for visual verification, or — when
 /// `format` is given — the `export_nodes` file bytes for that node.
 pub(crate) struct LeanScreenshot {
+    state: EditorState,
     scene: LayoutScene,
 }
 
@@ -139,6 +140,7 @@ impl LeanScreenshot {
         // One layout derive serves both paths; each call builds the tool it
         // needs over a clone, which is far cheaper than a second derive.
         Self {
+            state: state.clone(),
             scene: op_pen_loader::editor_state_to_active_page_layout_scene(state),
         }
     }
@@ -191,7 +193,11 @@ impl McpTool for LeanScreenshot {
             .filter(|format| !format.is_empty())
         {
             Some(format) => self.export(args, format),
-            None => get_screenshot_from_scene(self.scene.clone()).call(args),
+            None => {
+                let mut shot = get_screenshot_from_scene(self.scene.clone());
+                shot.state = Some(self.state.clone());
+                shot.call(args)
+            }
         }
     }
 }
