@@ -228,6 +228,13 @@ pub(super) fn should_strip_fill(child_fill: &str, root_fill: Option<&str>) -> bo
 /// - Width 300-480 (mobile range)
 /// - Height >= 480 (numeric) OR "fit_content" (potential generated mobile root)
 fn looks_like_screen_root(node: &Value) -> bool {
+    if node
+        .get("screen")
+        .and_then(Value::as_str)
+        .is_some_and(|route| !route.trim().is_empty())
+    {
+        return true;
+    }
     let width = node.get("width").and_then(Value::as_f64).unwrap_or(0.0);
     let height_value = node.get("height");
 

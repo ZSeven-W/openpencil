@@ -12,7 +12,7 @@ use crate::state::EditorState;
 use crate::NodeId;
 
 /// Canvas double-click window, in milliseconds.
-const CANVAS_DOUBLE_CLICK_MS: u64 = 400;
+pub const CANVAS_DOUBLE_CLICK_MS: u64 = 400;
 
 /// Everything a canvas press needs to route itself, resolved once from
 /// the rendered root-to-deepest hit path.

@@ -179,7 +179,12 @@ fn parse_root_ids(
     if ids.is_empty() {
         return Err("root_ids must name at least one node".to_string());
     }
-    let requested: BTreeSet<String> = ids.into_iter().collect();
+    let mut requested: BTreeSet<String> = ids.into_iter().collect();
+    for node in state.active_children() {
+        if op_editor_core::prototype::is_flow_annotation(node) {
+            requested.remove(node.id_str());
+        }
+    }
     let all_roots = default_root_ids(state);
     let all_root_set: BTreeSet<String> = all_roots.iter().cloned().collect();
     if requested.len() != all_roots.len() || requested != all_root_set {
@@ -199,6 +204,7 @@ fn default_root_ids(state: &EditorState) -> Vec<String> {
     state
         .active_children()
         .iter()
+        .filter(|node| !op_editor_core::prototype::is_flow_annotation(node))
         .map(|node| node.id_str().to_string())
         .collect()
 }

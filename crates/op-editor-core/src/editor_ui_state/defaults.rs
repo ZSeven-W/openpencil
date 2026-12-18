@@ -159,6 +159,7 @@ impl Default for EditorUiState {
             interaction_menu_hover: None,
             editor_connections: crate::prototype::ConnectionVisibility::NONE,
             viewer_connections: crate::prototype::ConnectionVisibility::ALL,
+            scale_flow_labels: false,
             prototype: Default::default(),
             property_color_variable_picker_open: None,
             image_fill_popover_open: false,

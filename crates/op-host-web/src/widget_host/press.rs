@@ -302,7 +302,20 @@ impl WidgetHost {
         let doc_point =
             match self.preview_screen_to_scene_point(screen_x, screen_y, viewport_w, viewport_h) {
                 Some(p) => p,
-                None => return false,
+                None => {
+                    if self.device_mode_active() {
+                        if let (Some(session), Some(frame)) =
+                            (&mut self.preview, &self.preview_device_frame)
+                        {
+                            session.press_frame_margin(
+                                frame,
+                                Point2D::new(screen_x, screen_y),
+                                self.now_ms,
+                            );
+                        }
+                    }
+                    return false;
+                }
             };
 
         let Some(session) = self.preview.as_mut() else {
@@ -358,12 +371,15 @@ impl WidgetHost {
             return true;
         }
 
-        let Some(_session) = self.preview.as_mut() else {
+        let Some(session) = self.preview.as_mut() else {
             return false;
         };
         let held = self
             .preview_pressed_pids
             .contains(&LEGACY_WEB_PREVIEW_POINTER_ID);
+        if !held {
+            session.move_frame_margin(Point2D::new(screen_x, screen_y));
+        }
         let Some(doc_point) =
             self.preview_screen_to_scene_point(screen_x, screen_y, viewport_w, viewport_h)
         else {
@@ -469,6 +485,14 @@ impl WidgetHost {
             // No Down in flight. Sending an unpaired Up wedges the
             // runtime's gesture state and it swallows the next Down —
             // which reads as "the nav only works once".
+            if self
+                .preview
+                .as_mut()
+                .is_some_and(|session| session.release_frame_margin(self.now_ms))
+            {
+                self.mark_dirty();
+                return true;
+            }
             return false;
         }
         self.preview_pressed_pids

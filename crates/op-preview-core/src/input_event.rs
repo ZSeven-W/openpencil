@@ -348,7 +348,10 @@ impl super::PreviewSession {
                 outcome.needs_redraw |= before != self.binding_overlay.scroll_revision();
                 outcome
             }
-            PreviewInput::Wheel { event, phase } => self.dispatch_input_wheel(event, phase),
+            PreviewInput::Wheel { event, phase } => {
+                self.hotspots.cancel_clicks();
+                self.dispatch_input_wheel(event, phase)
+            }
             PreviewInput::Key {
                 key,
                 code,
@@ -446,7 +449,8 @@ impl super::PreviewSession {
         let animation_invalidation = self.tick_animation(now_ms);
         let mut outcome = PreviewDispatchOutcome {
             semantic_handlers: Vec::new(),
-            needs_redraw: directive.needs_paint
+            needs_redraw: self.hotspots.advance(now_ms)
+                || directive.needs_paint
                 || animation_invalidation != crate::InvalidationKind::None,
             effects_enqueued: 0,
         };
@@ -465,6 +469,7 @@ impl super::PreviewSession {
         }
         [
             self.runtime.next_wake_ms(),
+            self.hotspots.next_frame(self.last_now_ms),
             self.animation.next_deadline_ms(),
             self.transition
                 .as_ref()
@@ -496,6 +501,7 @@ impl super::PreviewSession {
         self.gesture_mappings.clear();
         self.binding_overlay.clear_horizontal_drags();
         self.interaction.clear_all_pressed();
+        self.hotspots = Default::default();
         // Drop any live IME composition, then blur focus (emits
         // `onBlur` for the previously-focused node, like any focus move).
         self.runtime.edit_cancel();

@@ -158,6 +158,23 @@ impl PreviewSession {
             .is_some_and(|app| app.router.current().stack.len() > 1)
     }
 
+    pub fn navigation_stack(&self) -> Vec<String> {
+        self.app
+            .as_ref()
+            .map(|app| app.router.current().stack.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn tap_target_center(&self, id: &str) -> Option<(f32, f32)> {
+        let scene = self.overlay_runtime_state(&self.scene);
+        let node = scene.active_page()?.find(id)?;
+        let rect = node.bounds;
+        (!node.hidden && rect.size.x > 0. && rect.size.y > 0.).then_some((
+            rect.origin.x + rect.size.x * 0.5,
+            rect.origin.y + rect.size.y * 0.5,
+        ))
+    }
+
     /// Navigate back via the installed router — the edge-swipe gesture's
     /// action, mirroring the on-screen back button's `{"pop": null}`
     /// path. A no-op outside APP MODE or at the entry screen.
@@ -335,6 +352,8 @@ impl PreviewSession {
         // anchors since R4, so concurrent fingers cannot leak a stale
         // mapping across the switch).
         self.gesture_mappings.clear();
+        self.hotspots = Default::default();
+        self.interaction.clear_hover();
         app.page_idx = app.table.page_index(&app.current_path).unwrap_or(0);
         self.scene = op_pen_loader::pen_document_to_layout_scene_for_preview_with_measure(
             &app.promoted_doc,

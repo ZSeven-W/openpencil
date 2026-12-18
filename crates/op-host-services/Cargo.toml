@@ -53,6 +53,7 @@ op-ai-skills = { path = "../op-ai-skills" }
 op-orchestrator = { path = "../op-orchestrator" }
 op-design-lint = { path = "../op-design-lint" }
 op-pen-loader = { path = "../op-pen-loader" }
+op-preview-core = { path = "../op-preview-core", features = ["desktop-host"] }
 op-render-export = { path = "../op-render-export" }
 # Shared image-slot detection + result write-back for the MCP
 # `enrich_images` tool (also used by op-host-desktop's search session).

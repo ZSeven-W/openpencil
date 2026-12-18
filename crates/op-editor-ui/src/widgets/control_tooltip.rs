@@ -227,6 +227,7 @@ fn target(
                 | StatusBarButton::ConnectionMenu
                 | StatusBarButton::ShowJumps
                 | StatusBarButton::ShowNotes
+                | StatusBarButton::ScaleFlowLabels
                 | StatusBarButton::ShowAll
                 | StatusBarButton::HideAll => return None,
             };

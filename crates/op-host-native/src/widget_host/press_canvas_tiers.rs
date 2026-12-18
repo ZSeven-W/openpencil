@@ -68,11 +68,12 @@ impl WidgetHostNative {
         };
         let doc_point = canvas_geometry::canvas_doc_point_unclamped(&self.editor_state, x, y);
         if matches!(self.editor_state.tool, Tool::Select) {
-            if op_editor_ui::widgets::canvas_prototype_connections::press(
+            if op_editor_ui::widgets::canvas_prototype_connections::press_at(
                 &mut self.editor_state,
                 &self.layout_scene,
                 canvas_rect,
                 Point2D::new(x, y),
+                self.now_ms,
             ) {
                 self.mark_dirty();
                 return Some(true);

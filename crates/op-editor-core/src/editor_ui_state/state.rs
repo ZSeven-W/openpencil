@@ -469,6 +469,7 @@ pub struct EditorUiState {
     pub interaction_menu_hover: Option<usize>,
     pub editor_connections: crate::prototype::ConnectionVisibility,
     pub viewer_connections: crate::prototype::ConnectionVisibility,
+    pub scale_flow_labels: bool,
     pub prototype: crate::prototype::PrototypeUi,
     /// Fill/stroke colour-variable dropdown currently open in the
     /// PropertyPanel; `None` means closed.

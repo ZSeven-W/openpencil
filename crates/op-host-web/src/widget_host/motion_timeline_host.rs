@@ -29,9 +29,11 @@ impl WidgetHost {
 
     /// The CSS cursor of the chrome's resize grips under `(x, y)` or held by
     /// a drag: the LayerPanel's Pages / Layers divider, then the timeline's
-    /// grips. `""` hands the canvas back to the default arrow. These grips
-    /// are the web shell's only cursor feedback so far.
+    /// grips. `""` hands the canvas back to the default arrow.
     pub fn resize_cursor_css(&self, x: f32, y: f32) -> &'static str {
+        if self.editor_state.editor_ui.prototype.moving_label() {
+            return "move";
+        }
         let point = op_editor_ui::Point2D::new(x, y);
         let split = op_editor_ui::widgets::layer_split_flow::drag_cursor(&self.editor_state)
             .or_else(|| {
@@ -46,7 +48,17 @@ impl WidgetHost {
             });
         match split {
             Some(jian_core::CursorHint::ResizeNs) => "ns-resize",
-            _ => self.motion_timeline_cursor_css(x, y),
+            _ => match self.motion_timeline_cursor_css(x, y) {
+                "" if !self.preview_slideshow_active()
+                    && self
+                        .preview
+                        .as_ref()
+                        .is_some_and(|session| session.hovering_hotspot()) =>
+                {
+                    "pointer"
+                }
+                cursor => cursor,
+            },
         }
     }
 

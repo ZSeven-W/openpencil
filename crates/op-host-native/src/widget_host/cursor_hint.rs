@@ -66,7 +66,7 @@ impl WidgetHostNative {
         if self.is_panning_canvas() {
             return CursorHint::Grabbing;
         }
-        if self.dragging_frame_label() {
+        if self.dragging_frame_label() || self.editor_state.editor_ui.prototype.moving_label() {
             return CursorHint::Move;
         }
         // Modal overlays — keep the pointer the OS default.
@@ -247,6 +247,17 @@ impl WidgetHostNative {
         }
         if !self.over_canvas(x, y, viewport_w, viewport_h) {
             return CursorHint::Default;
+        }
+        if let Some(preview) = self
+            .preview
+            .as_ref()
+            .filter(|_| !self.preview_slideshow_active())
+        {
+            return if preview.hovering_hotspot() {
+                CursorHint::Pointer
+            } else {
+                CursorHint::Default
+            };
         }
         if self.space_pan {
             return CursorHint::Grab;

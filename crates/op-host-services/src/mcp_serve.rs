@@ -658,6 +658,7 @@ pub(crate) fn write_mcp_http_response_with_origin<S: std::io::Write>(
         .map_err(|e| McpServeError::Io(format!("http flush: {e}")))
 }
 
+mod prototype_preview;
 mod registry;
 use registry::rebuild_registry;
 

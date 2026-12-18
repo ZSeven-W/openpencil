@@ -135,10 +135,11 @@ navigate. Use `push` on detail-opening cards, `replace` on tabs/sidebar, `pop`
 on back controls: `{ "pop": null }`. Routes are expression strings including literal quotes:
 `events:{onTap:[{push:'"/details"'}]}`, never `{push:'/details'}`.
 
-If available, read `get_prototype_connections` first. Use
-`set_prototype_connection` (sourceId, targetId, previousTargetId to retarget).
-`upsert_flow_annotation` records intent only. Preserve hidden `openpencil.flow.v1`
-lines. Re-read and run `validate_prototype`. Flag unresolved actions.
+`get_prototype_connections` reads links. `set_prototype_connection` adds navigation.
+Use `upsert_flow_annotation` beyond navigation: link related fields or controls
+for data flow, boards for workflow rules. Avoid unrelated anchors.
+Keep existing boards and links. Arrange new boards for flow. New links can use
+one `routing.via` point for clarity.
 
 PLACEMENT / CORRECTNESS:
 - Declare state at the lowest common ancestor; document-root state for shared

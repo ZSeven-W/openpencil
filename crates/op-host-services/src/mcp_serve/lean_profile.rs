@@ -60,9 +60,9 @@ fn lean_description(tool: &str) -> String {
              to catch overlap, overflow and zero-size nodes."
         }
         "get_screenshot" => {
-            "STEP 4b · VERIFY VISUALLY. Render nodeId (or \"root\", the page's first top-level \
-             frame) to an inline PNG image. Pass format (png|jpeg|webp|pdf) and optional scale \
-             to EXPORT instead: returns base64 file bytes rather than an image."
+            "STEP 4b · VERIFY VISUALLY. Render nodeId (root for first top-level node), nodeIds together, \
+             or pageId (active for current page) as an inline PNG. Enable prototype and annotation overlays \
+             for visual QA. With a single nodeId, pass format (png|jpeg|webp|pdf) to EXPORT base64 bytes."
         }
         "finalize_design" => {
             "STEP 5 · FINISH. Run OpenPencil's deterministic post-generation repair passes \
