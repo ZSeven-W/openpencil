@@ -265,6 +265,16 @@ impl WidgetHostNative {
             if self.preview_switcher_press(x, y, viewport_width, viewport_height) {
                 return Some(true);
             }
+            if self.space_pan
+                && self.can_space_pan()
+                && self.over_canvas(x, y, viewport_width, viewport_height)
+            {
+                self.drag = Some(super::DragState {
+                    last_x: x,
+                    last_y: y,
+                });
+                return Some(true);
+            }
             self.preview_dispatch_press(x, y, viewport_width, viewport_height);
             return Some(true);
         }

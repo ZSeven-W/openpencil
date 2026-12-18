@@ -53,9 +53,12 @@ impl SlidesPanelHostSurface for WidgetHostNative {
     fn slides_select_tab(&mut self, tab: LeftPanelTab) {
         self.select_left_panel_tab(tab);
     }
-    fn slides_enter_present(&mut self, vw: f32, vh: f32) {
+    fn slides_enter_present(&mut self, vw: f32, vh: f32, index: usize) {
         let (_x, _y, cw, ch) = self.canvas_region(vw, vh);
-        self.enter_preview((cw, ch));
+        self.enter_preview_intent(
+            (cw, ch),
+            op_editor_core::preview_slideshow::PreviewIntent::Slides(index),
+        );
     }
 }
 

@@ -76,6 +76,9 @@ impl WidgetHostNative {
         if self.slideshow_board_release() {
             return true;
         }
+        if self.preview.is_some() && self.drag.take().is_some() {
+            return true;
+        }
         // Live preview drag → pointer Up into the runtime.
         if self.preview_dispatch_release() {
             return true;

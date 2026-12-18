@@ -100,7 +100,6 @@ impl WidgetHost {
             // than one stale frame late.
             self.settle_mode_transition();
 
-            let mut switched = false;
             if let Some(preview) = self.preview.as_mut() {
                 // Advance the session clock FIRST. `dispatch_pointer_phase`
                 // has no clock parameter of its own — it reads the value last
@@ -114,20 +113,17 @@ impl WidgetHost {
             }
             self.deliver_preview_effects();
             if let Some(preview) = self.preview.as_mut() {
-                let outcome = preview.reconcile(self.now_ms);
+                let viewport = canvas_geometry::canvas_preview_active(&self.editor_state)
+                    .then_some(&mut self.editor_state.viewport);
+                let outcome = preview.reconcile_viewport(self.now_ms, viewport);
                 if outcome.repaint {
                     let warnings = preview.warnings().to_vec();
                     self.editor_state.editor_ui.preview.warnings = warnings;
                 }
-                switched = outcome.switched;
-            }
-            if switched {
-                if self.device_mode_active() {
+                if outcome.switched && self.device_mode_active() {
                     // The new screen has its own root, nav strip and scroll
                     // extent, so the cached frame is stale.
                     self.on_preview_screen_switched(viewport_width, viewport_height);
-                } else {
-                    self.center_canvas_on_preview_root(viewport_width, viewport_height);
                 }
             }
         }
@@ -184,14 +180,15 @@ impl WidgetHost {
         // and the pinned chat paint through the ordinary sections below at
         // the docked `canvas_region`, and the strip / banners / report paint
         // over them after the chat (native `paint.rs` §8.1).
-        let workspace_visible = self.workspace_visible() && !self.preview_slideshow_active();
+        let editing = !canvas_geometry::immersive_preview(&self.editor_state);
+        let workspace_visible = self.workspace_visible() && editing;
         if workspace_visible {
             self.paint_workspace_chrome(&mut *backend, viewport_width, viewport_height);
         }
         // The rail's slides tab, resolved ahead of the long immutable
         // borrow below because deriving it needs `&mut self` (mirrors
         // native paint.rs), and it OWNS the rail when it is on show.
-        let rail_open = self.editor_state.editor_ui.sidebar_open && !workspace_visible;
+        let rail_open = self.editor_state.editor_ui.sidebar_open && !workspace_visible && editing;
         let slides_panel = if rail_open {
             self.slides_panel_frame(viewport_width, viewport_height)
         } else {
@@ -202,7 +199,8 @@ impl WidgetHost {
         // is ready.
         #[cfg(feature = "web")]
         if self.preview_slideshow_active() {
-            self.frame_slideshow_board((viewport_width, viewport_height));
+            let stage = self.preview_canvas_rect(viewport_width, viewport_height);
+            self.frame_slideshow_board((stage.size.x, stage.size.y));
         }
 
         let top_bar = self.top_bar();
@@ -275,13 +273,8 @@ impl WidgetHost {
                 // frame's design content must not show through around it.
                 backend.fill_rect(canvas_rect, self.theme.canvas_surface);
 
-                // Slideshow presentation paints the board letterboxed in the full viewport.
                 if self.preview_slideshow_active() {
-                    let viewport_rect = Rect {
-                        origin: Point2D::new(0.0, 0.0),
-                        size: Point2D::new(viewport_width, viewport_height),
-                    };
-                    self.paint_slideshow(backend, viewport_rect);
+                    self.paint_slideshow(backend, canvas_rect);
                 } else if self.device_mode_active() {
                     // Phone / Desktop — present inside the device silhouette,
                     // with the screen's bottom nav and top status bar pinned
@@ -301,9 +294,21 @@ impl WidgetHost {
                         self.now_ms,
                     );
                 }
-                // Chrome paints over the presentation in every segment.
-                self.paint_preview_switcher(backend, canvas_rect);
-                self.paint_screen_switcher(backend, canvas_rect);
+                if !self.preview_slideshow_active() {
+                    self.paint_preview_switcher(backend, canvas_rect);
+                    self.paint_screen_switcher(backend, canvas_rect);
+                    if let Some(status) = self
+                        .status_bar_rect(viewport_width, viewport_height)
+                        .filter(|_| !editing)
+                    {
+                        StatusBar::for_editor(&self.editor_state)
+                            .paint(&mut PaintCx { backend }, status);
+                    }
+                }
+                self.request_preview_frame();
+                if !editing {
+                    return;
+                }
             } else {
                 // NORMAL PAINT path — the canvas reads editor state + the
                 // layout-resolved render scene (`refresh_layout_scene`).
@@ -566,7 +571,10 @@ impl WidgetHost {
             Point2D::new(viewport_width, viewport_height),
             self.now_ms,
         );
+    }
 
+    #[cfg(feature = "web")]
+    fn request_preview_frame(&self) {
         // Keep the frame loop alive while EITHER preview animation plays.
         // This host repaints only on request, so an animation that stops
         // asking for frames freezes mid-way and then jumps whenever some

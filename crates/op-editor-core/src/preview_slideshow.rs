@@ -189,6 +189,42 @@ pub fn slideshow_for_document(state: &EditorState) -> Option<SlideshowState> {
     SlideshowState::new(active_page_boards(state))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewIntent {
+    Auto,
+    Prototype,
+    Slides(usize),
+}
+
+impl PreviewIntent {
+    pub fn resolve(self, state: &EditorState) -> Option<SlideshowState> {
+        match self {
+            Self::Auto => slideshow_for_document(state),
+            Self::Prototype => None,
+            Self::Slides(index) => {
+                let mut show = SlideshowState::new(active_page_boards(state))?;
+                show.go_to(index);
+                Some(show)
+            }
+        }
+    }
+}
+
+impl EditorState {
+    pub fn start_preview(&mut self, slides: Option<SlideshowState>) {
+        self.editor_ui.enter_preview();
+        self.editor_ui.preview.editing_viewport = Some(self.viewport);
+        self.editor_ui.preview.slideshow = slides;
+    }
+
+    pub fn finish_preview(&mut self) {
+        if let Some(viewport) = self.editor_ui.preview.editing_viewport.take() {
+            self.viewport = viewport;
+        }
+        self.editor_ui.exit_preview();
+    }
+}
+
 impl EditorState {
     /// Start the deck slideshow for this document, if it is a deck with
     /// boards. Returns whether a slideshow is now running.

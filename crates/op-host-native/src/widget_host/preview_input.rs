@@ -94,7 +94,10 @@ impl WidgetHostNative {
             self.exit_preview();
             false
         } else {
-            self.enter_preview(canvas_size)
+            self.enter_preview_intent(
+                canvas_size,
+                op_editor_core::preview_slideshow::PreviewIntent::Prototype,
+            )
         }
     }
 

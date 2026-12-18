@@ -49,17 +49,17 @@ fn the_bar_sits_on_the_rails_bottom_edge_with_two_buttons_side_by_side() {
     assert_eq!(l.bar.size.x, PANEL.size.x);
 
     assert!(
-        (l.present.size.x - l.export.size.x).abs() < 0.01,
+        (l.from_start.size.x - l.export.size.x).abs() < 0.01,
         "the two buttons split the bar evenly: {:?} vs {:?}",
-        l.present.size,
+        l.from_start.size,
         l.export.size
     );
     assert!(
-        l.export.origin.x > l.present.origin.x + l.present.size.x,
+        l.export.origin.x > l.from_start.origin.x + l.from_start.size.x,
         "Present is on the left, Export on the right, with a gap between"
     );
     // Both inside the bar, vertically centred in it.
-    for button in [l.present, l.export] {
+    for button in [l.present, l.from_start, l.export] {
         assert!(button.origin.y >= l.bar.origin.y);
         assert!(button.origin.y + button.size.y <= l.bar.origin.y + l.bar.size.y);
     }
@@ -68,13 +68,17 @@ fn the_bar_sits_on_the_rails_bottom_edge_with_two_buttons_side_by_side() {
         Some(SlidesPanelTarget::Present)
     );
     assert_eq!(
+        l.button_at(centre(l.from_start)),
+        Some(SlidesPanelTarget::PresentFromStart)
+    );
+    assert_eq!(
         l.button_at(centre(l.export)),
         Some(SlidesPanelTarget::ExportMenu)
     );
     // The gap between them belongs to neither.
     let gap = Point2D::new(
-        (l.present.origin.x + l.present.size.x + l.export.origin.x) / 2.0,
-        centre(l.present).y,
+        (l.from_start.origin.x + l.from_start.size.x + l.export.origin.x) / 2.0,
+        centre(l.from_start).y,
     );
     assert_eq!(l.button_at(gap), None);
 }

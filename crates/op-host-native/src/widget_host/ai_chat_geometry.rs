@@ -58,6 +58,9 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> Option<Rect> {
+        if op_editor_ui::widgets::host_canvas_geometry::immersive_preview(&self.editor_state) {
+            return None;
+        }
         // The chat is PINNED into a left column — the workspace's dock,
         // or the professional editor's Chat tab — whenever one owns it:
         // the panel stops being floating/minimized/draggable and fills

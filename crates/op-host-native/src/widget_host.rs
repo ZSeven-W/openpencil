@@ -204,6 +204,8 @@ mod preview_edge_swipe;
 #[cfg(all(test, not(target_os = "windows")))]
 mod preview_edge_swipe_tests;
 mod preview_effects;
+#[cfg(test)]
+mod preview_entry_tests;
 mod preview_frame;
 #[cfg(test)]
 #[cfg(all(test, not(target_os = "windows")))]

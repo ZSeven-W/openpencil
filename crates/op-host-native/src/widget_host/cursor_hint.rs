@@ -63,6 +63,27 @@ impl WidgetHostNative {
 
     pub fn cursor_hint(&self, x: f32, y: f32, viewport_w: f32, viewport_h: f32) -> CursorHint {
         use op_editor_core::Tool;
+        if let Some(preview) = self.preview.as_ref() {
+            if self.is_panning_canvas()
+                && !self.device_mode_active()
+                && !self.preview_slideshow_active()
+            {
+                return CursorHint::Grabbing;
+            }
+            if self.space_pan
+                && self.can_space_pan()
+                && self.over_canvas(x, y, viewport_w, viewport_h)
+            {
+                return CursorHint::Grab;
+            }
+            if !self.preview_slideshow_active()
+                && self.over_canvas(x, y, viewport_w, viewport_h)
+                && preview.hovering_hotspot()
+            {
+                return CursorHint::Pointer;
+            }
+            return CursorHint::Default;
+        }
         if self.is_panning_canvas() {
             return CursorHint::Grabbing;
         }
@@ -247,17 +268,6 @@ impl WidgetHostNative {
         }
         if !self.over_canvas(x, y, viewport_w, viewport_h) {
             return CursorHint::Default;
-        }
-        if let Some(preview) = self
-            .preview
-            .as_ref()
-            .filter(|_| !self.preview_slideshow_active())
-        {
-            return if preview.hovering_hotspot() {
-                CursorHint::Pointer
-            } else {
-                CursorHint::Default
-            };
         }
         if self.space_pan {
             return CursorHint::Grab;

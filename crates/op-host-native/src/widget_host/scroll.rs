@@ -320,6 +320,17 @@ impl WidgetHostNative {
         viewport_height: f32,
         zoom_intent: bool,
     ) -> bool {
+        if op_editor_ui::widgets::host_canvas_geometry::immersive_preview(&self.editor_state) {
+            return self.preview_slideshow_active()
+                || self.wheel_over_canvas(
+                    x,
+                    y,
+                    delta_y,
+                    viewport_width,
+                    viewport_height,
+                    zoom_intent,
+                );
+        }
         if let Some(scrolled) =
             self.scroll_home_surface(x, y, delta_y, viewport_width, viewport_height)
         {
@@ -464,6 +475,18 @@ impl WidgetHostNative {
         ) {
             return true;
         }
+        self.wheel_over_canvas(x, y, delta_y, viewport_width, viewport_height, zoom_intent)
+    }
+
+    fn wheel_over_canvas(
+        &mut self,
+        x: f32,
+        y: f32,
+        delta_y: f32,
+        viewport_width: f32,
+        viewport_height: f32,
+        zoom_intent: bool,
+    ) -> bool {
         // A device frame owns every wheel over the canvas. Branch on
         // mode, not cached geometry, so missing geometry fails closed.
         if self.device_mode_active() && self.over_canvas(x, y, viewport_width, viewport_height) {

@@ -198,6 +198,24 @@ impl PreviewSession {
         self.root_frames.first().map(|f| f.scene_rect)
     }
 
+    pub fn reconcile_viewport(
+        &mut self,
+        now_ms: u64,
+        viewport: Option<&mut op_editor_core::Viewport>,
+    ) -> ReconcileOutcome {
+        let before = self.current_screen_scene_rect();
+        let outcome = self.reconcile(now_ms);
+        if outcome.switched {
+            if let (Some(view), Some(old), Some(new)) =
+                (viewport, before, self.current_screen_scene_rect())
+            {
+                let delta = (old.origin - new.origin) * view.zoom;
+                view.pan(delta.x, delta.y);
+            }
+        }
+        outcome
+    }
+
     /// App-mode per-frame reconcile: drain rejected navigations into
     /// the warnings list and, when the route tip diverged from the
     /// mounted screen, swap the runtime document and rebuild the

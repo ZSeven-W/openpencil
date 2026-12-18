@@ -412,6 +412,20 @@ impl TopBar {
         if !(rect).contains(point) {
             return None;
         }
+        if self.preview_active {
+            use op_editor_core::TopBarButton;
+            return [
+                (TopBarButton::ToggleFullscreen, TopBarHit::ToggleFullscreen),
+                (TopBarButton::TogglePreview, TopBarHit::TogglePreview),
+                (TopBarButton::ReplayMotion, TopBarHit::ReplayMotion),
+            ]
+            .into_iter()
+            .find_map(|(button, hit)| {
+                self.button_rect(rect, button)
+                    .filter(|bounds| bounds.contains(point))
+                    .map(|_| hit)
+            });
+        }
         let icon_y = rect.origin.y + 8.0;
         let panel_left_rect = Rect {
             origin: Point2D::new(rect.origin.x + PAD + self.left_inset(), icon_y),

@@ -307,6 +307,25 @@ pub fn pinned_chat(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Opt
 /// which is the LEFT PANEL's edge (`layer_panel_width`, 0 when the
 /// panel is closed) — below the workspace header + toolbar.
 pub fn canvas_origin(state: &EditorState) -> (f32, f32) {
+    if immersive_preview(state) && !state.editor_ui.touch_chrome() {
+        return (0.0, TOP_BAR_HEIGHT);
+    }
+    editing_origin(state)
+}
+
+pub fn canvas_preview_active(state: &EditorState) -> bool {
+    state.editor_ui.preview.mode
+        && state.editor_ui.preview.device == Some(op_editor_core::PreviewDeviceKind::Canvas)
+        && state.preview_slideshow().is_none()
+}
+
+pub fn immersive_preview(state: &EditorState) -> bool {
+    state.editor_ui.preview.mode
+        && (state.preview_slideshow().is_some()
+            || (!state.editor_ui.touch_chrome() && !workspace_docked(state)))
+}
+
+fn editing_origin(state: &EditorState) -> (f32, f32) {
     if state.editor_ui.works_reader_visible() {
         // The reader's stage: left-anchored under its header in every
         // form (phone, tablet portrait, tablet landscape).
@@ -352,6 +371,22 @@ pub fn canvas_origin(state: &EditorState) -> (f32, f32) {
 /// negative-size rect. While the workspace is docked there is no right
 /// rail, and the presentation family's deck strip reserves the bottom.
 pub fn canvas_region(
+    state: &EditorState,
+    viewport_w: f32,
+    viewport_h: f32,
+) -> (f32, f32, f32, f32) {
+    if immersive_preview(state) && !state.editor_ui.touch_chrome() {
+        return (
+            0.0,
+            TOP_BAR_HEIGHT,
+            viewport_w,
+            (viewport_h - TOP_BAR_HEIGHT).max(0.0),
+        );
+    }
+    editing_region(state, viewport_w, viewport_h)
+}
+
+pub fn editing_region(
     state: &EditorState,
     viewport_w: f32,
     viewport_h: f32,
@@ -416,7 +451,7 @@ fn canvas_region_with_timeline(
         );
         return (stage.origin.x, stage.origin.y, stage.size.x, stage.size.y);
     }
-    let (canvas_left, canvas_top) = canvas_origin(state);
+    let (canvas_left, canvas_top) = editing_origin(state);
     if workspace_docked(state) {
         let workspace = &state.editor_ui.workspace;
         let strip_h = if crate::widgets::workspace_surface::family_has_strip(workspace.family) {
@@ -592,6 +627,9 @@ pub fn toolbar_rect_for(state: &EditorState) -> Rect {
 /// narrow to float it — the hosts' paint guard and their event-time
 /// hit-test must agree, so both read this one answer.
 pub fn status_bar_rect(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Option<Rect> {
+    if state.editor_ui.preview.mode && !canvas_preview_active(state) {
+        return None;
+    }
     let (canvas_left, canvas_top, canvas_w, canvas_h) =
         canvas_region(state, viewport_w, viewport_h);
     let width = crate::widgets::status_bar::fitted_width(state, canvas_w - STATUS_INSET * 2.0);

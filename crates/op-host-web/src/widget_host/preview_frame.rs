@@ -23,21 +23,22 @@ use op_preview_core::device_frame::{
 use op_preview_core::PinnedPaint;
 
 impl super::WidgetHost {
-    /// Canvas region preview presents into. While presenting a deck slideshow,
-    /// returns the full viewport. Otherwise returns the device-frame canvas rect.
+    pub(crate) fn can_space_pan(&self) -> bool {
+        match &self.preview {
+            Some(preview) => {
+                op_editor_ui::widgets::host_canvas_geometry::canvas_preview_active(
+                    &self.editor_state,
+                ) && !preview.text_input_focused()
+            }
+            None => !self.input_active(),
+        }
+    }
+
     pub(in crate::widget_host) fn preview_canvas_rect(
         &self,
         viewport_w: f32,
         viewport_h: f32,
     ) -> Rect {
-        // A slideshow presentation takes the full stage (both on native and web)
-        // rather than being constrained to the canvas region.
-        if self.preview_slideshow_active() {
-            return Rect {
-                origin: Point2D::new(0.0, 0.0),
-                size: Point2D::new(viewport_w, viewport_h),
-            };
-        }
         let (canvas_x, canvas_y, canvas_w, canvas_h) = self.canvas_region(viewport_w, viewport_h);
         Rect {
             origin: Point2D::new(canvas_x, canvas_y),
@@ -314,8 +315,17 @@ impl super::WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> Rect {
-        let (cx0, cy0, _cw, _ch) = self.canvas_region(viewport_w, viewport_h);
-        let vp = &self.editor_state.viewport;
+        let (cx0, cy0, _cw, _ch) = op_editor_ui::widgets::host_canvas_geometry::editing_region(
+            &self.editor_state,
+            viewport_w,
+            viewport_h,
+        );
+        let vp = self
+            .editor_state
+            .editor_ui
+            .preview
+            .editing_viewport
+            .unwrap_or(self.editor_state.viewport);
         Rect {
             origin: Point2D::new(
                 cx0 + vp.pan_x + rect.origin.x * vp.zoom,

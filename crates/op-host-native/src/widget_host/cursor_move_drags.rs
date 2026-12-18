@@ -310,6 +310,10 @@ impl WidgetHostNative {
             d.pos_y = y - d.grab_dy;
             return Some(true);
         }
+        self.move_canvas_pan(x, y)
+    }
+
+    pub(super) fn move_canvas_pan(&mut self, x: f32, y: f32) -> Option<bool> {
         if let Some(drag) = self.drag.as_mut() {
             let dx = x - drag.last_x;
             let dy = y - drag.last_y;

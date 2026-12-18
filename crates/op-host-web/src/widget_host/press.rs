@@ -194,6 +194,24 @@ impl WidgetHost {
             over_chat_model_picker: false,
             property_focus_committed: false,
         };
+        #[cfg(feature = "web")]
+        if op_editor_ui::widgets::host_canvas_geometry::immersive_preview(&self.editor_state) {
+            if let Some(consumed) = self.press_top_bar_tier(&ctx) {
+                return consumed;
+            }
+            if !self.preview_slideshow_active()
+                && self.press_status_bar_shared(
+                    self.status_bar_rect(viewport_width, viewport_height),
+                    x,
+                    y,
+                    viewport_width,
+                    viewport_height,
+                )
+            {
+                return true;
+            }
+            return self.press_canvas_tier(&ctx).unwrap_or(true);
+        }
         // Tier 1 — top-most overlays / floating panels / context menus.
         if let Some(consumed) = self.press_topmost_overlay_tiers(&ctx) {
             return consumed;

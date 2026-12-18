@@ -106,7 +106,7 @@ impl DesktopApp {
             Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) if home_composer_owns_keyboard => {
                 consumed = true;
             }
-            Key::Named(NamedKey::Space) if !self.zoom_modifier && !self.host.input_active_pub() => {
+            Key::Named(NamedKey::Space) if !self.zoom_modifier && self.host.can_space_pan() => {
                 // Transient space-pan (TS parity) — released in the
                 // app handler's KeyboardInput Released arm.
                 self.host.set_space_pan(true);

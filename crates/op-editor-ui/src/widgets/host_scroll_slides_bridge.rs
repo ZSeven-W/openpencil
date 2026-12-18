@@ -286,7 +286,7 @@ pub trait SlidesPanelHostSurface: EditorHostSurface {
     fn slides_frame_board(&mut self, board_id: &str, vw: f32, vh: f32);
     fn slides_apply_reorder(&mut self, board_id: &str, to: usize);
     fn slides_select_tab(&mut self, tab: LeftPanelTab);
-    fn slides_enter_present(&mut self, vw: f32, vh: f32);
+    fn slides_enter_present(&mut self, vw: f32, vh: f32, index: usize);
 }
 
 pub trait SlidesPanelHostExt: SlidesPanelHostSurface {
@@ -336,8 +336,10 @@ pub trait SlidesPanelHostExt: SlidesPanelHostSurface {
         {
             return false;
         }
+        let mut current = 0;
         let outcome = match self.slides_resolve_frame(vw, vh) {
             Some(slides) => {
+                current = slides.active.unwrap_or(0);
                 let outcome =
                     slides_panel_flow::release(self.host_editor_state_mut(), &slides.layout);
                 if let SlidesRelease::Activate(index) = outcome {
@@ -361,8 +363,16 @@ pub trait SlidesPanelHostExt: SlidesPanelHostSurface {
                 self.host_mark_dirty();
                 true
             }
-            SlidesRelease::Present => {
-                self.slides_enter_present(vw, vh);
+            SlidesRelease::Present | SlidesRelease::PresentFromStart => {
+                self.slides_enter_present(
+                    vw,
+                    vh,
+                    if outcome == SlidesRelease::Present {
+                        current
+                    } else {
+                        0
+                    },
+                );
                 self.host_mark_dirty();
                 true
             }

@@ -52,9 +52,13 @@ pub enum SlidesRelease {
     /// Frame this slide's board.
     Activate(usize),
     /// Move the board at `from` to child index `to`.
-    Reorder { from: usize, to: usize },
+    Reorder {
+        from: usize,
+        to: usize,
+    },
     /// Start presenting.
     Present,
+    PresentFromStart,
     /// Show or hide the export dropdown. The flow has already written
     /// the new state; the host only has to repaint.
     ToggleExportMenu,
@@ -347,6 +351,7 @@ pub fn layout(
 /// rail's), so this is presentation only.
 pub struct SlidesActionText {
     pub present: &'static str,
+    pub from_start: &'static str,
     pub export: &'static str,
     pub export_all: &'static str,
     pub export_selected: String,
@@ -357,6 +362,7 @@ impl SlidesActionText {
     pub fn labels(&self) -> SlidesActionLabels<'_> {
         SlidesActionLabels {
             present: self.present,
+            from_start: self.from_start,
             export: self.export,
             export_all: self.export_all,
             export_selected: &self.export_selected,
@@ -373,6 +379,7 @@ pub fn action_labels(state: &EditorState, selected: usize) -> SlidesActionText {
     let translate = crate::widgets::editor_state_ext::translate;
     SlidesActionText {
         present: translate(ui, "slidesPanel.present"),
+        from_start: translate(ui, "slidesPanel.presentFromStart"),
         export: translate(ui, "slidesPanel.exportPdf"),
         export_all: translate(ui, "slidesPanel.exportAllSlides"),
         export_selected: translate(ui, "slidesPanel.exportSelectedSlides")
@@ -514,6 +521,7 @@ pub fn release(state: &mut EditorState, layout: &SlidesPanelLayout) -> SlidesRel
             SlidesRelease::Activate(index)
         }
         SlidesPanelTarget::Present => SlidesRelease::Present,
+        SlidesPanelTarget::PresentFromStart => SlidesRelease::PresentFromStart,
         SlidesPanelTarget::ExportMenu => {
             let ui = &mut state.editor_ui.slides_panel;
             ui.export_menu_open = !ui.export_menu_open;

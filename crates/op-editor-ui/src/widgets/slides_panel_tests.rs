@@ -494,6 +494,7 @@ fn panel_of(active: Option<usize>, hover: Option<SlidesPanelTarget>) -> SlidesPa
         tabs: &EN_ROW,
         actions: SlidesActionLabels {
             present: "Present",
+            from_start: "From start",
             export: "Export PDF",
             export_all: "Export all slides",
             export_selected: "Export selected slides (0)",

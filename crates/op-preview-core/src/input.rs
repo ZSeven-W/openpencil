@@ -167,6 +167,15 @@ impl PreviewSession {
         true
     }
 
+    pub fn text_input_focused(&self) -> bool {
+        self.focused_schema_id().is_some_and(|id| {
+            matches!(
+                self.runtime.widget_states.get(&id),
+                Some(jian_core::widget_state::WidgetState::TextInput(_))
+            )
+        })
+    }
+
     pub fn dispatch_text(&mut self, text: &str) -> bool {
         if self.transition_active() {
             // R8: text and IME are never deferred. A commit replayed onto
