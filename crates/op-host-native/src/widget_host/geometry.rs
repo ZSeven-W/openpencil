@@ -32,7 +32,7 @@ impl WidgetHostNative {
     /// True when the cursor is over either resize gutter — used by
     /// the runner to set `CursorIcon::EwResize`. None = no gutter.
     pub fn panel_resize_hover(&self, x: f32, y: f32, viewport_w: f32) -> Option<PanelResizeKind> {
-        if self.editor_state.editor_ui.touch_chrome() {
+        if self.preview.is_some() || self.editor_state.editor_ui.touch_chrome() {
             return None;
         }
         // While the workspace is docked, the dock's own 5 px handle owns

@@ -373,16 +373,13 @@ fn a_non_presenting_preview_still_routes_presses_to_the_runtime() {
         "the runtime got its pointer up"
     );
 
-    // Chrome is untouched too: ordinary preview keeps its rails, so the
-    // stage stays the editing canvas region and the StatusBar still answers.
     let stage = host.preview_canvas_rect(VW, VH);
-    assert!(
-        stage.origin.x > 0.0 && stage.size.x < VW,
-        "an ordinary preview is still bounded by the rails"
-    );
+    assert_eq!(stage.origin.x, 0.0);
+    assert_eq!(stage.size.x, VW);
+    host.set_preview_device(PreviewDeviceKind::Canvas, VW, VH);
     let status =
         op_editor_ui::widgets::host_canvas_geometry::status_bar_rect(&host.editor_state, VW, VH)
-            .expect("the status bar is painted in ordinary preview");
+            .expect("the status bar is painted in canvas preview");
     // Aim at a real control rather than the pill's middle, which is the
     // zoom readout and deliberately inert.
     let bar = op_editor_ui::widgets::StatusBar::for_editor(&host.editor_state);
@@ -453,13 +450,11 @@ fn presenting_takes_the_full_stage_and_gives_it_back_on_exit() {
 fn a_press_where_the_hidden_status_bar_sat_advances_the_deck() {
     let _guard = test_lock();
     let mut host = presenting_host();
-    let status =
+    assert!(
         op_editor_ui::widgets::host_canvas_geometry::status_bar_rect(&host.editor_state, VW, VH)
-            .expect("the editor would paint a status bar here");
-    let point = Point2D::new(
-        status.origin.x + status.size.x / 2.0,
-        status.origin.y + status.size.y / 2.0,
+            .is_none()
     );
+    let point = Point2D::new(VW - 85.0, VH - 28.0);
     let zoom_before = host.editor_state.viewport.zoom;
 
     click(&mut host, point);
@@ -716,8 +711,10 @@ fn preview_builder_reads_committed_rename_text_and_property_drafts() {
     state.ui.property_input.set_caret(1, 1);
     state.ui.property_input.set_composition("2", 1, 1);
 
-    assert!(
-        host.enter_preview_with_builder((VW, VH), |state, presenting, _now_ms| {
+    assert!(host.enter_preview_with_builder(
+        (VW, VH),
+        op_editor_core::preview_slideshow::PreviewIntent::Auto,
+        |state, presenting, _now_ms| {
             let value = serde_json::to_value(&state.doc).unwrap();
             assert_eq!(value["children"][0]["name"], "Renamed!");
             assert_eq!(value["children"][0]["x"], 42.0);
@@ -732,8 +729,8 @@ fn preview_builder_reads_committed_rename_text_and_property_drafts() {
                 std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
                 0,
             )
-        })
-    );
+        }
+    ));
 }
 
 #[test]
@@ -752,9 +749,13 @@ fn preview_build_failure_still_releases_focus_ime_and_capture() {
         .set_composition("hao", 3, 1);
     host.editor_state_mut().editor_ui.prompt_center.open = true;
     host.begin_canvas_touch_gesture(VW / 2.0, VH / 2.0, VW, VH);
-    assert!(!host.enter_preview_with_builder((VW, VH), |_, _, _| Err(
-        crate::preview::PreviewEnterError::BuildRuntime("injected".into())
-    )));
+    assert!(!host.enter_preview_with_builder(
+        (VW, VH),
+        op_editor_core::preview_slideshow::PreviewIntent::Auto,
+        |_, _, _| Err(crate::preview::PreviewEnterError::BuildRuntime(
+            "injected".into()
+        ))
+    ));
     assert!(host.preview.is_none());
     assert!(host.editor_state().ui.property_focus.is_none());
     assert!(host

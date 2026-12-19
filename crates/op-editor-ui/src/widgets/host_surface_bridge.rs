@@ -465,6 +465,7 @@ pub trait SlideshowHostSurface: EditorHostSurface {
     fn slideshow_press_screen_mut(&mut self) -> &mut Option<(f32, f32)>;
     fn slideshow_split_state_cursor_mut(&mut self) -> (&mut EditorState, &mut Option<(f32, f32)>);
     fn slideshow_prepare_begin(&mut self);
+    fn slideshow_show_current(&mut self);
     fn slideshow_exit_preview(&mut self);
     fn slideshow_paint_preview_scene(&self, backend: &mut dyn RenderBackend, canvas_rect: Rect);
 }
@@ -475,12 +476,13 @@ pub trait SlideshowHostExt: SlideshowHostSurface {
         self.slideshow_has_preview() && self.host_editor_state().preview_slideshow().is_some()
     }
 
-    fn begin_slideshow_if_deck(&mut self, canvas_size: (f32, f32)) -> bool {
+    fn begin_slideshow(&mut self, canvas_size: (f32, f32)) -> bool {
         if !slideshow_flow::begin_slideshow_state(self.host_editor_state_mut()) {
             return false;
         }
         self.slideshow_prepare_begin();
         self.frame_slideshow_board(canvas_size);
+        self.slideshow_show_current();
         true
     }
 
@@ -501,6 +503,7 @@ pub trait SlideshowHostExt: SlideshowHostSurface {
         if !slideshow_flow::step_slideshow(self.host_editor_state_mut(), active, delta) {
             return false;
         }
+        self.slideshow_show_current();
         self.host_mark_dirty();
         true
     }
@@ -564,6 +567,7 @@ pub trait SlideshowHostExt: SlideshowHostSurface {
         if !slideshow_flow::slideshow_to_end(self.host_editor_state_mut(), active, last) {
             return false;
         }
+        self.slideshow_show_current();
         self.host_mark_dirty();
         true
     }

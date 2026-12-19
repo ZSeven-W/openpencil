@@ -136,6 +136,7 @@ impl EditorUiState {
     /// Clears the warning list. Idempotent.
     pub fn exit_preview(&mut self) {
         self.preview.mode = false;
+        self.preview.editing_viewport = None;
         self.preview.warnings.clear();
         self.preview.device = None;
         self.preview.switcher_hover = None;

@@ -119,6 +119,20 @@ impl WidgetHost {
         viewport_w: f32,
         viewport_h: f32,
     ) -> bool {
+        self.enter_preview_intent(
+            viewport_w,
+            viewport_h,
+            op_editor_core::preview_slideshow::PreviewIntent::Auto,
+        )
+    }
+
+    #[cfg(feature = "web")]
+    pub(super) fn enter_preview_intent(
+        &mut self,
+        viewport_w: f32,
+        viewport_h: f32,
+        intent: op_editor_core::preview_slideshow::PreviewIntent,
+    ) -> bool {
         if matches!(
             self.preview_mode_transition.as_ref().map(|t| t.kind()),
             Some(op_preview_core::ModeTransitionKind::Exit)
@@ -129,6 +143,14 @@ impl WidgetHost {
             return true;
         }
         self.prepare_preview_entry();
+        let slides = intent.resolve(&self.editor_state);
+        if matches!(
+            intent,
+            op_editor_core::preview_slideshow::PreviewIntent::Slides(_)
+        ) && slides.is_none()
+        {
+            return false;
+        }
         let (_canvas_left, _canvas_y, canvas_w, canvas_h) =
             self.canvas_region(viewport_w, viewport_h);
         let canvas_size = (canvas_w, canvas_h);
@@ -137,7 +159,7 @@ impl WidgetHost {
             canvas_size,
             &self.editor_state.ui.variables.active_theme,
             self.editor_state.ui.active_page_index,
-            op_editor_core::preview_slideshow::slideshow_for_document(&self.editor_state).is_some(),
+            slides.is_some(),
             self.now_ms,
         ) {
             Ok(mut session) => {
@@ -149,14 +171,13 @@ impl WidgetHost {
                     .framed_root()
                     .map(|(_, rect)| self.framed_root_to_screen_rect(rect, viewport_w, viewport_h));
                 session.set_now_ms(self.now_ms);
-                self.editor_state.editor_ui.enter_preview();
+                self.editor_state.start_preview(slides);
                 self.editor_state.editor_ui.preview.warnings = session.warnings().to_vec();
                 self.preview = Some(session);
                 self.initialize_device_preview(viewport_w, viewport_h);
-                if !self.device_mode_active() {
+                if !self.begin_slideshow(canvas_size) && !self.device_mode_active() {
                     self.center_canvas_on_preview_root(viewport_w, viewport_h);
                 }
-                self.begin_slideshow_if_deck(canvas_size);
                 if let Some(settled) = self.preview_device_frame.as_ref().map(|f| f.frame) {
                     #[cfg(feature = "web")]
                     {
@@ -273,7 +294,8 @@ mod tests {
         let import_generation_before = host.document_import_generation;
 
         host.prepare_preview_entry();
-        assert!(host.begin_slideshow_if_deck((1200.0, 800.0)));
+        assert!(host.editor_state.begin_preview_slideshow());
+        assert!(host.begin_slideshow((1200.0, 800.0)));
 
         assert_eq!(host.editor_state.doc, document_before);
         assert!(host.editor_state.ui.property_focus.is_none());

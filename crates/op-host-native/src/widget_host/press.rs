@@ -257,7 +257,8 @@ impl WidgetHostNative {
         {
             return consumed;
         }
-        let presenting = self.preview_slideshow_active();
+        let presenting =
+            op_editor_ui::widgets::host_canvas_geometry::immersive_preview(&self.editor_state);
         if !presenting
             && self.begin_agent_settings_touch_gesture(x, y, viewport_width, viewport_height)
         {
@@ -325,6 +326,25 @@ impl WidgetHostNative {
             in_chat_model_picker: false,
         };
         // Tier 1 — top-most modals / floating panels / context menus.
+        if presenting {
+            if !self.preview_slideshow_active()
+                && self.press_status_bar_shared(
+                    self.status_bar_rect(viewport_width, viewport_height),
+                    x,
+                    y,
+                    viewport_width,
+                    viewport_height,
+                )
+            {
+                return true;
+            }
+            if !self.editor_state.editor_ui.touch_chrome() {
+                if let Some(consumed) = self.press_top_bar_tier(&ctx) {
+                    return consumed;
+                }
+            }
+            return self.press_preview_tier(&ctx).unwrap_or(true);
+        }
         if let Some(consumed) = self.press_topmost_overlay_tiers(&ctx) {
             return consumed;
         }

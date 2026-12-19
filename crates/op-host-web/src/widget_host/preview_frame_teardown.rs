@@ -57,6 +57,8 @@ impl WidgetHost {
     /// shared by `settle_mode_transition` (the animation finished on
     /// its own) and re-enter (the user re-opened before it did).
     pub(in crate::widget_host) fn finish_exit_teardown(&mut self) {
+        self.drag = None;
+        self.space_pan = false;
         self.preview = None;
         self.clear_device_preview_state();
         self.preview_pressed_pids.clear();
@@ -64,7 +66,7 @@ impl WidgetHost {
         self.preview_surface_capture = None;
         self.slideshow_cursor = None;
         self.slideshow_press_screen = None;
-        self.editor_state.editor_ui.exit_preview();
+        self.editor_state.finish_preview();
         #[cfg(feature = "web")]
         {
             self.preview_mode_transition = None;

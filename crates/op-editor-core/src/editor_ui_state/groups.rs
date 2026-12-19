@@ -24,8 +24,9 @@ use serde::{Deserialize, Serialize};
 /// and drives a live jian runtime host-side; the runtime itself is
 /// `!Send`, so only these plain flags live on the wasm32-clean state.
 /// `EditorUiState::{enter,exit,toggle}_preview` own the transitions.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PreviewState {
+    pub editing_viewport: Option<crate::Viewport>,
     /// Whether the canvas is in Preview (Play) mode. Entering does NOT
     /// mutate `doc`; exiting drops the runtime and leaves `doc`
     /// byte-identical. The TopBar Play/Stop button + `Esc` toggle it.

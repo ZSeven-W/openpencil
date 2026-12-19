@@ -148,6 +148,17 @@ impl SlideshowHostSurface for WidgetHost {
     fn slideshow_exit_preview(&mut self) {
         self.finish_exit_teardown();
     }
+    fn slideshow_show_current(&mut self) {
+        if let Some(board) = self
+            .editor_state
+            .preview_slideshow()
+            .and_then(|show| show.current_board())
+        {
+            if let Some(session) = self.preview.as_mut() {
+                session.show_slide(board, self.now_ms);
+            }
+        }
+    }
     fn slideshow_prepare_begin(&mut self) {
         self.clear_device_preview_state();
         self.preview_mode_transition = None;

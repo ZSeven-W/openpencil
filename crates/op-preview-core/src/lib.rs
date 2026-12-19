@@ -212,6 +212,8 @@ mod tests_pointer_bindings;
 mod tests_retained_console_scroll;
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests_retained_mobile_scroll;
+#[cfg(test)]
+mod tests_slide_motion;
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests_swipe;
 #[cfg(all(test, not(target_os = "windows")))]

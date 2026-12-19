@@ -156,10 +156,13 @@ impl WidgetHost {
         #[cfg(feature = "web")]
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
             self.last_viewport_h = viewport_height;
+            if self.preview_slideshow_active() {
+                return true;
+            }
             if self.device_mode_active() {
                 return self.apply_device_scroll(delta_y);
             }
-            // Canvas segment keeps the ordinary canvas wheel behaviour.
+            return self.zoom_canvas_at(x, y, viewport_width, viewport_height, canvas_delta_y);
         }
         self.last_viewport_h = viewport_height;
         use op_editor_ui::widgets::host_scroll_slides_bridge::ScrollHostExt;
@@ -233,6 +236,17 @@ impl WidgetHost {
         ) {
             return true;
         }
+        self.zoom_canvas_at(x, y, viewport_width, viewport_height, canvas_delta_y)
+    }
+
+    fn zoom_canvas_at(
+        &mut self,
+        x: f32,
+        y: f32,
+        viewport_width: f32,
+        viewport_height: f32,
+        canvas_delta_y: f32,
+    ) -> bool {
         if !self.over_canvas(x, y, viewport_width, viewport_height) {
             return false;
         }

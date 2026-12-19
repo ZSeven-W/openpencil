@@ -71,6 +71,12 @@ impl WidgetHost {
         // Route canvas moves to preview when preview mode is active
         #[cfg(feature = "web")]
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
+            if op_editor_ui::widgets::host_canvas_geometry::canvas_preview_active(
+                &self.editor_state,
+            ) && self.move_canvas_pan(x, y)
+            {
+                return true;
+            }
             // Chrome hover first: both switchers maintain their own hover so
             // release can confirm the pointer never left the armed segment.
             let (vw, vh) = (self.last_viewport_w, self.last_viewport_h);
@@ -457,18 +463,7 @@ impl WidgetHost {
                 }
             }
         }
-        if let Some(drag) = self.drag.as_mut() {
-            let dx = x - drag.last_x;
-            let dy = y - drag.last_y;
-            drag.last_x = x;
-            drag.last_y = y;
-            self.editor_state.viewport.pan(dx, dy);
-            // Canvas pan only translates the viewport; the layout-resolved
-            // scene is document-space (camera applied at paint time), so keep
-            // the layout cache intact — `mark_dirty()` here forced a full
-            // serde reconversion of the document every move (matches native
-            // `op-host-native/.../input.rs`). The listener still repaints off
-            // this `true` return.
+        if self.move_canvas_pan(x, y) {
             return true;
         }
         // Variables is painted below Chat even though the shared historical
@@ -785,5 +780,19 @@ impl WidgetHost {
             return true;
         }
         retained_hover_changed || chat_hover_changed
+    }
+}
+
+impl super::WidgetHost {
+    fn move_canvas_pan(&mut self, x: f32, y: f32) -> bool {
+        let Some(drag) = self.drag.as_mut() else {
+            return false;
+        };
+        self.editor_state
+            .viewport
+            .pan(x - drag.last_x, y - drag.last_y);
+        drag.last_x = x;
+        drag.last_y = y;
+        true
     }
 }

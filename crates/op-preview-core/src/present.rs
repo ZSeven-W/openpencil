@@ -36,6 +36,31 @@ impl PreviewSession {
             .map(|node| (node.id.clone(), node.bounds))
     }
 
+    pub fn show_slide(&mut self, board: &str, now_ms: u64) {
+        if !self.reset_seed.presenting {
+            return;
+        }
+        let Some(page) = self.scene.pages.get_mut(self.scene.active_page_index) else {
+            return;
+        };
+        if page.children.len() == 1 && page.children[0].id == board {
+            self.begin_lifecycle(now_ms);
+            return;
+        }
+        if let Some(index) = page.children.iter().position(|node| node.id == board) {
+            let current = page.children.swap_remove(index);
+            self.offstage.append(&mut page.children);
+            page.children.push(current);
+        } else if let Some(index) = self.offstage.iter().position(|node| node.id == board) {
+            let current = self.offstage.swap_remove(index);
+            self.offstage.append(&mut page.children);
+            page.children.push(current);
+        } else {
+            return;
+        }
+        self.replay_motion(now_ms);
+    }
+
     /// Scene-space rect of one top-level root by schema id.
     ///
     /// The slideshow presents a board the user picked with the arrow keys
@@ -48,6 +73,7 @@ impl PreviewSession {
             .active_page()?
             .children
             .iter()
+            .chain(&self.offstage)
             .find(|node| node.id == node_id)
             .map(|node| node.bounds)
     }

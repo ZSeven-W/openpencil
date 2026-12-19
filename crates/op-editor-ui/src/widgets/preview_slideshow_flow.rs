@@ -54,7 +54,7 @@ pub fn board_screen_rect(canvas: Rect, viewport: &Viewport, board: Rect) -> Rect
 /// Start a deck slideshow in `state` if the active document is a deck,
 /// switching preview device mode to [`PreviewDeviceKind::Canvas`].
 pub fn begin_slideshow_state(state: &mut EditorState) -> bool {
-    if !state.begin_preview_slideshow() {
+    if state.preview_slideshow().is_none() {
         return false;
     }
     state.editor_ui.preview.device = Some(PreviewDeviceKind::Canvas);

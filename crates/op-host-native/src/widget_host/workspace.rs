@@ -125,7 +125,13 @@ impl WidgetHostNative {
             }
             WorkspaceActionFollowup::Professional => self.enter_professional_canvas(),
             WorkspaceActionFollowup::Play => {
-                let _ = self.toggle_preview_with_cached_viewport();
+                if self.preview_active() {
+                    self.exit_preview();
+                } else {
+                    let (_, _, width, height) =
+                        self.canvas_region(self.last_viewport_w, self.last_viewport_h);
+                    self.enter_preview((width, height));
+                }
             }
             WorkspaceActionFollowup::Retry => {
                 use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;

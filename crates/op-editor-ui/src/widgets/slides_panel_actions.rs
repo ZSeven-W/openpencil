@@ -22,7 +22,7 @@
 //! time instead of moving the button.
 
 use jian_kit::paint_bridge::paint_element_into;
-use jian_kit::prelude::{Button, ButtonSize, Separator};
+use jian_kit::prelude::Separator;
 use jian_widgets::centered_text_baseline_y;
 use op_editor_core::SlidesPanelTarget;
 
@@ -33,7 +33,7 @@ use crate::widgets::PaintCx;
 use crate::{Color, Density, Point2D, Rect, TextLayout, Theme};
 
 /// Height of the bar pinned to the rail's bottom edge.
-pub const ACTION_BAR_HEIGHT: f32 = 48.0;
+pub const ACTION_BAR_HEIGHT: f32 = 48.0 + BUTTON_H + BUTTON_GAP;
 /// Height of the two buttons inside it.
 const BUTTON_H: f32 = 30.0;
 /// Gap between the two buttons.
@@ -91,6 +91,7 @@ pub struct SlidesActionLayout {
     pub bar: Rect,
     /// The `▷ Present` button.
     pub present: Rect,
+    pub from_start: Rect,
     /// The `Export PDF ⌄` button.
     pub export: Rect,
     /// The dropdown's surface, when it is open.
@@ -142,8 +143,12 @@ impl SlidesActionLayout {
         // from under the cursor.
         let half = ((inner_w - BUTTON_GAP) / 2.0).max(0.0);
         let x = panel.origin.x + super::slides_panel::ROW_PAD_X;
-        let y = bar.origin.y + (ACTION_BAR_HEIGHT - BUTTON_H) / 2.0;
+        let y = bar.origin.y + (ACTION_BAR_HEIGHT + BUTTON_GAP) / 2.0;
         let present = Rect {
+            origin: Point2D::new(x, y - BUTTON_H - BUTTON_GAP),
+            size: Point2D::new(inner_w, BUTTON_H),
+        };
+        let from_start = Rect {
             origin: Point2D::new(x, y),
             size: Point2D::new(half, BUTTON_H),
         };
@@ -171,6 +176,7 @@ impl SlidesActionLayout {
         Self {
             bar,
             present,
+            from_start,
             export,
             menu,
             selected_slides: actions.selected_slides,
@@ -219,6 +225,9 @@ impl SlidesActionLayout {
         if contains(self.present, point) {
             return Some(SlidesPanelTarget::Present);
         }
+        if contains(self.from_start, point) {
+            return Some(SlidesPanelTarget::PresentFromStart);
+        }
         contains(self.export, point).then_some(SlidesPanelTarget::ExportMenu)
     }
 
@@ -235,6 +244,7 @@ impl SlidesActionLayout {
 #[derive(Debug, Clone, Copy)]
 pub struct SlidesActionLabels<'a> {
     pub present: &'a str,
+    pub from_start: &'a str,
     pub export: &'a str,
     pub export_all: &'a str,
     /// Already has its `{{count}}` substituted.
@@ -263,8 +273,44 @@ pub fn paint_bar(
             .length(layout.bar.size.x.max(1.0))
             .theme(kit_theme),
     );
-    paint_present_button(cx, theme, &kit_theme, layout, labels.present, hover);
-    paint_export_button(cx, theme, &kit_theme, layout, labels.export, hover);
+    paint_present_button(cx, theme, layout, labels.present, hover);
+    let button = layout.from_start;
+    paint_secondary_surface(
+        cx,
+        theme,
+        button,
+        hover == Some(SlidesPanelTarget::PresentFromStart),
+    );
+    let label = crate::widgets::file_menu::truncate_to_width(
+        cx,
+        labels.from_start,
+        LABEL_FONT,
+        (button.size.x - BUTTON_PAD_X * 2.0).max(0.0),
+    );
+    let width = text_metrics::measure_chrome_weighted(cx.backend, &label, LABEL_FONT, 500);
+    cx.backend.draw_text(
+        &TextLayout::single_run(
+            &label,
+            "system-ui",
+            LABEL_FONT,
+            theme.foreground.to_jian(),
+            Point2D::ZERO,
+        )
+        .with_font_weight(500),
+        Point2D::new(
+            button.origin.x + (button.size.x - width) / 2.0,
+            centered_text_baseline_y(button, LABEL_FONT),
+        ),
+    );
+    paint_export_button(cx, theme, layout, labels.export, hover);
+}
+
+fn paint_secondary_surface(cx: &mut PaintCx<'_>, theme: &Theme, button: Rect, lit: bool) {
+    let background = if lit { theme.button_hover } else { theme.muted };
+    cx.backend
+        .fill_round_rect(button, BUTTON_RADIUS, background);
+    cx.backend
+        .stroke_round_rect(button, BUTTON_RADIUS, theme.border, 1.0);
 }
 
 /// Paint the open dropdown, over everything else in the rail.
@@ -327,12 +373,9 @@ pub fn paint_menu(
     }
 }
 
-/// `▷ Present` — the bar's primary action, painted via `jian_kit::Button`
-/// chrome with our custom icon + truncated label alignment.
 fn paint_present_button(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
-    kit_theme: &jian_kit::Theme,
     layout: &SlidesActionLayout,
     label: &str,
     hover: Option<SlidesPanelTarget>,
@@ -342,27 +385,13 @@ fn paint_present_button(
         return;
     }
     let hovered = hover == Some(SlidesPanelTarget::Present);
-    let mut btn_theme = *kit_theme;
-    btn_theme.radius_md = BUTTON_RADIUS;
-    btn_theme.accent = if hovered {
+    let background = if hovered {
         theme.primary
     } else {
-        Color {
-            a: 0.86,
-            ..theme.primary
-        }
+        fade(theme.primary, 0.86)
     };
-    let _ = paint_element_into(
-        cx.backend,
-        button,
-        &btn_theme,
-        Button::new("slides-present-btn", "")
-            .primary()
-            .size(ButtonSize::Sm)
-            .theme(btn_theme),
-    );
     cx.backend
-        .fill_round_rect(button, BUTTON_RADIUS, btn_theme.accent);
+        .fill_round_rect(button, BUTTON_RADIUS, background);
     let label = crate::widgets::file_menu::truncate_to_width(
         cx,
         label,
@@ -398,12 +427,9 @@ fn paint_present_button(
     }
 }
 
-/// `Export PDF ⌄` — the secondary action, painted via `jian_kit::Button`
-/// outlined chrome with its upward/downward menu chevron.
 fn paint_export_button(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
-    kit_theme: &jian_kit::Theme,
     layout: &SlidesActionLayout,
     label: &str,
     hover: Option<SlidesPanelTarget>,
@@ -415,23 +441,7 @@ fn paint_export_button(
     // Held open counts as engaged, not just hovered: the button is the
     // menu's anchor and has to look pressed while the menu is showing.
     let lit = hover == Some(SlidesPanelTarget::ExportMenu) || layout.menu.is_some();
-    let mut btn_theme = *kit_theme;
-    btn_theme.radius_md = BUTTON_RADIUS;
-    btn_theme.surface = if lit { theme.button_hover } else { theme.muted };
-    btn_theme.border_strong = theme.border;
-    let _ = paint_element_into(
-        cx.backend,
-        button,
-        &btn_theme,
-        Button::new("slides-export-btn", "")
-            .outline()
-            .size(ButtonSize::Sm)
-            .theme(btn_theme),
-    );
-    cx.backend
-        .fill_round_rect(button, BUTTON_RADIUS, btn_theme.surface);
-    cx.backend
-        .stroke_round_rect(button, BUTTON_RADIUS, theme.border, 1.0);
+    paint_secondary_surface(cx, theme, button, lit);
     let label = crate::widgets::file_menu::truncate_to_width(
         cx,
         label,

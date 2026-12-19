@@ -106,6 +106,7 @@ pub struct PreviewSession {
     /// match design mode by construction. Live widget values are
     /// overlaid onto a clone of this each frame in `paint_scene`.
     pub(crate) scene: LayoutScene,
+    pub(crate) offstage: Vec<op_editor_ui::layout_scene::SceneNode>,
     /// The prepared (ref/token-resolved, page-projected / screen-
     /// normalized) but UNPROMOTED document — the geometry source the
     /// design canvas would lay out. Kept so app-mode screen switches
@@ -551,6 +552,7 @@ impl PreviewSession {
             debug,
             reset_seed,
             asset_source_identity: None,
+            offstage: Vec::new(),
             animation,
             motion,
             host_motion_preference,
@@ -569,11 +571,13 @@ impl PreviewSession {
             overlay_builds_for_test: std::cell::Cell::new(0),
         };
         session.materialize_initial_table_filter();
-        session.motion.set_initial_lifecycle_values(
-            &session.runtime,
-            &session.scene,
-            &session.animation,
-        );
+        if !presenting {
+            session.motion.set_initial_lifecycle_values(
+                &session.runtime,
+                &session.scene,
+                &session.animation,
+            );
+        }
         Ok(session)
     }
 

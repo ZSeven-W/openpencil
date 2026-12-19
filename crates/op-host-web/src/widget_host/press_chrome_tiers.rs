@@ -173,8 +173,11 @@ impl WidgetHost {
                     } else {
                         #[cfg(feature = "web")]
                         {
-                            let _ =
-                                self.enter_preview_from_browser(viewport_width, viewport_height);
+                            let _ = self.enter_preview_intent(
+                                viewport_width,
+                                viewport_height,
+                                op_editor_core::preview_slideshow::PreviewIntent::Prototype,
+                            );
                         }
                         #[cfg(not(feature = "web"))]
                         {

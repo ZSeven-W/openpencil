@@ -53,14 +53,18 @@ impl SlidesPanelHostSurface for WidgetHost {
             self.force_rotate_layer_panel_owner();
         }
     }
-    fn slides_enter_present(&mut self, vw: f32, vh: f32) {
+    fn slides_enter_present(&mut self, vw: f32, vh: f32, index: usize) {
         #[cfg(feature = "web")]
         {
-            let _ = self.enter_preview_from_browser(vw, vh);
+            let _ = self.enter_preview_intent(
+                vw,
+                vh,
+                op_editor_core::preview_slideshow::PreviewIntent::Slides(index),
+            );
         }
         #[cfg(not(feature = "web"))]
         {
-            let _ = (vw, vh);
+            let _ = (vw, vh, index);
             self.editor_state.editor_ui.preview.mode = false;
             self.editor_state.editor_ui.preview.warnings =
                 vec!["preview: not available in this build".to_string()];

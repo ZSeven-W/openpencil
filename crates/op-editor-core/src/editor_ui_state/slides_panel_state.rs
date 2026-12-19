@@ -72,6 +72,7 @@ pub enum SlidesPanelTarget {
     Slide(usize),
     /// The action bar's present button.
     Present,
+    PresentFromStart,
     /// The action bar's `Export PDF ⌄` button — toggles the menu below.
     ExportMenu,
     /// Export-menu row: every slide on the page.

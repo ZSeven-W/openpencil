@@ -579,8 +579,6 @@ fn replay_motion_button_is_present_only_in_play_and_uses_its_own_rect() {
     let point = replay.origin + replay.size * 0.5;
     assert_eq!(bar.hit_test(rect, point), Some(TopBarHit::ReplayMotion));
     let export = bar.export_button_rect(rect);
-    assert_eq!(
-        bar.hit_test(rect, export.origin + export.size * 0.5),
-        Some(TopBarHit::OpenExportMenu)
-    );
+    assert_eq!(bar.hit_test(rect, export.origin + export.size * 0.5), None);
+    assert!(bar.button_rect(rect, TopBarButton::ToggleSidebar).is_none());
 }

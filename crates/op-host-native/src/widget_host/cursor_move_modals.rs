@@ -106,6 +106,13 @@ impl WidgetHostNative {
         // off-canvas moves fall through so top-bar hover still works
         // while previewing.
         if self.preview.is_some() {
+            if op_editor_ui::widgets::host_canvas_geometry::canvas_preview_active(
+                &self.editor_state,
+            ) {
+                if let Some(moved) = self.move_canvas_pan(x, y) {
+                    return Some(moved);
+                }
+            }
             // Neither switcher paints while a deck is presenting, so only the
             // presenting toolbar tracks the cursor there.
             if self.preview_slideshow_active() {

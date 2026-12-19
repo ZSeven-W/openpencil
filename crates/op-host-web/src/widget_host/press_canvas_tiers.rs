@@ -30,6 +30,9 @@ impl WidgetHost {
         // Route canvas presses to preview when preview mode is active
         #[cfg(feature = "web")]
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
+            if self.preview_slideshow_active() {
+                return Some(self.preview_dispatch_press(x, y, viewport_width, viewport_height));
+            }
             // Preview chrome paints over the presentation, so it gets the
             // press first — otherwise a tap on a switcher pill would fall
             // through into the previewed screen underneath it.
@@ -37,6 +40,13 @@ impl WidgetHost {
                 || self.screen_switcher_press(x, y, viewport_width, viewport_height)
             {
                 self.mark_dirty();
+                return Some(true);
+            }
+            if self.space_pan && self.can_space_pan() {
+                self.drag = Some(DragState {
+                    last_x: x,
+                    last_y: y,
+                });
                 return Some(true);
             }
             // Commit the presentation surface this gesture started on, so a

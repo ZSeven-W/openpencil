@@ -128,7 +128,7 @@ impl PreviewSession {
                 self.scene.pages.get_mut(self.scene.active_page_index),
                 fresh.active_page(),
             ) {
-                for node in &mut current.children {
+                for node in current.children.iter_mut().chain(&mut self.offstage) {
                     sync_scene(node, fresh, &expanded);
                 }
             }

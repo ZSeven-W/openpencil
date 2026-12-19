@@ -50,6 +50,9 @@ impl WidgetHost {
         // Dispatch preview pointer up if preview is active
         #[cfg(feature = "web")]
         if self.editor_state.editor_ui.preview.mode && self.preview.is_some() {
+            if self.drag.take().is_some() {
+                return true;
+            }
             if self.preview_switcher_release(viewport_w, viewport_h)
                 || self.screen_switcher_release(viewport_w, viewport_h)
             {

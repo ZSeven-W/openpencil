@@ -31,7 +31,8 @@ impl WidgetHostNative {
     /// tier may claim a press or hover in that band.
     pub(in crate::widget_host) fn left_rail_visible(&self) -> bool {
         let ui = &self.editor_state.editor_ui;
-        !op_editor_ui::widgets::host_canvas_geometry::workspace_docked(&self.editor_state)
+        (!ui.preview.mode || ui.touch_chrome())
+            && !op_editor_ui::widgets::host_canvas_geometry::workspace_docked(&self.editor_state)
             && (ui.sidebar_open
                 || (ui.touch_chrome() && ui.mobile_sheet == Some(MobileSheetKind::Layers)))
     }

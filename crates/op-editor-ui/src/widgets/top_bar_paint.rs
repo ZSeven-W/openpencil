@@ -47,6 +47,13 @@ impl TopBar {
         if self.show_traffic_controls && !cfg!(target_os = "macos") {
             paint_window_control_dots(cx, rect, self.traffic_hover, self.maximized);
         }
+        if !self.preview_active {
+            self.paint_editing_controls(cx, rect, center_y);
+        }
+        self.paint_right_controls(cx, rect, center_y);
+    }
+
+    fn paint_editing_controls(&self, cx: &mut PaintCx<'_>, rect: Rect, center_y: f32) {
         // ── Left cluster ───────────────────────────────────────
         // sidebar toggle │ file-menu │ Figma │ Home — each group split
         // by a TS-style 1×14 divider (4 px gap each side).
@@ -192,7 +199,9 @@ impl TopBar {
                 cx.backend.restore();
             }
         }
+    }
 
+    fn paint_right_controls(&self, cx: &mut PaintCx<'_>, rect: Rect, center_y: f32) {
         // ── Right cluster ──────────────────────────────────────
         // Right → left: Maximize (hidden in a VS Code embed) | Play
         // (native only) | Download | Sun | Globe+Chevron. Globe is a wider
@@ -248,6 +257,9 @@ impl TopBar {
             );
         }
 
+        if self.preview_active {
+            return;
+        }
         // Export quick menu — a download glyph on every document; the
         // dropdown decides which formats the document actually offers.
         rx -= ICON_BUTTON;

@@ -94,31 +94,16 @@ impl WidgetHostNative {
         // than one stale frame late.
         self.settle_mode_transition();
 
-        // APP MODE per-frame reconcile: drain rejected navs into
-        // `preview.warnings` and, on a screen switch, re-center the
-        // viewport on the newly-mounted screen. Runs before the `ui`
-        // borrow below (and before the preview paint branch further
-        // down) so the switched screen paints this same frame, not one
-        // frame late, and so the `preview.warnings` write here doesn't
-        // conflict with `ui`'s borrow of `self.editor_state.editor_ui`.
-        let mut preview_switched = false;
-        let mut switched_screen_rect = None;
         self.deliver_preview_effects();
         if let Some(preview) = self.preview.as_mut() {
-            let outcome = preview.reconcile(self.now_ms);
+            let viewport = canvas_geometry::canvas_preview_active(&self.editor_state)
+                .then_some(&mut self.editor_state.viewport);
+            let outcome = preview.reconcile_viewport(self.now_ms, viewport);
             if outcome.repaint {
                 self.editor_state.editor_ui.preview.warnings = preview.warnings().to_vec();
             }
-            if outcome.switched {
-                preview_switched = true;
-                switched_screen_rect = preview.current_screen_scene_rect();
-            }
-        }
-        if preview_switched {
-            if self.device_mode_active() {
+            if outcome.switched && self.device_mode_active() {
                 self.on_preview_screen_switched(viewport_width, viewport_height);
-            } else if let Some(rect) = switched_screen_rect {
-                self.center_canvas_on(rect, viewport_width, viewport_height);
             }
         }
 
@@ -134,7 +119,8 @@ impl WidgetHostNative {
         // the user had without anything having to remember it. The TopBar
         // stays: it carries the preview toggle, so there is always a visible
         // way out besides Esc and the toolbar's own exit.
-        let presenting = self.preview_slideshow_active();
+        let presenting =
+            op_editor_ui::widgets::host_canvas_geometry::immersive_preview(&self.editor_state);
         // The generation workspace chrome replaces the TopBar / rails
         // while docked: header + toolbar + dock background paint UNDER
         // the canvas here, and the deck strip's board rasters paint
@@ -181,7 +167,7 @@ impl WidgetHostNative {
             && (!self.editor_state.editor_ui.touch_chrome()
                 || (self.editor_state.editor_ui.expanded_touch_layout()
                     && self.editor_state.editor_ui.sidebar_open));
-        if persistent_layers {
+        if persistent_layers && !presenting {
             self.paint_left_rail(frame, viewport_width, viewport_height);
         }
 
@@ -194,7 +180,7 @@ impl WidgetHostNative {
         let canvas_h = canvas_rect.size.y;
         if canvas_w > 0.0 && canvas_h > 0.0 {
             if self.preview.is_some() {
-                if presenting {
+                if self.preview_slideshow_active() {
                     let stage = self.preview_canvas_rect(viewport_width, viewport_height);
                     frame.fill_rect(stage, self.theme.canvas_surface);
                     self.paint_slideshow(frame, stage);
@@ -355,7 +341,7 @@ impl WidgetHostNative {
         // 8. StatusBar — floating bottom-right.
         if let Some(status_rect) =
             canvas_geometry::status_bar_rect(&self.editor_state, viewport_width, viewport_height)
-                .filter(|_| !presenting && !touch_layout)
+                .filter(|_| !self.preview_slideshow_active() && !touch_layout)
         {
             let status = StatusBar::for_editor(&self.editor_state);
             let mut cx = PaintCx { backend: frame };
