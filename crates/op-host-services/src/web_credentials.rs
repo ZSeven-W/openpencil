@@ -503,6 +503,7 @@ fn parse_image_profile(payload: ImageGenProfilePayload) -> Result<ImageGenProfil
         "gemini" => ImageGenProvider::Gemini,
         "replicate" => ImageGenProvider::Replicate,
         "atlas" => ImageGenProvider::Atlas,
+        "yir" => ImageGenProvider::Yir,
         "custom" => ImageGenProvider::Custom,
         "workbench" => ImageGenProvider::Workbench,
         _ => return Err(WebCredentialError::UnsupportedImageGenProvider),

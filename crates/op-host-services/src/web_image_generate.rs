@@ -30,6 +30,9 @@ pub use error::ImageGenerateError;
 #[path = "web_image_generate_atlas.rs"]
 mod atlas;
 pub use atlas::generate_atlas;
+#[path = "web_image_generate_yir.rs"]
+mod yir;
+pub use yir::generate_yir;
 
 #[path = "web_image_generate_openai.rs"]
 mod openai;
@@ -118,6 +121,7 @@ fn parse_profile(
         "gemini" => ImageGenProvider::Gemini,
         "replicate" => ImageGenProvider::Replicate,
         "atlas" => ImageGenProvider::Atlas,
+        "yir" => ImageGenProvider::Yir,
         "custom" => ImageGenProvider::Custom,
         "workbench" => ImageGenProvider::Workbench,
         _ => return Err(ImageGenerateError::UnknownProvider),
@@ -226,6 +230,9 @@ async fn run_generate(request: &WebImageGenerateRequest) -> Result<String, Image
                 request.height,
             )
             .await?
+        }
+        ImageGenProvider::Yir => {
+            generate_yir(&request.prompt, profile, request.width, request.height).await?
         }
         ImageGenProvider::Atlas => {
             generate_atlas(
@@ -604,6 +611,18 @@ mod tests {
         )
         .expect("parses");
         assert_eq!(req.profile.provider, ImageGenProvider::Atlas);
+        assert!(!req.custom_endpoint);
+    }
+
+    #[test]
+    fn parse_generate_request_accepts_yir_profiles() {
+        let state = op_editor_core::EditorState::default();
+        let req = parse_generate_request(
+            r#"{"prompt":"a cat","profile":{"provider":"yir","model":"alibaba/z-image-turbo","api_key":"test-key"}}"#,
+            &state,
+        )
+        .expect("parses");
+        assert_eq!(req.profile.provider, ImageGenProvider::Yir);
         assert!(!req.custom_endpoint);
     }
 

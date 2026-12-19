@@ -490,6 +490,26 @@ fn atlas_image_generation_profile_round_trips_through_payload() {
 }
 
 #[test]
+fn yir_image_generation_profile_round_trips_through_payload() {
+    let profile = ImageGenProfile {
+        id: "igp-yir".into(),
+        name: "Yir".into(),
+        provider: ImageGenProvider::Yir,
+        api_key: "image-key".into(),
+        model: "alibaba/z-image-turbo".into(),
+        base_url: None,
+        test_status: ImageTestStatus::Idle,
+    };
+
+    let payload = crate::settings_payload::image_gen_profile_to_payload(&profile);
+    assert_eq!(payload.provider, "yir");
+    let restored = crate::settings_payload::image_gen_profile_from_payload(payload)
+        .expect("Yir profile should deserialize");
+    assert_eq!(restored.provider, ImageGenProvider::Yir);
+    assert_eq!(restored.model, profile.model);
+}
+
+#[test]
 fn openverse_oauth_round_trips_through_payload() {
     let mut src = EditorState::new();
     src.editor_ui.agent_settings.openverse_client_id = "client-id".into();

@@ -148,6 +148,7 @@ pub fn image_gen_profile_to_payload(profile: &ImageGenProfile) -> ImageGenProfil
             ImageGenProvider::Gemini => "gemini",
             ImageGenProvider::Replicate => "replicate",
             ImageGenProvider::Atlas => "atlas",
+            ImageGenProvider::Yir => "yir",
             ImageGenProvider::Custom => "custom",
             ImageGenProvider::Workbench => "workbench",
         }
@@ -164,6 +165,7 @@ pub fn image_gen_profile_from_payload(payload: ImageGenProfilePayload) -> Option
         "gemini" => ImageGenProvider::Gemini,
         "replicate" => ImageGenProvider::Replicate,
         "atlas" => ImageGenProvider::Atlas,
+        "yir" => ImageGenProvider::Yir,
         "custom" => ImageGenProvider::Custom,
         "workbench" => ImageGenProvider::Workbench,
         _ => return None,
